@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildH3RGBMotionGraph, assertH3RGBMotionReferencePorts } from "../src/h3-rgb-motion.ts";
-const input={first_frame:"first2k.png",character_card:"card2k.png",reference_video_path:"D:/ComfyUI/input/only-rgb.mp4",original_audio:"original-only.m4a",width:576,height:1024,frames:240,fps:24,seed:0,prefix:"verified-motion"};
+const input={first_frame:"first2k.png",character_card:"card2k.png",reference_video_path:"input/only-rgb.mp4",original_audio:"original-only.m4a",width:576,height:1024,frames:240,fps:24,seed:0,prefix:"verified-motion"};
 test("paired original soundtrack can anchor target time without a duplicate audio reference or default recipe change",()=>{
   for(const preset of ["daily","final"] as const)for(const source of ["embedded_video","separate_original"] as const){
     const base=buildH3RGBMotionGraph({...input,preset,reference_audio_source:source});
