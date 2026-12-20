@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { spawn } from "node:child_process";
+import { tmpdir } from "node:os";
+import { resolve } from "node:path";
 import Fastify from "fastify";
 import { PlatformError } from "@acp/contract";
 import { HttpCreativePlatformApi } from "@acp/sdk";
@@ -9,7 +11,7 @@ import { createH3MotionSopTables,SqliteH3MotionSopRepository } from "../src/sop/
 import { H3MotionSopService } from "../src/sop/h3-motion-service.ts";
 import { registerH3MotionSopRoutes } from "../src/api/routes/h3-motion-sop.ts";
 
-const create={project_id:"project",job_root:"D:/fixture",inputs:{video:{path:"source.mp4",sha256:"a".repeat(64)}},config:{preset:"daily"},idempotency_key:"create"};
+const create={project_id:"project",job_root:resolve(tmpdir(),"acp-h3-motion-sop-fixture"),inputs:{video:{path:"source.mp4",sha256:"a".repeat(64)}},config:{preset:"daily"},idempotency_key:"create"};
 function fixture(){const db=new DatabaseSync(":memory:");createH3MotionSopTables(db);let polls=0,changed=false;const repo=new SqliteH3MotionSopRepository(db);const service=new H3MotionSopService(repo,{checkClosure:async()=>{if(changed)throw new Error("真实源文件SHA已改变");},execute:async({run,stage})=>stage==="S1"?{status:"review_pending",outputs:{proof:"frames"},evidence:["actual source review pending"],reason:"等待CAS审核"}:stage==="S4"&&polls++===0?{status:"running",outputs:{task_id:"existing-task"},evidence:[],reason:"任务已提交"}:{status:"passed",outputs:stage==="S4"?{task_id:run.stages[4]!.outputs.task_id,video:"real-task-output"}:{proof:stage},evidence:["executor checked"],reason:"受管检查通过"},review:async(_ctx,artifact)=>{if(artifact.material_id!=="trusted")throw new PlatformError("VALIDATION_FAILED","CAS审核证据来源不可信","核对来源",422);return {decision:"pass",evidence:["actual CAS bytes verified"],reason:"审核通过"};}});return {db,repo,service,change:()=>changed=true};}
 test("persistent S0-S6 machine gates actual executors, idempotency, source mutation and revisions",async()=>{const f=fixture();try{let run=f.service.create(create);assert.deepEqual(f.service.create(create),run);assert.throws(()=>f.service.create({...create,config:{preset:"final"}}),/幂等/);await assert.rejects(f.service.action("project",run.run_id,"advance",{expected_revision:0,idempotency_key:"skip"}),/准出/);
   for(let index=0;index<7;index++) {assert.equal(run.current_stage,`S${index}`);run=await f.service.action("project",run.run_id,"start",{expected_revision:run.revision,idempotency_key:`start${index}`});const req={expected_revision:run.revision,idempotency_key:`execute${index}`};run=await f.service.action("project",run.run_id,"execute",req);assert.deepEqual(await f.service.action("project",run.run_id,"execute",req),run);
