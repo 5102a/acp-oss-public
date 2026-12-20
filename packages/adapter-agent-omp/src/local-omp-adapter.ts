@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync, mkdirSync, existsSync, mkdtempSync, rmSync, chmodSync, realpathSync, lstatSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, mkdtempSync, rmSync, chmodSync, realpathSync, lstatSync, accessSync, constants as fsConstants } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
-import { join, relative, resolve, sep } from 'node:path';
+import { join, relative, resolve, sep, isAbsolute } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { PlatformError, type AgentRole, type AgentSession, type AgentStepResponse } from '@acp/contract';
 import type { AgentAdapter, AgentStepContext } from '@acp/sdk';
@@ -28,15 +28,31 @@ export type LocalOmpOptions = {
 /** Thrown before the process intent exists whenever the route or isolated state cannot be verified (native AV reconcile matches this exact text). */
 export const OMP_ROUTE_UNAVAILABLE_MESSAGE = 'OMP原生路由或隔离状态无法可信验证';
 const unavailable = () => new PlatformError('ADAPTER_UNAVAILABLE', OMP_ROUTE_UNAVAILABLE_MESSAGE, '核对固定CLI、已授权OMP模型配置与隔离目录；禁止自动替换账号/provider或新增API。', 503);
+/** The CLI must be the operator-pinned SHA-256 file itself at its canonical absolute path: no relative path, no symlink/alias, a regular executable (where the OS exposes an executable bit), and exact content hash. */
+function assertPinnedExecutable(cliPath: string, expectedSha256: string): string {
+  try {
+    if (!isAbsolute(cliPath) || !/^[a-f0-9]{64}$/.test(expectedSha256)) throw unavailable();
+    const real = realpathSync(cliPath);
+    if (real !== cliPath) throw unavailable();
+    const stat = lstatSync(real);
+    if (!stat.isFile() || stat.isSymbolicLink()) throw unavailable();
+    if (process.platform !== 'win32') {
+      if ((stat.mode & 0o111) === 0) throw unavailable();
+      accessSync(real, fsConstants.X_OK);
+    }
+    if (hash(readFileSync(real)) !== expectedSha256) throw unavailable();
+    return real;
+  } catch { throw unavailable(); }
+}
 function snapshot(opts: LocalOmpOptions) {
-  if (!/^[a-f0-9]{64}$/.test(opts.cliSha256) || hash(readFileSync(opts.cliPath)) !== opts.cliSha256) throw unavailable();
+  const cliPath = assertPinnedExecutable(opts.cliPath, opts.cliSha256);
   if(opts.route){
     if(opts.route.kind!=='explicit_env_route'||opts.route.api!=='openai-completions')throw unavailable();
     let parsed:URL;try{parsed=new URL(opts.route.baseUrl);}catch{throw unavailable();}
     if(!['http:','https:'].includes(parsed.protocol)||!parsed.hostname||parsed.username||parsed.password||opts.provider!=='configured-review-provider'||opts.model!=='reviewer-primary'||opts.reasoningEffort!=='high'||!opts.authorizeGatewayRoute)throw unavailable();
     const proof=opts.authorizeGatewayRoute();if(!proof||proof.schema!=='acp-omp-local-gateway-proof-v1'||proof.base_url!==opts.route.baseUrl||!Number.isSafeInteger(proof.pid)||proof.pid<=0||![proof.binary_sha256,proof.config_sha256].every(s=>/^[a-f0-9]{64}$/.test(s))||proof.backend!=='configured-gateway'||proof.model!==opts.model||proof.paid_credits!==false||proof.preview_fallback!==false||proof.other_provider_fallback!==false)throw unavailable();
     const providerConfig=readConfiguredGateway(join(opts.agentDir,'models.yml'),opts.route.baseUrl,opts.model);
-    return {kind:'gateway' as const,row:null,modelRow:null,model:providerConfig.models[0]!,providerConfig,gatewayProof:proof,fingerprint:hash(JSON.stringify({providerConfig,proof})),credentialDataSha:hash(JSON.stringify(providerConfig)),expires:null};
+    return {kind:'gateway' as const,cliPath,row:null,modelRow:null,model:providerConfig.models[0]!,providerConfig,gatewayProof:proof,fingerprint:hash(JSON.stringify({providerConfig,proof})),credentialDataSha:hash(JSON.stringify(providerConfig)),expires:null};
   }
   throw unavailable();
 }
@@ -153,7 +169,7 @@ export class LocalOmpAgentAdapter implements AgentAdapter {
       const imageWireEnabled=imageWireV3||ctx.input.context?.sop_native_av_v2===true;
       assertOmpNativeMediaStage({project_id:ctx.projectId,session_id:ctx.sessionId,stage:String(ctx.input.context?.sop_stage),closure_sha256:String(ctx.input.context?.sop_closure),v3:imageWireV3,v2:ctx.input.context?.sop_native_av_v2===true,route_kind:this.options.route?.kind,admission:ctx.input.trusted_native_checkpoint});
       const imageWireItems=observations.filter(o=>String(o.mime).startsWith('image/')).map((o,image_index)=>({material_id:String(o.material_id),source_sha256:String(o.source_sha256),source_file:String(o.native_file_path),image_index}));
-      const mediaTransport=imageWireV3?writeNativeMediaExtensionV3(dir,root,hash(ctx.sessionId),ctx.sessionId,ctx.projectId,this.options.cliSha256,audioItems,videoItems,imageWireItems,nativeImageClampCodeHash(this.options.cliPath)):imageWireEnabled?writeNativeMediaExtensionV2(dir,root,hash(ctx.sessionId),ctx.sessionId,ctx.projectId,this.options.cliSha256,audioItems,videoItems,imageWireItems):videoItems.length?writeNativeMediaExtension(dir,root,hash(ctx.sessionId),ctx.sessionId,ctx.projectId,this.options.cliSha256,audioItems,videoItems):undefined;
+      const mediaTransport=imageWireV3?writeNativeMediaExtensionV3(dir,root,hash(ctx.sessionId),ctx.sessionId,ctx.projectId,this.options.cliSha256,audioItems,videoItems,imageWireItems,nativeImageClampCodeHash(before.cliPath)):imageWireEnabled?writeNativeMediaExtensionV2(dir,root,hash(ctx.sessionId),ctx.sessionId,ctx.projectId,this.options.cliSha256,audioItems,videoItems,imageWireItems):videoItems.length?writeNativeMediaExtension(dir,root,hash(ctx.sessionId),ctx.sessionId,ctx.projectId,this.options.cliSha256,audioItems,videoItems):undefined;
       if(mediaTransport)args.push('--trusted-extension',mediaTransport.extensionPath);
       const audioTransport=!mediaTransport&&audioItems.length?writeNativeAudioExtension(dir,root,hash(ctx.sessionId),ctx.sessionId,ctx.projectId,this.options.cliSha256,audioItems):undefined;
       if(audioTransport)args.push('--trusted-extension',audioTransport.extensionPath);
@@ -167,7 +183,7 @@ export class LocalOmpAgentAdapter implements AgentAdapter {
       session.messages.push({message_id:`msg_${randomUUID()}`,role:'user',content:String(ctx.input.context?.original_user_text??ctx.input.text),refs:ctx.input.refs??[],metadata:{local_omp_submission_attempted:true,attached_materials:observations,reference_preprocessing:observations},created_at:new Date().toISOString()});
       for(const o of observations){const actual=hash(readFileSync(String(o.native_file_path)));if(actual!==o.source_sha256)throw Error('OMP原图片提交前文件被改变');o.source_file_before_sha256=actual;}
       const persistDiagnostic=(diagnostic:Record<string,unknown>)=>{try{const prior=JSON.parse(readFileSync(intent,'utf8'));if(prior.session_id!==ctx.sessionId||prior.started_at!==base.started_at||prior.process_id&&prior.process_id!==diagnostic.pid)return;const {stdout,stderr,...summary}=diagnostic;writeFileSync(intent,JSON.stringify({...prior,execution_diagnostic:summary,exit_code:diagnostic.code,process_id:diagnostic.pid,stdout_jsonl:stdout,stdout_sha256:hash(String(stdout??'')),stderr_redacted:redact(String(stderr??''))}),{mode:0o600});}catch{/* Never invent completion if durable diagnostic update fails. */}};
-      const result=await this.execute(args,dir,prompt,environment(state,dir),persistDiagnostic,executionTimeout);
+      const result=await this.execute(before.cliPath,args,dir,prompt,environment(state,dir),persistDiagnostic,executionTimeout);
       const {stdout:_stdout,stderr:_stderr,...executionSummary}=result.diagnostic;
       const receipt={...base,execution_limits:executionLimits,status:'process_completed_unverified',exit_code:result.code,process_id:result.pid,execution_diagnostic:executionSummary,stdout_jsonl:result.stdout,stdout_sha256:hash(result.stdout),stderr_redacted:redact(result.stderr),stderr_sha256:hash(result.stderr),provider:this.options.provider,model:this.options.model,native_audio_transport:audioTransportIdentity,native_media_transport:mediaTransportIdentity};writeFileSync(intent,JSON.stringify(receipt),{mode:0o600});
       const after=snapshot(this.options);
@@ -179,7 +195,7 @@ export class LocalOmpAgentAdapter implements AgentAdapter {
       for(const [i,o]of imageObservations.entries()){
        const source=readFileSync(String(o.native_file_path));if(hash(source)!==o.source_sha256)throw Error('OMP原图片临时文件被改变');o.source_file_after_sha256=hash(source);
        const image=nativeImages[i],actual=Buffer.from(image.data,'base64');
-       if(image.mimeType!==o.mime||hash(actual)!==o.source_sha256){const proof=proveNativeImageObservation(source,actual,image.mimeType,nativeImageTransformCodeHash(this.options.cliPath));o.native_observation=proof;o.representation=proof.representation;}
+       if(image.mimeType!==o.mime||hash(actual)!==o.source_sha256){const proof=proveNativeImageObservation(source,actual,image.mimeType,nativeImageTransformCodeHash(before.cliPath));o.native_observation=proof;o.representation=proof.representation;}
       }
       const mediaProof=mediaTransport?(imageWireV3?verifyNativeMediaWireReceiptV3(mediaTransport,ctx.sessionId,ctx.projectId,audioItems,videoItems,imageWireItems):imageWireEnabled?verifyNativeMediaWireReceiptV2(mediaTransport,ctx.sessionId,ctx.projectId,audioItems,videoItems,imageWireItems):verifyNativeMediaWireReceipt(mediaTransport,ctx.sessionId,ctx.projectId,audioItems,videoItems)):undefined;
       if(imageWireEnabled&&mediaProof)for(const [i,o]of imageObservations.entries()){const p=mediaProof.request.images[i],actual=nativeImages[i];if(!p||p.observed_sha256!==hash(Buffer.from(actual.data,'base64'))||p.observed_mime!==actual.mimeType||p.source_sha256!==o.source_sha256||p.material_id!==o.material_id)throw Error('OMP_NATIVE_IMAGE_FINAL_WIRE_NOT_NATIVE_INPUT');o.native_image_wire_observation=p;}
@@ -200,8 +216,8 @@ export class LocalOmpAgentAdapter implements AgentAdapter {
       if(dir){try{(this.options.cleanupImpl??rmSync)(dir,{recursive:true,force:true,maxRetries:2,retryDelay:25});}catch(error){const last=session.messages.at(-1);if(last)last.metadata.local_cleanup_warning={code:(error as NodeJS.ErrnoException).code??'UNKNOWN'};}}
     }
   }
-  private execute(args:string[],cwd:string,prompt:string,env:NodeJS.ProcessEnv,onDiagnostic?:(value:Record<string,unknown>)=>void,timeoutOverride?:number):Promise<{stdout:string;stderr:string;code:number;pid:number;diagnostic:Record<string,unknown>}> {
-    return new Promise((ok,bad)=>{const started=Date.now(),timeout=timeoutOverride??this.options.timeoutMs??180000,child=(this.options.spawnImpl??spawn)(this.options.cliPath,args,{cwd,env,windowsHide:true,shell:false,stdio:['pipe','pipe','pipe']});let stdout='',stderr='',pending='',finished=false,reason:string|null=null,lastEvent:string|null=null,closeObserved=false,observedCode:number|null=null,observedSignal:string|null=null;const decoder=new StringDecoder('utf8');
+  private execute(cliPath:string,args:string[],cwd:string,prompt:string,env:NodeJS.ProcessEnv,onDiagnostic?:(value:Record<string,unknown>)=>void,timeoutOverride?:number):Promise<{stdout:string;stderr:string;code:number;pid:number;diagnostic:Record<string,unknown>}> {
+    return new Promise((ok,bad)=>{const started=Date.now(),timeout=timeoutOverride??this.options.timeoutMs??180000,child=(this.options.spawnImpl??spawn)(cliPath,args,{cwd,env,windowsHide:true,shell:false,stdio:['pipe','pipe','pipe']});let stdout='',stderr='',pending='',finished=false,reason:string|null=null,lastEvent:string|null=null,closeObserved=false,observedCode:number|null=null,observedSignal:string|null=null;const decoder=new StringDecoder('utf8');
       const creation=()=>{if(process.platform!=='win32'||this.options.spawnImpl||!child.pid)return null;try{const value=execFileSync(join(process.env.SystemRoot??'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe'),['-NoProfile','-NonInteractive','-Command',`(Get-Process -Id ${child.pid} -ErrorAction Stop).StartTime.ToUniversalTime().ToFileTimeUtc().ToString()`],{windowsHide:true,timeout:3000,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();return /^\d{15,20}$/.test(value)?value:null;}catch{return null;}};
       const filetime=creation(),diagnostic=(code:number|null=null,signal:string|null=null)=>({stdout,stderr,code:closeObserved?observedCode:code,pid:child.pid??null,signal:closeObserved?observedSignal:signal,failure_reason:reason,process_creation_filetime:filetime,process_identity_observed:Boolean(filetime),started_at:new Date(started).toISOString(),timeout_ms:timeout,elapsed_ms:Date.now()-started,stdout_bytes:Buffer.byteLength(stdout),stderr_bytes:Buffer.byteLength(stderr),stdout_limit_bytes:256*1024*1024,stderr_limit_bytes:1024*1024,last_event_type:lastEvent,terminal_close_observed:closeObserved});
       const fail=(why:string,code:number|null=null,signal:string|null=null)=>{if(finished)return;finished=true;reason=why;clearTimeout(timer);if(process.platform==='win32'&&!this.options.spawnImpl&&child.pid&&filetime&&creation()===filetime){try{execFileSync(join(process.env.SystemRoot??'C:\\Windows','System32','taskkill.exe'),['/PID',String(child.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'});}catch{child.kill();}}else child.kill();const value=diagnostic(code,signal);onDiagnostic?.(value);bad(Object.assign(new Error('OMP进程或协议未完成，submission_unknown'),{code:why,diagnostic:value}));};
