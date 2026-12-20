@@ -17,7 +17,10 @@ export interface CreatorBrowserProfile {
   /** Defaults to the official creator page; local URL accepted only in explicit boundary tests. */
   creatorUrl?: string;
   fixture?: boolean;
+  /** Playwright action/navigation timeout. */
   timeoutMs?: number;
+  /** Post-submit receipt verification window; defaults to timeoutMs. */
+  receiptTimeoutMs?: number;
   selectors: {
     account: string;
     accountIdAttribute: string;
@@ -152,8 +155,9 @@ export class CreatorBrowserDriver {
       submitted = true;
       await button.click();
       if (selectors.receiptUrl) { await page.goto(selectors.receiptUrl, { waitUntil: "domcontentloaded" }); this.validateUrl(page.url()); }
-      await page.locator(selectors.receipt).first().waitFor({ state: "visible" });
-      const deadline = Date.now() + (this.profile.timeoutMs ?? 30000);
+      const receiptTimeoutMs = this.profile.receiptTimeoutMs ?? this.profile.timeoutMs ?? 30000;
+      await page.locator(selectors.receipt).first().waitFor({ state: "visible", timeout: receiptTimeoutMs });
+      const deadline = Date.now() + receiptTimeoutMs;
       do {
         const receipts = page.locator(selectors.receipt);
         for (let i = 0; i < await receipts.count(); i++) {
