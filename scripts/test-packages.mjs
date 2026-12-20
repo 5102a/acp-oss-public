@@ -1,11 +1,12 @@
 #!/usr/bin/env node
-// Runs all 29 package unit tests retained in the public snapshot (self-contained, no external helpers).
+// Runs all 30 package unit tests retained in the public snapshot (self-contained, no external helpers).
 // Tests that depended on excluded root-level scripts/fixtures or CSS asset loaders were removed in Phase3.
 import { spawn } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const TESTS = [
+  'packages/adapter-agent-omp/tests/local-omp-adapter.test.ts',
   'apps/web/tests/asr-result-warnings.test.ts',
   'apps/web/tests/music-generation-settings.test.ts',
   'packages/adapter-comfyui/tests/h3-rgb-motion.test.ts',

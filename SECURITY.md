@@ -18,9 +18,11 @@ pull requests, or discussions.**
 Instead, please report them privately through **GitHub Security Advisories**
 (`Security` -> `Advisories` -> `Report a vulnerability` on this repository).
 
-> **Maintainer Pre-Public Checklist Note:** GitHub Private Vulnerability
-> Reporting must be explicitly enabled in repository settings before this
-> repository is made public.
+> **Public Repository Security Features:** This repository is public. GitHub
+> Private Vulnerability Reporting, secret scanning with push protection,
+> Dependabot alerts and security updates, and CodeQL default setup
+> (`javascript-typescript`) are enabled. Report vulnerabilities privately
+> through GitHub Security Advisories as described above.
 
 When reporting a vulnerability, please include:
 
@@ -40,6 +42,35 @@ personal data in any report.**
   reproduction, patched on `main`, and disclosed coordinatedly once a fix or
   mitigation is ready.
 
+## Threat Model & Deployment Assumptions
+
+ACP is a **local, single-operator workstation** runtime, not a multi-tenant or
+internet-facing service.
+
+- **Loopback by default:** the Runtime and Web UI bind to `127.0.0.1` by default
+  (`environment-registry.ts` `runtime_host: '127.0.0.1'`), with a Host-header
+  anti-rebinding guard and cross-site write guards. Do not expose the Runtime or
+  Web server to untrusted networks, LAN, or the public internet.
+- **Human token scope:** `x-acp-human-token` only protects the user decision
+  routes. It is not a general API authentication or authorization layer; all
+  other routes rely on local single-operator process trust.
+- **Overrides are operator risk:** if you set `ACP_HOST` to a non-loopback
+  address or add names to `ACP_ALLOWED_HOSTS`, you are responsible for
+  authentication, rate limiting, TLS, and network isolation. Remote or
+  multi-user deployment is outside the current threat model.
+- **Local CLI trust:** the pinned OMP CLI (`cli_path` / `cli_sha256` from the
+  operator data directory) is validated before each launch as an absolute
+  canonical path (no symlinks) to a regular executable whose SHA-256 matches
+  the pin; it is spawned with `shell: false`, an argv array,
+  `windowsHide: true`, and user/model input only on stdin.
+- **Data directory permissions:** the runtime data directory (`ACP_DATA_DIR`
+  and its subdirectories/files such as `local-omp-process-receipts/`,
+  `secrets/`, `sop/review-agent.json`, and `models.yml`) must be readable and
+  writable only by the operator account. Use POSIX mode `0700` for directories
+  and `0600` for files, or on Windows remove inheritance and grant only the
+  operator (and `SYSTEM`) with `icacls`. ACP restricts the directories and files
+  it creates itself; operator-managed paths must be checked separately.
+
 ## Automated Scan Status (2026-12-20 Snapshot)
 
 This public snapshot draft has been scanned offline prior to publication:
@@ -50,7 +81,8 @@ This public snapshot draft has been scanned offline prior to publication:
 | SBOM generation | `syft v1.58.0` | CycloneDX 1.7, 498 components (`exit 0`) | Matches all 493 `pnpm-lock.yaml` entries + 3 pinned GitHub Actions + 2 lock/workflow files |
 | Dependency vulnerability audit | `pnpm audit --registry=https://registry.npmjs.org --json` | **0 advisories** (`exit 0`): 0 critical, 0 high, 0 moderate, 0 low | **Resolved** — all 54 previously reported advisories remediated by dependency upgrades (see below) |
 | Static type safety | TypeScript `tsc --noEmit` (11 packages) | 11/11 passed (`exit 0`) | No type errors |
-| Dedicated SAST | `Semgrep 1.190.0` (`p/typescript`, `p/javascript`, `p/secrets`, `p/security-audit`) | 211 rules / 1,759 files / 14 findings / 7 errors (`exit 0`), `Parsed lines: ~99.9%` | **14/14 findings triaged as false positives or by-design** (local CLI process launches with argument arrays and no shell; static local asset embedding in the same-origin-gated music library view; operator-configured local ComfyUI endpoint). **The 7 errors are 1 rule `Timeout` on `apps/web/src/features/canvas/Canvas.tsx` (rule `javascript.lang.security.audit.unknown-value-with-script-tag` did not finish on that file) plus `PartialParsing` on 6 files** (`apps/web/src/features/music/instrument-arrangements.ts`, `apps/web/src/features/sop-wizard/mv/use-mv-storyboard-controller.ts`, `packages/runtime/src/bootstrap/server.ts`, `packages/runtime/src/features/autopilot/service.ts`, `packages/runtime/src/sop/wizard-service.ts`, `packages/sdk/src/client.ts`); those files are covered by `tsc --noEmit` only, not by complete SAST. **Coverage boundary:** the scan was limited to git-tracked files, and Semgrep's default ignore patterns (this repository ships no `.semgrepignore`) skipped 43 files — the git-tracked files under `tests/` directories — so **test code was not SAST-scanned**. The same applies to `packages/cli/tests/schema-export.test.ts`, added after this scan. CodeQL remains recommended (not enabled) in the private staging repository CI. |
+| Dedicated SAST | `Semgrep 1.190.0` (`p/typescript`, `p/javascript`, `p/secrets`, `p/security-audit`) | 211 rules / 1,759 files / 14 findings / 7 errors (`exit 0`), `Parsed lines: ~99.9%` | **14/14 findings triaged as false positives or by-design** (local CLI process launches with argument arrays and no shell; static local asset embedding in the same-origin-gated music library view; operator-configured local ComfyUI endpoint). **The 7 errors are 1 rule `Timeout` on `apps/web/src/features/canvas/Canvas.tsx` (rule `javascript.lang.security.audit.unknown-value-with-script-tag` did not finish on that file) plus `PartialParsing` on 6 files** (`apps/web/src/features/music/instrument-arrangements.ts`, `apps/web/src/features/sop-wizard/mv/use-mv-storyboard-controller.ts`, `packages/runtime/src/bootstrap/server.ts`, `packages/runtime/src/features/autopilot/service.ts`, `packages/runtime/src/sop/wizard-service.ts`, `packages/sdk/src/client.ts`); those files are covered by `tsc --noEmit` only, not by complete SAST. **Coverage boundary:** the scan was limited to git-tracked files, and Semgrep's default ignore patterns (this repository ships no `.semgrepignore`) skipped 43 files — the git-tracked files under `tests/` directories — so **test code was not SAST-scanned**. The same applies to `packages/cli/tests/schema-export.test.ts`, added after this scan. CodeQL default setup is enabled on this public repository (see the next row); the private staging repository CI was offline-only for that scan. |
+| Static analysis (CodeQL) | CodeQL default setup (`javascript-typescript`); first analysis 2026-12-20: 511 open alerts (1 critical, 510 high/medium/low) | Alert #511 is `js/command-line-injection` at `packages/adapter-agent-omp/src/local-omp-adapter.ts` (operator-pinned OMP CLI launch) | **Critical #511 hardened in code (independently reviewed before merge)** — canonical real path, no symlink, regular executable, exact SHA-256 pin, spawn with `shell: false`, argv array and stdin-only input; dismissal follows the fresh re-analysis. The remaining 510 alerts are triaged in `run-20261220T0740Z/codeql-triage-report.md` (local operator path trust model, false positives, or by-design) and handled or dismissed per that report as residual risk. **CodeQL has not been re-run after the fix; the final result depends on the actual re-analysis run.** |
 
 > **Audit Mirror Note:** The default configured npm mirror (`registry.npmmirror.com`)
 > returned `ERR_PNPM_AUDIT_ENDPOINT_NOT_EXISTS` (exit 1); the advisory scan above
