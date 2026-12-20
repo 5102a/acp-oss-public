@@ -1,0 +1,140 @@
+{
+  "100": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "example_first_frame.png"
+    },
+    "_meta": {
+      "title": "Example first_frame"
+    }
+  },
+  "101": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "example_picture_1.png"
+    },
+    "_meta": {
+      "title": "Example picture_1"
+    }
+  },
+  "102": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "example_picture_2.png"
+    },
+    "_meta": {
+      "title": "Example picture_2"
+    }
+  },
+  "103": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "example_picture_3.png"
+    },
+    "_meta": {
+      "title": "Example picture_3"
+    }
+  },
+  "104": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "example_picture_4.png"
+    },
+    "_meta": {
+      "title": "Example picture_4"
+    }
+  },
+  "105": {
+    "class_type": "LoadAudio",
+    "inputs": {
+      "audio": "example_audio_1.flac"
+    },
+    "_meta": {
+      "title": "Example audio_1"
+    }
+  },
+  "106": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": "example"
+    },
+    "_meta": {
+      "title": "Example prompt"
+    }
+  },
+  "107": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example width"
+    }
+  },
+  "108": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example height"
+    }
+  },
+  "109": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example length"
+    }
+  },
+  "110": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example delivery_frames"
+    }
+  },
+  "111": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example delivery_duration_seconds"
+    }
+  },
+  "112": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example fps"
+    }
+  },
+  "113": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example seed"
+    }
+  },
+  "114": {
+    "class_type": "PreviewImage",
+    "inputs": {
+      "images": [
+        "100",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Example sink (replace with your validated graph)"
+    }
+  }
+}

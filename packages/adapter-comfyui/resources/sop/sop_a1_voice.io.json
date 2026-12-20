@@ -1,0 +1,113 @@
+{
+  "inputs": [
+    {
+      "port": "voice_direction",
+      "label": "voice_direction",
+      "type": "scalar.text",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 70,
+        "widget_index": 1
+      }
+    },
+    {
+      "port": "dialogue",
+      "label": "dialogue",
+      "type": "scalar.text",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 71,
+        "widget_index": 1
+      }
+    },
+    {
+      "port": "role_prefix",
+      "label": "role_prefix",
+      "type": "scalar.text",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 70,
+        "widget_index": 2
+      }
+    },
+    {
+      "port": "seed",
+      "label": "seed",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 7,
+        "widget_index": 0
+      },
+      "default": 2026100822
+    },
+    {
+      "port": "length",
+      "label": "length",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 5,
+        "widget_index": 1
+      },
+      "default": 243
+    },
+    {
+      "port": "delivery_frames",
+      "label": "delivery_frames",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 16,
+        "widget_index": 0
+      },
+      "default": 243
+    },
+    {
+      "port": "delivery_duration_seconds",
+      "label": "delivery_duration_seconds",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 17,
+        "widget_index": 0
+      },
+      "default": 10.125
+    }
+  ],
+  "outputs": [
+    {
+      "port": "audio",
+      "label": "audio",
+      "type": "material.audio",
+      "direction": "out",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "artifact",
+        "node_id": 60
+      }
+    }
+  ]
+}

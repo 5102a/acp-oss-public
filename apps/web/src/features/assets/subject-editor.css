@@ -1,0 +1,25 @@
+/* Layout of the subject editor (canvas inspector and its full-screen dialog) and of the subject node panel. Looks come from the ds-* components and the --c-* tokens. */
+.subject-editor { display: flex; flex-direction: column; gap: var(--c-s-5); min-width: 0; font-size: var(--c-fs-small); }
+.subject-editor-head .ds-btn { margin-left: auto; }
+.subject-editor-media { display: flex; flex-direction: column; gap: var(--c-s-4); max-height: calc(var(--c-s-28) * 4); overflow: auto; }
+.subject-editor.is-fullscreen .subject-editor-media { max-height: none; }
+.subject-editor-media > .ds-card { display: flex; align-items: center; flex-wrap: wrap; gap: var(--c-s-3); }
+.subject-editor-media > .ds-card > strong { margin-right: auto; }
+.subject-editor-media span { overflow-wrap: anywhere; }
+.subject-editor-media img { width: calc(var(--c-s-24) + var(--c-s-2)); height: calc(var(--c-s-24) + var(--c-s-2)); object-fit: contain; border-radius: var(--c-r-art); }
+.subject-editor-media audio { width: 100%; height: var(--c-ctl-h-sm); }
+.subject-editor-version-select { width: auto; max-width: calc(var(--c-s-28) * 3); }
+.subject-source-picker { display: flex; flex-direction: column; gap: var(--c-s-5); }
+.subject-source-list { display: flex; flex-direction: column; gap: var(--c-s-2); max-height: calc(var(--c-s-28) * 5); overflow: auto; }
+.subject-source-list > .ds-card { overflow-wrap: anywhere; }
+
+/* The floating panel NodeOpsPanel opens for a subject node on the canvas. */
+.subject-node-panel { position: fixed; z-index: var(--c-z-drawer); box-sizing: border-box; width: min(calc(var(--c-drawer-w) + var(--c-s-20)), calc(100vw - var(--c-s-12))); max-height: calc(100dvh - var(--c-s-20)); overflow: auto; padding: var(--c-pad-page); border: var(--c-bw) solid var(--c-border); border-radius: var(--c-r-block); background: var(--c-surface-1); box-shadow: var(--c-shadow-drawer); color: var(--c-text); }
+.subject-node-panel.is-manual { max-height: min(calc(var(--c-s-28) * 6), calc(100dvh - var(--c-s-28) * 3)); }
+.subject-node-panel.is-quick { max-height: calc(var(--c-s-28) * 4); }
+.subject-node-panel > header { display: flex; align-items: center; gap: var(--c-s-4); margin-bottom: var(--c-s-6); }
+.subject-node-panel > header button { display: inline-grid; place-items: center; padding: var(--c-s-3) var(--c-s-4); border: var(--c-bw) solid var(--c-border); border-radius: var(--c-r-pill); background: transparent; color: var(--c-text); cursor: pointer; }
+.subject-node-panel > header button:hover { border-color: var(--c-text-2); }
+.subject-panel-title { flex: 1; justify-content: flex-start; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.subject-node-panel > header .subject-panel-title { border: 0; font-weight: var(--c-fw-strong); }
+.subject-panel-title-input { flex: 1; min-width: 0; }

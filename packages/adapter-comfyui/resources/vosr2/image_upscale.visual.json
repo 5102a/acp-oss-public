@@ -1,0 +1,537 @@
+{
+  "id": "a3caabba-9681-4f8b-a482-49f5c613d570",
+  "revision": 0,
+  "last_node_id": 12,
+  "last_link_id": 10,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "SaveImage",
+      "pos": [
+        0,
+        0
+      ],
+      "size": [
+        300,
+        390
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "图片",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 1
+        },
+        {
+          "localized_name": "文件名前缀",
+          "name": "filename_prefix",
+          "type": "STRING",
+          "widget": {
+            "name": "filename_prefix"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": []
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.37.0",
+        "Node name for S&R": "SaveImage"
+      },
+      "widgets_values": [
+        "VOSR2/image"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "VOSR2/image"
+      }
+    },
+    {
+      "id": 2,
+      "type": "LoadImage",
+      "pos": [
+        360,
+        0
+      ],
+      "size": [
+        300,
+        390
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "图像",
+          "name": "image",
+          "type": "COMBO",
+          "widget": {
+            "name": "image"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "选择文件上传",
+          "name": "upload",
+          "type": "IMAGEUPLOAD",
+          "widget": {
+            "name": "upload"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "图像",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            9
+          ]
+        },
+        {
+          "localized_name": "遮罩",
+          "name": "MASK",
+          "type": "MASK",
+          "links": []
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.37.0",
+        "Node name for S&R": "LoadImage"
+      },
+      "widgets_values": [
+        "example_input.png",
+        "image"
+      ],
+      "widgets_values_named": {
+        "image": "example_input.png",
+        "upload": "image"
+      }
+    },
+    {
+      "id": 3,
+      "type": "TESpeedVOSR2Settings",
+      "pos": [
+        720,
+        0
+      ],
+      "size": [
+        300,
+        370
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "quality_profile",
+          "name": "quality_profile",
+          "type": "COMBO",
+          "widget": {
+            "name": "quality_profile"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "tile_strategy",
+          "name": "tile_strategy",
+          "type": "COMBO",
+          "widget": {
+            "name": "tile_strategy"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "tile_size",
+          "name": "tile_size",
+          "type": "INT",
+          "widget": {
+            "name": "tile_size"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "tile_overlap",
+          "name": "tile_overlap",
+          "type": "INT",
+          "widget": {
+            "name": "tile_overlap"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "vae_tile_size",
+          "name": "vae_tile_size",
+          "type": "INT",
+          "widget": {
+            "name": "vae_tile_size"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "vae_tile_overlap",
+          "name": "vae_tile_overlap",
+          "type": "INT",
+          "widget": {
+            "name": "vae_tile_overlap"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "image_batch",
+          "name": "image_batch",
+          "type": "INT",
+          "widget": {
+            "name": "image_batch"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "frame_batch",
+          "name": "frame_batch",
+          "type": "INT",
+          "widget": {
+            "name": "frame_batch"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "dino_batch",
+          "name": "dino_batch",
+          "type": "INT",
+          "widget": {
+            "name": "dino_batch"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "temporal_cache",
+          "name": "temporal_cache",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "temporal_cache"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "cache_threshold",
+          "name": "cache_threshold",
+          "type": "FLOAT",
+          "widget": {
+            "name": "cache_threshold"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "cache_refresh",
+          "name": "cache_refresh",
+          "type": "INT",
+          "widget": {
+            "name": "cache_refresh"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "memory_policy",
+          "name": "memory_policy",
+          "type": "COMBO",
+          "widget": {
+            "name": "memory_policy"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "color_alignment",
+          "name": "color_alignment",
+          "type": "COMBO",
+          "widget": {
+            "name": "color_alignment"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "settings",
+          "name": "settings",
+          "type": "TE_SPEED_VOSR2_SETTINGS",
+          "links": [
+            10
+          ]
+        }
+      ],
+      "properties": {
+        "aux_id": "tl2012tl/TE-Speed-VOSR2",
+        "ver": "c56469eee9b78ecd272a48469a0a7bf22cb64e38",
+        "Node name for S&R": "TESpeedVOSR2Settings"
+      },
+      "widgets_values": [
+        "speed",
+        "auto",
+        512,
+        32,
+        1024,
+        32,
+        1,
+        2,
+        2,
+        false,
+        0.003,
+        4,
+        "auto",
+        "wavelet"
+      ],
+      "widgets_values_named": {
+        "quality_profile": "speed",
+        "tile_strategy": "auto",
+        "tile_size": 512,
+        "tile_overlap": 32,
+        "vae_tile_size": 1024,
+        "vae_tile_overlap": 32,
+        "image_batch": 1,
+        "frame_batch": 2,
+        "dino_batch": 2,
+        "temporal_cache": false,
+        "cache_threshold": 0.003,
+        "cache_refresh": 4,
+        "memory_policy": "auto",
+        "color_alignment": "wavelet"
+      }
+    },
+    {
+      "id": 11,
+      "type": "TESpeedVOSR2Image",
+      "pos": [
+        0,
+        440
+      ],
+      "size": [
+        300,
+        146
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "TE_SPEED_VOSR2_MODEL",
+          "link": 8
+        },
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 9
+        },
+        {
+          "localized_name": "settings",
+          "name": "settings",
+          "shape": 7,
+          "type": "TE_SPEED_VOSR2_SETTINGS",
+          "link": 10
+        },
+        {
+          "localized_name": "scale",
+          "name": "scale",
+          "type": "INT",
+          "widget": {
+            "name": "scale"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "seed",
+          "name": "seed",
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            1
+          ]
+        }
+      ],
+      "properties": {
+        "aux_id": "tl2012tl/TE-Speed-VOSR2",
+        "ver": "c56469eee9b78ecd272a48469a0a7bf22cb64e38",
+        "Node name for S&R": "TESpeedVOSR2Image"
+      },
+      "widgets_values": [
+        3,
+        666,
+        "fixed"
+      ],
+      "widgets_values_named": {
+        "scale": 3,
+        "seed": 666,
+        "control_after_generate": "fixed"
+      }
+    },
+    {
+      "id": 12,
+      "type": "TESpeedVOSR2Loader",
+      "pos": [
+        360,
+        440
+      ],
+      "size": [
+        300,
+        154
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model_bundle",
+          "name": "model_bundle",
+          "type": "COMBO",
+          "widget": {
+            "name": "model_bundle"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "precision",
+          "name": "precision",
+          "type": "COMBO",
+          "widget": {
+            "name": "precision"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "memory_policy",
+          "name": "memory_policy",
+          "type": "COMBO",
+          "widget": {
+            "name": "memory_policy"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "torch_compile",
+          "name": "torch_compile",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "torch_compile"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "vae_encode_amp",
+          "name": "vae_encode_amp",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "vae_encode_amp"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "TE_SPEED_VOSR2_MODEL",
+          "links": [
+            8
+          ]
+        }
+      ],
+      "properties": {
+        "aux_id": "tl2012tl/TE-Speed-VOSR2",
+        "ver": "c56469eee9b78ecd272a48469a0a7bf22cb64e38",
+        "Node name for S&R": "TESpeedVOSR2Loader"
+      },
+      "widgets_values": [
+        "VOSR2",
+        "auto",
+        "auto",
+        false,
+        false
+      ],
+      "widgets_values_named": {
+        "model_bundle": "VOSR2",
+        "precision": "auto",
+        "memory_policy": "auto",
+        "torch_compile": false,
+        "vae_encode_amp": false
+      },
+      "color": "#323",
+      "bgcolor": "#535"
+    }
+  ],
+  "links": [
+    [
+      1,
+      11,
+      0,
+      1,
+      0,
+      "IMAGE"
+    ],
+    [
+      8,
+      12,
+      0,
+      11,
+      0,
+      "TE_SPEED_VOSR2_MODEL"
+    ],
+    [
+      9,
+      2,
+      0,
+      11,
+      1,
+      "IMAGE"
+    ],
+    [
+      10,
+      3,
+      0,
+      11,
+      2,
+      "TE_SPEED_VOSR2_SETTINGS"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.8,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "acp": {
+      "category": "图像超分",
+      "builtin_workflow_id": "vosr2_image"
+    }
+  },
+  "version": 0.4
+}

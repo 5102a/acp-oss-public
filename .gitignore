@@ -1,0 +1,34 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+runtime-data/
+.tmp-*/
+*.sqlite
+*.sqlite-*
+
+# Runtime data and local evidence stay outside the source repository.
+runtime-data*/
+evidence/
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+*.dpapi
+*.pem
+*.key
+*.safetensors
+*.gguf
+*.ckpt
+*.pt
+.omp/skills
+
+# Retired one-off scripts kept on disk for reference only.
+scripts/_retired-*/
+.workbench/
+tmp-cli-*.log
+
+# local run output and scratch (never committed, see AGENTS.md)
+/outputs/
+/tmp/

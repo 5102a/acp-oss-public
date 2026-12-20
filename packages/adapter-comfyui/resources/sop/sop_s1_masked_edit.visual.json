@@ -1,0 +1,405 @@
+{
+  "nodes": [
+    {
+      "id": 100,
+      "type": "LoadImage",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "example_repair_base.png"
+      ],
+      "widgets_values_named": {
+        "image": "example_repair_base.png"
+      }
+    },
+    {
+      "id": 101,
+      "type": "LoadImage",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "example_character_a.png"
+      ],
+      "widgets_values_named": {
+        "image": "example_character_a.png"
+      }
+    },
+    {
+      "id": 102,
+      "type": "LoadImage",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "example_character_b.png"
+      ],
+      "widgets_values_named": {
+        "image": "example_character_b.png"
+      }
+    },
+    {
+      "id": 103,
+      "type": "LoadImage",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "example_scene.png"
+      ],
+      "widgets_values_named": {
+        "image": "example_scene.png"
+      }
+    },
+    {
+      "id": 104,
+      "type": "LoadImage",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "example_redwaxletter.png"
+      ],
+      "widgets_values_named": {
+        "image": "example_redwaxletter.png"
+      }
+    },
+    {
+      "id": 105,
+      "type": "LoadImage",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "example_wantedposter.png"
+      ],
+      "widgets_values_named": {
+        "image": "example_wantedposter.png"
+      }
+    },
+    {
+      "id": 106,
+      "type": "PrimitiveNode",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "scalar.text",
+          "type": "scalar.text",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "example"
+      ],
+      "widgets_values_named": {
+        "value": "example"
+      }
+    },
+    {
+      "id": 107,
+      "type": "PrimitiveNode",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "scalar.text",
+          "type": "scalar.text",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "example"
+      ],
+      "widgets_values_named": {
+        "value": "example"
+      }
+    },
+    {
+      "id": 108,
+      "type": "PrimitiveNode",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "scalar.number",
+          "type": "scalar.number",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        0
+      ],
+      "widgets_values_named": {
+        "value": 0
+      }
+    },
+    {
+      "id": 109,
+      "type": "PrimitiveNode",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "scalar.number",
+          "type": "scalar.number",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        0
+      ],
+      "widgets_values_named": {
+        "value": 0
+      }
+    },
+    {
+      "id": 110,
+      "type": "PrimitiveNode",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "scalar.number",
+          "type": "scalar.number",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        0
+      ],
+      "widgets_values_named": {
+        "value": 0
+      }
+    },
+    {
+      "id": 111,
+      "type": "PrimitiveNode",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "scalar.number",
+          "type": "scalar.number",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        0
+      ],
+      "widgets_values_named": {
+        "value": 0
+      }
+    },
+    {
+      "id": 112,
+      "type": "PrimitiveNode",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "scalar.number",
+          "type": "scalar.number",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        0
+      ],
+      "widgets_values_named": {
+        "value": 0
+      }
+    },
+    {
+      "id": 113,
+      "type": "PrimitiveNode",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "scalar.number",
+          "type": "scalar.number",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        0
+      ],
+      "widgets_values_named": {
+        "value": 0
+      }
+    },
+    {
+      "id": 114,
+      "type": "PrimitiveNode",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "scalar.number",
+          "type": "scalar.number",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        0
+      ],
+      "widgets_values_named": {
+        "value": 0
+      }
+    },
+    {
+      "id": 115,
+      "type": "PrimitiveNode",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "scalar.number",
+          "type": "scalar.number",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        0
+      ],
+      "widgets_values_named": {
+        "value": 0
+      }
+    },
+    {
+      "id": 116,
+      "type": "PrimitiveNode",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "scalar.number",
+          "type": "scalar.number",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        0
+      ],
+      "widgets_values_named": {
+        "value": 0
+      }
+    },
+    {
+      "id": 117,
+      "type": "PrimitiveNode",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "scalar.number",
+          "type": "scalar.number",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        0
+      ],
+      "widgets_values_named": {
+        "value": 0
+      }
+    },
+    {
+      "id": 118,
+      "type": "PrimitiveNode",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "scalar.number",
+          "type": "scalar.number",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        0
+      ],
+      "widgets_values_named": {
+        "value": 0
+      }
+    },
+    {
+      "id": 119,
+      "type": "PrimitiveNode",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "scalar.number",
+          "type": "scalar.number",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        0
+      ],
+      "widgets_values_named": {
+        "value": 0
+      }
+    },
+    {
+      "id": 120,
+      "type": "PrimitiveNode",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "scalar.number",
+          "type": "scalar.number",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        0
+      ],
+      "widgets_values_named": {
+        "value": 0
+      }
+    },
+    {
+      "id": 121,
+      "type": "PreviewImage",
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": null
+        }
+      ],
+      "outputs": [],
+      "widgets_values": [],
+      "widgets_values_named": {}
+    }
+  ],
+  "links": [],
+  "last_node_id": 121,
+  "last_link_id": 0,
+  "extra": {
+    "acp": {
+      "placeholder": true,
+      "note": "Synthetic placeholder graph for public snapshot; not an executable production workflow."
+    }
+  }
+}

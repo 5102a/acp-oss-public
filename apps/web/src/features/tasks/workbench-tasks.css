@@ -1,0 +1,25 @@
+/* Layout of the task center and the project task strip. Looks come from the ds-* components and the --c-* tokens. */
+html[data-surface="home"] .wt-count { margin: var(--c-s-0); }
+html[data-surface="home"] .wt-layout { min-width: 0; }
+html[data-surface="home"] .wt-list { display: grid; align-content: start; gap: var(--c-s-5); min-width: 0; }
+html[data-surface="home"] .wt-list[hidden] { display: none; }
+html[data-surface="home"] .wt-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: var(--c-s-8); }
+html[data-surface="home"] .wt-row-main,
+html[data-surface="home"] .wt-row-state { display: grid; gap: var(--c-s-3); min-width: 0; overflow-wrap: anywhere; }
+html[data-surface="home"] .wt-row-state { justify-items: start; }
+html[data-surface="home"] .wt-pages { display: flex; flex-wrap: wrap; gap: var(--c-s-6); }
+html[data-surface="home"] .wt-detail { display: grid; gap: var(--c-s-7); min-width: 0; overflow-wrap: anywhere; scroll-margin-top: calc(var(--c-s-28) + var(--c-s-6)); }
+html[data-surface="home"] .wt-detail > .ds-btn { justify-self: start; }
+html[data-surface="home"] .wt-detail-card { display: grid; gap: var(--c-s-7); }
+html[data-surface="home"] .wt-detail-card .ds-section { margin-top: var(--c-s-0); }
+
+@media (max-width: 640px) {
+  html[data-surface="home"] .wt-row { grid-template-columns: auto minmax(0, 1fr); }
+  html[data-surface="home"] .wt-row-state { grid-column: 1 / -1; }
+}
+
+html[data-surface="home"] .wt-list-entry { display: flex; align-items: center; gap: var(--c-s-6); min-width: 0; }
+html[data-surface="home"] .wt-list-entry > .wt-row { flex: 1; min-width: 0; }
+
+/* Keep the close target fixed while the task body finishes loading. */
+.ds-dialog.wt-detail-dialog { align-self: flex-start; animation-name: ds-fade-in; }

@@ -1,0 +1,65 @@
+/*
+ * The shell of the home surface (docs/design-system/acp-design-system.md section 5): the rail on the left, the stage on the right
+ * with the top bar (search, balance) above the page. Layout only; looks come from the ds-* components and the --c-* tokens.
+ */
+.home-shell { display: grid; grid-template-columns: var(--c-rail-w) minmax(0, 1fr); min-height: 100vh; color: var(--c-text); }
+
+/* Rail: ds Rail pinned to the viewport; the brand is its first row. */
+.home-rail { position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto; }
+.home-brand { display: flex; align-items: center; gap: var(--c-s-4); margin-bottom: var(--c-s-6); padding: 0 var(--c-s-3); user-select: none; }
+.home-brand-icon { display: grid; place-items: center; flex: none; color: var(--c-accent); }
+.home-brand-title { font: var(--c-fw-normal) var(--c-fs-h4)/var(--c-lh-tight) var(--c-font-kai); white-space: nowrap; }
+
+/* Stage: top bar, then the page. Pages bring their own full-width Page wrapper. */
+.home-stage { display: flex; flex-direction: column; min-width: 0; min-height: 100vh; }
+.home-topbar { position: sticky; top: 0; z-index: var(--c-z-sticky); border-bottom: var(--c-bw) solid var(--c-border-soft); background: var(--c-surface-1); }
+.home-topbar-inner { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--c-s-4) var(--c-s-8); max-width: var(--c-wrap-max); margin: 0 auto; padding: var(--c-s-5) var(--c-s-8); }
+.home-main { flex: 1; min-width: 0; }
+
+/* Search */
+.home-search { position: relative; flex: 1 1 calc(var(--c-s-28) * 3); width: calc(var(--c-s-28) * 5); max-width: calc(var(--c-s-28) * 5); }
+.home-search .ds-input { padding-inline: var(--c-s-16); }
+.home-search-icon { position: absolute; top: 50%; left: var(--c-s-7); display: grid; color: var(--c-text-3); pointer-events: none; transform: translateY(-50%); }
+.home-search-clear { position: absolute; top: 50%; right: var(--c-s-2); transform: translateY(-50%); }
+
+/* Balance is secondary toolbar information; unavailable readings use the same quiet text scale as metadata. */
+.home-balance { display: flex; flex-wrap: wrap; align-items: center; gap: var(--c-s-2) var(--c-s-7); max-width: 100%; min-width: 0; padding: var(--c-s-3) var(--c-s-6); border: var(--c-bw) solid var(--c-border); border-radius: var(--c-r-pill); background: var(--c-surface-2); color: var(--c-text); font-family: var(--c-font-sans); font-size: var(--c-fs-small); line-height: var(--c-lh-compact); }
+.home-balance > small { color: var(--c-text-3); font-size: var(--c-fs-micro); }
+.home-balance-site { display: flex; align-items: baseline; gap: var(--c-s-3); }
+.home-balance-site em { color: var(--c-text-3); font-style: normal; }
+.home-balance-site strong { font: var(--c-fw-strong) var(--c-fs-body)/var(--c-lh-compact) var(--c-font-sans); font-variant-numeric: lining-nums tabular-nums; }
+.home-balance-note { color: var(--c-text-3); font-size: var(--c-fs-small); font-weight: var(--c-fw-normal); }
+.home-balance-site small { color: var(--c-text-3); font-size: var(--c-fs-micro); }
+.home-balance-site .home-balance-owed { color: var(--c-fail-text); }
+/* RunningHub usage and tiers (features/system/RunningHubUsageDrawer.tsx): wide enough for the tier tables. */
+.ds-drawer.rh-usage-drawer { width: min(960px, 100%); }
+.rh-usage-drawer .ds-drawer-body { display: flex; flex-direction: column; gap: var(--c-s-6); overflow-y: auto; }
+.rh-usage-notes { margin: 0; padding-left: var(--c-s-9); color: var(--c-text-2); font-size: var(--c-fs-small); line-height: var(--c-lh-body); }
+
+/* Create-project dialog, subject drawer, material picker and the Agent settings table (all owned by the shell) */
+.home-dialog-form { display: grid; gap: var(--c-s-6); }
+.subject-drawer-spacer { flex: 1; }
+.home-traits-edit { display: flex; flex-wrap: wrap; align-items: center; gap: var(--c-s-3); }
+.home-trait-input { flex: 1; width: auto; min-width: calc(var(--c-s-28) * 2); }
+.home-ref-bar { margin-bottom: var(--c-s-6); }
+.home-ref-mat { display: grid; justify-items: center; gap: var(--c-s-2); }
+.home-ref-mat .ds-frame { max-width: calc(var(--c-s-28) * 2); }
+.home-ref-mat > .is-media { width: 100%; }
+.home-picker-item { position: relative; padding: 0; overflow: hidden; aspect-ratio: 1; }
+.home-picker-item img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.home-picker-check { position: absolute; top: var(--c-s-3); right: var(--c-s-3); display: grid; place-items: center; width: var(--c-s-9); height: var(--c-s-9); border-radius: 50%; background: var(--c-accent); color: var(--c-on-accent); }
+.home-picker-count { margin-right: auto; }
+.home-agent-role-cell { display: grid; gap: var(--c-s-1); }
+.home-agent-input { min-width: calc(var(--c-s-28) * 3); }
+.home-agent-blurb { max-width: 36em; color: var(--c-text-2); }
+.home-agent-actions { text-align: right; }
+
+@media (max-width: 1180px) {
+  .home-shell { grid-template-columns: minmax(0, 1fr); }
+  .home-rail { position: static; height: auto; overflow-y: visible; }
+  .home-brand { flex: none; margin-bottom: 0; }
+}
+@media (max-width: 640px) {
+  .home-topbar-inner { padding: var(--c-s-5) var(--c-s-7); }
+  .home-search { flex-basis: 100%; width: 100%; max-width: 100%; }
+}

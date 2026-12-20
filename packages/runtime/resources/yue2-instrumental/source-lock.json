@@ -1,0 +1,27 @@
+{
+  "source": "https://github.com/multimodal-art-projection/YuE/tree/main/skills/yue2-music/instrumental",
+  "retrieved_at": "2026-11-11",
+  "license": "Apache-2.0",
+  "files": [
+    {
+      "file": "abc_tools.py",
+      "sha256": "2c14660882d6ac4014fd802acc9b4af346567c81a3107eddd2aaf98da342386b"
+    },
+    {
+      "file": "common.py",
+      "sha256": "2929619bd37a176c87c37fdcde9864613d4d5172ca2d89d724aa450a4d7053be"
+    },
+    {
+      "file": "compile_score.py",
+      "sha256": "c4eec7f68e3f09b93b45d568a8af640b3f10bb47d31ef6d3b6ce4ae23ac1dea3"
+    },
+    {
+      "file": "instrumentalize.py",
+      "sha256": "a769111656f418cf4298841dc4a7f6be1a50bfae1e66b1bccfaca3eacf948681"
+    },
+    {
+      "file": "LICENSE",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    }
+  ]
+}

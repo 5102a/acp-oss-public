@@ -1,0 +1,149 @@
+/*
+ * Music pages (/music: pipeline, create, library, artist) and the song drawer: layout only.
+ * Looks come from the design-system components (Section, Card, StatusChip, Tabs, Drawer, Turntable, Paper, Groove, Alert, Button);
+ * this file sets how they sit together, with var(--c-*) tokens and nothing else.
+ */
+.mp-page { min-width: 0; }
+.mp-stack { min-width: 0; }
+.mp-inline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--c-s-3) var(--c-s-5); min-width: 0; }
+.mp-count { margin-left: var(--c-s-4); }
+.mp-kv { display: flex; align-items: center; flex-wrap: wrap; gap: var(--c-s-3) var(--c-s-6); min-width: 0; color: var(--c-text-2); font-size: var(--c-fs-small); }
+.mp-kv.is-top { align-items: flex-start; }
+.mp-kv > :first-child { flex: 0 0 calc(var(--c-s-24) + var(--c-s-8)); }
+.mp-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--c-s-4); }
+.mp-footnote { margin-top: var(--c-gap-group); }
+.mp-songs-error { margin-bottom: var(--c-s-7); }
+.mp-handoff { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--c-s-3) var(--c-s-5); }
+.mp-handoff code { overflow-wrap: anywhere; }
+
+/* Plain lists, key/value lists and folds */
+.mp-plain { margin: 0; padding-left: var(--c-s-9); line-height: var(--c-lh-body); }
+.mp-dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--c-s-3) var(--c-s-7); margin: 0; font-size: var(--c-fs-small); line-height: var(--c-lh-compact); }
+.mp-dl dt { color: var(--c-text-3); }
+.mp-dl dd { margin: 0; overflow-wrap: anywhere; }
+.mp-fold > summary { color: var(--c-text-2); font-size: var(--c-fs-small); cursor: pointer; }
+.mp-fold[open] > summary { margin-bottom: var(--c-s-4); }
+.mp-row-fold { flex-basis: 100%; }
+.mp-pre, .mp-license-text { margin: 0; padding: var(--c-s-5) var(--c-s-6); border-radius: var(--c-r-well); background: var(--c-surface-sunk); font: var(--c-fw-normal) var(--c-fs-small)/var(--c-lh-body) var(--c-font-sans); white-space: pre-wrap; overflow-wrap: anywhere; }
+.mp-license-text { max-height: calc(var(--c-s-28) * 5); overflow: auto; }
+
+/* Timestamp links, line lists (lyrics, notes) and the heard text beside them */
+.mp-time-link { min-width: calc(var(--c-s-14) * 2); font-family: var(--c-font-num); font-variant-numeric: lining-nums tabular-nums; }
+.mp-lines { display: grid; margin: 0; padding: 0; list-style: none; }
+.mp-lines > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--c-s-2) var(--c-s-5); padding: var(--c-s-4) 0; border-top: var(--c-bw) dashed var(--c-border-soft); font-size: var(--c-fs-body-sm); line-height: var(--c-lh-compact); }
+.mp-lines > li:first-child { border-top: 0; }
+.mp-lines > li[aria-current="true"] { background: var(--c-hover-veil); }
+.mp-lines > li > [aria-hidden="true"]:empty { flex: 0 0 calc(var(--c-s-14) * 2); }
+.mp-heard { flex-basis: 100%; color: var(--c-state-decide); font-size: var(--c-fs-small); }
+.mp-row-fold .mp-heard { flex-basis: auto; }
+
+/* Rows: render rounds, versions, history, prepared candidates */
+.mp-rows { display: grid; margin: 0; padding: 0; list-style: none; }
+.mp-rows > .mp-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--c-s-3) var(--c-s-6); min-width: 0; font-size: var(--c-fs-body-sm); }
+.mp-rows > .mp-row:not(.ds-card) { padding: var(--c-s-5) 0; border-top: var(--c-bw) dashed var(--c-border-soft); }
+.mp-rows > .mp-row:not(.ds-card):first-child { border-top: 0; padding-top: 0; }
+.mp-rows > .ds-card.mp-row { margin-bottom: var(--c-s-4); }
+.mp-rows > .mp-row.is-current > strong { color: var(--c-text); }
+.mp-row-note { flex-basis: 100%; color: var(--c-text-2); font-size: var(--c-fs-small); line-height: var(--c-lh-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* "Needs you" cards and the legacy render queue */
+.ds-card.mp-card { display: flex; flex-direction: column; gap: var(--c-s-5); }
+.mp-card-head { min-width: 0; }
+.mp-card-title { overflow: hidden; font-size: var(--c-fs-h4); line-height: var(--c-lh-tight); text-overflow: ellipsis; white-space: nowrap; }
+.mp-card-detail { line-height: var(--c-lh-body); }
+.mp-card-go { display: inline-flex; align-items: center; gap: var(--c-s-2); align-self: flex-end; color: var(--c-text-2); font-size: var(--c-fs-small); }
+.mp-paid-items { display: grid; gap: var(--c-s-3); margin: 0; padding: 0; list-style: none; }
+.mp-paid-items > li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--c-s-5); padding: var(--c-s-3) var(--c-s-5); border-radius: var(--c-r-well); background: var(--c-surface-sunk); font-size: var(--c-fs-small); }
+.mp-paid-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-paid-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--c-s-4); }
+.mp-paid-total strong { font-size: var(--c-fs-h4); }
+
+/* Song list: the header and the rows share one grid; the stage bar is a groove */
+.mp-filter { margin-bottom: var(--c-s-7); }
+.mp-song-list { display: grid; gap: var(--c-s-4); margin: 0; padding: 0; list-style: none; }
+.mp-song-head, .ds-card.mp-song-row { display: grid; grid-template-columns: minmax(calc(var(--c-s-28) * 3), 1.1fr) minmax(calc(var(--c-s-28) * 4.5), 2fr) calc(var(--c-s-28) * 2); align-items: center; gap: var(--c-s-10); }
+.mp-song-head { padding: 0 calc(var(--c-s-7) + var(--c-bw)); color: var(--c-text-3); font-size: var(--c-fs-small); }
+.mp-song-name { display: grid; gap: var(--c-s-3); min-width: 0; }
+.mp-song-title { overflow: hidden; font-size: var(--c-fs-h4); font-weight: var(--c-fw-normal); text-overflow: ellipsis; white-space: nowrap; }
+.mp-song-now { display: flex; flex-wrap: wrap; align-items: center; gap: var(--c-s-3) var(--c-s-4); min-width: 0; }
+.mp-song-time { text-align: right; white-space: nowrap; }
+.mp-stage-bar { min-width: 0; width: 100%; }
+
+/* Create view: project cards and a focused plan dialog. */
+.mc-projects > .ds-card { display: grid; gap: var(--c-s-5); text-align: left; overflow-wrap: anywhere; }
+.mc-preview { display: grid; gap: var(--c-s-7); min-width: 0; }
+.mc-preview > h3 { margin: 0; }
+
+/* Workspace: the tabs over the library and artist frames */
+.music-workspace { min-width: 0; max-width: none; }
+.music-workspace-tabs { margin-bottom: var(--c-s-7); }
+.music-workspace-frame { display: block; width: 100%; height: calc(100vh - var(--c-s-28) * 4); min-height: calc(var(--c-s-28) * 10); border: 0; border-radius: var(--c-r-block); background: var(--c-surface-0); }
+.music-workspace-frame.is-library { height: var(--music-frame-height, calc(100dvh - var(--c-s-28) * 4)); min-height: 0; }
+
+/* Song drawer: the deck (turntable, player, listening groove), the foot and the stage timeline */
+.mp-deck-text { display: grid; align-content: center; gap: var(--c-s-5); min-width: 0; }
+.mp-deck-title { margin: 0; font: var(--c-fw-normal) var(--c-fs-h2)/var(--c-lh-tight) var(--c-font-kai); letter-spacing: var(--c-ls-title); overflow-wrap: anywhere; }
+.mp-deck-meta { display: flex; flex-wrap: wrap; gap: var(--c-s-2) var(--c-s-6); }
+.mp-audio { display: block; width: 100%; min-height: var(--c-ctl-h-lg); color-scheme: dark; }
+.mp-coverage { display: flex; align-items: center; gap: var(--c-s-6); }
+.mp-coverage-track { position: relative; flex: 1; height: var(--c-s-7); }
+.mp-coverage-track::before { content: ""; position: absolute; left: 0; right: 0; top: calc(50% - var(--c-bw)); height: var(--c-bw-strong); background: repeating-linear-gradient(90deg, var(--c-groove) 0 var(--c-s-1), transparent var(--c-s-1) var(--c-s-2)); }
+.mp-coverage-track > span { position: absolute; top: calc(50% - var(--c-s-1) * 0.75); height: calc(var(--c-s-1) * 1.5); min-width: var(--c-bw); border-radius: var(--c-r-pill); background: var(--c-state-run); }
+.mp-coverage-label { flex: none; color: var(--c-state-decide); font-size: var(--c-fs-h4); font-weight: var(--c-fw-bold); }
+.mp-coverage-label.is-full { color: var(--c-state-done); }
+.mp-foot { display: grid; gap: var(--c-s-4); }
+.mp-foot-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--c-s-4); }
+.mp-foot-row .ds-lock { margin-left: auto; }
+.mp-mv-aspect { display: grid; gap: var(--c-s-3); margin: 0; }
+.mp-mv-aspect video { display: block; width: 100%; height: 100%; object-fit: contain; }
+.mp-film-tall { max-width: calc(var(--c-s-28) * 5); margin-inline: auto; }
+/* The MV panel (MV cluster) still reads its state colours from --mp-*: hand it the design-system state tokens inside the drawer */
+.mp-mv-host { --mp-done: var(--c-state-done); --mp-running: var(--c-state-run); --mp-waiting: var(--c-state-decide); --mp-blocked: var(--c-state-fail); --mp-pending: var(--c-groove2); --mp-text: var(--c-text); --mp-dim: var(--c-text-2); --mp-mute: var(--c-text-3); }
+/* The project task panel (tasks cluster, still on its own legacy look) pins itself to the top of a scroller; inside the drawer it must scroll with the rest */
+.mp-tasks .project-task-surface { position: static; margin: 0; }
+.mp-low-confidence { display: grid; gap: var(--c-s-4); }
+.mp-compare-side { display: grid; gap: var(--c-s-5); min-width: 0; padding: var(--c-s-7); border: var(--c-bw) solid var(--c-border-soft); border-radius: var(--c-r-block); }
+.mp-reject-form { display: grid; gap: var(--c-s-5); padding: var(--c-s-7); border: var(--c-bw) dashed var(--c-border); border-radius: var(--c-r-block); }
+.mp-reasons { display: flex; flex-wrap: wrap; gap: var(--c-s-3); }
+
+.mp-timeline { display: grid; margin: 0; padding: 0 0 0 var(--c-s-4); list-style: none; }
+.mp-timeline > li { position: relative; display: grid; gap: var(--c-s-2); padding: 0 0 var(--c-s-7) var(--c-s-9); border-left: var(--c-bw-strong) dashed var(--c-groove); }
+.mp-timeline > li:last-child { padding-bottom: 0; border-left-color: transparent; }
+.mp-timeline > li::before { content: ""; position: absolute; top: var(--c-s-1); left: calc(var(--c-s-4) / -2 - var(--c-bw)); width: var(--c-s-4); height: var(--c-s-4); border-radius: 50%; background: var(--c-groove); }
+.mp-timeline > li.is-done::before { background: var(--c-state-done); }
+.mp-timeline > li.is-running::before { background: var(--c-state-run); box-shadow: var(--c-glow-run); }
+.mp-timeline > li.is-waiting_user::before { background: var(--c-state-decide); }
+.mp-timeline > li.is-blocked::before { background: var(--c-state-fail); }
+.mp-timeline-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--c-s-3) var(--c-s-5); min-width: 0; font-size: var(--c-fs-body-sm); }
+.mp-timeline-time { margin-left: auto; }
+.mp-timeline > li.is-pending .mp-timeline-head > strong, .mp-timeline > li.is-skipped .mp-timeline-head > strong { color: var(--c-text-3); font-weight: var(--c-fw-normal); }
+
+/* Platform rows and the release sheet (a paper) */
+.mp-platform-list { display: grid; gap: var(--c-s-4); margin: 0; padding: 0; list-style: none; }
+.ds-card.mp-platform-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--c-s-3) var(--c-s-5); }
+.mp-platform-action { flex-basis: 100%; }
+.mp-release-card { display: grid; gap: var(--c-s-7); }
+.mp-paper-head { display: flex; align-items: center; gap: var(--c-s-8); }
+.mp-paper-cover { flex: none; width: calc(var(--c-s-20) * 2); }
+.mp-paper-nocover { display: grid; place-items: center; width: 100%; height: 100%; color: var(--c-paper-faint); font-size: var(--c-fs-small); }
+.mp-paper-note { color: var(--c-paper-faint); font-size: var(--c-fs-small); line-height: var(--c-lh-compact); overflow-wrap: anywhere; }
+.mp-paper-warn { color: var(--c-paper-title); font-weight: var(--c-fw-strong); }
+.mp-paper-list { margin: 0; padding: 0; list-style: none; line-height: var(--c-lh-compact); }
+.mp-paper-list > li { padding: var(--c-s-2) 0; }
+.mp-paper-dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--c-s-2) var(--c-s-7); margin: 0; }
+.mp-paper-dl dt { color: var(--c-paper-line); }
+.mp-paper-dl dd { margin: 0; overflow-wrap: anywhere; }
+.mp-paper-line { margin: 0; font-weight: var(--c-fw-strong); }
+.mp-release-authorize { display: grid; gap: var(--c-s-5); }
+
+/* Cover candidates: print frames, one chosen */
+.ds-card.mp-cover-item { display: grid; gap: var(--c-s-4); padding: var(--c-s-4); }
+
+@media (max-width: 640px) {
+  .mp-song-head { display: none; }
+  .ds-card.mp-song-row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--c-s-5) var(--c-s-8); }
+  .ds-card.mp-song-row .mp-stage-bar { grid-column: 1 / -1; grid-row: 2; }
+  .mp-kv > :first-child { flex-basis: 100%; }
+  .mp-paper-head { flex-direction: column; align-items: flex-start; }
+  .music-workspace-frame { height: calc(100vh - var(--c-s-28) * 3); min-height: calc(var(--c-s-28) * 8); }
+}

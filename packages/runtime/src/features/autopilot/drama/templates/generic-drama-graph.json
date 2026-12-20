@@ -1,0 +1,31 @@
+{
+  "schema": "acp-generic-drama-graph-v1",
+  "note": "Generic creative graph of an autopilot drama without story-specific IDs, titles, or fixed segment counts. Cloud workflows, models and assets live in the frozen execution profile of the current stage (cloud_plan), so later phases can add A1, S1 and V1 plans without changing the graph or the Bible lock.",
+  "node_prefix": "drama",
+  "seed": { "title": "用户梗概（保持原CAS字节）" },
+  "reference_index": {
+    "title": "生产参考索引｜B0实际基线由prepare处理",
+    "text": "生产参考索引：正式B0基线由ACP sop prepare创建真实锁定基线CAS，本节点不是B0已验收输出。其context links仅记录后续实际阶段产物参考，不是任务依赖或通过回执。"
+  },
+  "render": { "audio_mode": "h3_native", "output_width": 576, "output_height": 1024, "fps": 24 },
+  "stages": [
+    { "stage": "T1", "title": "T1｜编剧", "max_output_tokens": 1800 },
+    { "stage": "P1", "title": "P1｜分段连续镜头规划", "max_output_tokens": 6000, "segment_ids": true, "segment_frames": true, "render_config": true, "segment_shape": "two_hander_v1" },
+    { "stage": "A1", "title": "A1｜角色、场景与音色", "max_output_tokens": 1800 },
+    { "stage": "S1", "title": "S1｜每段一个故事板", "max_output_tokens": 1800 },
+    { "stage": "F1", "title": "F1｜同源首格", "max_output_tokens": 1800, "segment_ids": true },
+    { "stage": "R1", "title": "R1｜逐段H3引用合同", "max_output_tokens": 1800, "render_config": true },
+    { "stage": "V1", "title": "V1｜逐段原生音画", "max_output_tokens": 1800, "segment_ids": true },
+    { "stage": "C1", "title": "C1｜相邻切点", "max_output_tokens": 1800 },
+    { "stage": "E1", "title": "E1｜剪辑合片", "max_output_tokens": 1800, "segment_ids": true, "render_config": true, "episode_duration_sec": true, "episode_edit": true },
+    { "stage": "D1", "title": "D1｜交付闭包", "max_output_tokens": 1800 }
+  ],
+  "edges": [
+    { "suffix": "seed-to-writer", "from": "seed", "from_port": "text", "to": "T1", "to_port": "source" }
+  ],
+  "context_links": {
+    "to": "B0",
+    "default_port": "document",
+    "port_by_stage": { "F1": "first_frame", "V1": "video", "E1": "episode" }
+  }
+}

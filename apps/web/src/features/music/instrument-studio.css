@@ -1,0 +1,27 @@
+.instrument-studio,.instrument-stack { display:grid; gap:var(--c-gap-card); min-width:0; }
+.instrument-studio { margin-top:var(--c-s-6); }
+.instrument-studio > .ds-section { margin-top:0; }
+.instrument-stack > .ds-section { margin-top:0; }
+.instrument-stack > .ds-section .ds-section-head { margin-bottom:0; }
+.instrument-columns { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:var(--c-gap-card); align-items:start; }
+.instrument-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,calc(var(--c-list-card-min) * .75)),1fr)); gap:var(--c-s-6); }
+.instrument-compare { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--c-gap-card); }
+.instrument-row { min-width:0; }
+.instrument-card { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:var(--c-s-5); align-items:center; align-content:start; }
+.instrument-card-info { display:grid; gap:var(--c-s-4); min-width:0; overflow-wrap:anywhere; }
+.instrument-artwork { display:grid; gap:var(--c-s-4); min-width:0; }
+.instrument-artwork .ds-frame { width:100%; max-width:100%; justify-self:center; }
+.instrument-artwork.is-detail .ds-frame { max-width:calc(var(--c-s-28) * 6); }
+.ds-card.instrument-stack > .ds-section .ds-section-title { font-size:var(--c-fs-h4); }
+.instrument-artwork img { object-fit:contain; }
+.instrument-facts { display:grid; grid-template-columns:calc(var(--c-s-28)) minmax(0,1fr); gap:var(--c-s-5) var(--c-s-6); margin:0; }
+.instrument-facts dt { color:var(--c-text-3); }
+.instrument-facts dd { margin:0; overflow-wrap:anywhere; }
+.instrument-recipes { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--c-list-card-min)),1fr)); gap:var(--c-s-4); }
+.instrument-recipe { display:grid; align-content:start; min-width:0; gap:var(--c-s-2); }
+.instrument-recipe .ds-hint { white-space:normal; overflow-wrap:anywhere; }
+.instrument-track { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:var(--c-s-6); padding-top:var(--c-s-7); border-top:var(--c-bw) solid var(--c-border-soft); }
+.instrument-listening { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--c-gap-card); }
+.instrument-transport { justify-content:flex-end; align-content:start; }
+@media(max-width:1180px) { .instrument-columns { grid-template-columns:minmax(0,1fr); } }
+@media(max-width:640px) { .instrument-listening,.instrument-compare,.instrument-recipes,.instrument-track { grid-template-columns:minmax(0,1fr); } .instrument-grid { gap:var(--c-s-5); } }

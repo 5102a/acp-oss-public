@@ -1,0 +1,227 @@
+/* Media lightbox (ImagePreview): image, video and audio over a dark veil. The buttons are ds IconButtons; it joins the ds overlay stack,
+   and sits at the dialog layer so it opens above the drawers and dialogs it is launched from (it is appended last, so it wins the tie). */
+
+.acp-image-preview-mask {
+  position: fixed;
+  inset: 0;
+  z-index: var(--c-z-dialog);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: var(--c-s-12);
+  background: color-mix(in srgb, var(--c-preview) 92%, transparent);
+  user-select: none;
+  animation: acp-preview-fade-in var(--c-dur) var(--c-ease);
+}
+
+@keyframes acp-preview-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.acp-image-preview-close {
+  position: absolute;
+  top: var(--c-s-10);
+  right: var(--c-s-10);
+}
+
+.acp-image-preview-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.acp-image-preview-prev {
+  left: var(--c-s-12);
+}
+
+.acp-image-preview-next {
+  right: var(--c-s-12);
+}
+
+.acp-image-preview-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  max-width: 86vw;
+  max-height: 86vh;
+}
+
+.acp-image-preview-img-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 86vw;
+  max-height: 86vh;
+}
+
+.acp-image-preview-img {
+  display: block;
+  max-width: 86vw;
+  max-height: 86vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  background: var(--c-preview);
+  border-radius: var(--c-r-well);
+  box-shadow: var(--c-shadow-drawer);
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.acp-image-preview-img.is-pending {
+  display: none;
+}
+
+.acp-image-preview-skeleton {
+  width: var(--c-dialog-w);
+  max-width: 86vw;
+  height: 40vh;
+}
+
+.acp-image-preview-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--c-s-6);
+  width: var(--c-dialog-w);
+  max-width: 86vw;
+  padding: var(--c-s-14) var(--c-s-8);
+  border: var(--c-bw) dashed var(--c-border);
+  border-radius: var(--c-r-well);
+  background: var(--c-surface-1);
+  color: var(--c-text-2);
+  font-size: var(--c-fs-body-sm);
+  box-shadow: var(--c-shadow-paper);
+}
+
+.acp-image-preview-error-icon {
+  color: var(--c-state-fail-text);
+}
+
+.acp-image-preview-caption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--c-s-4);
+  max-width: 86vw;
+  margin-top: var(--c-s-7);
+  color: var(--c-text-2);
+  font-size: var(--c-fs-small);
+  line-height: var(--c-lh-compact);
+  text-align: center;
+  word-break: break-word;
+}
+
+.acp-image-preview-counter {
+  padding: 0 var(--c-s-3);
+  border-radius: var(--c-r-art);
+  background: var(--c-hover-veil);
+  color: var(--c-text-3);
+  font-family: var(--c-font-num);
+  font-size: var(--c-fs-micro);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+/* Video */
+.acp-image-preview-video-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 86vw;
+  max-height: 86vh;
+}
+
+.acp-image-preview-video {
+  max-width: 86vw;
+  max-height: 86vh;
+  border-radius: var(--c-r-well);
+  background: var(--c-preview);
+  box-shadow: var(--c-shadow-drawer);
+}
+
+/* Audio: a bar waveform card over the native player */
+.acp-image-preview-audio-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.acp-preview-audio-bars-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--c-s-10);
+  min-width: var(--c-dialog-w);
+  max-width: 90vw;
+  padding: var(--c-s-14) var(--c-s-16);
+  border: var(--c-bw) solid var(--c-border-soft);
+  border-radius: var(--c-r-block);
+  background: var(--c-surface-1);
+  box-shadow: var(--c-shadow-paper);
+}
+
+.acp-preview-waveform-svg-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: var(--c-s-6) var(--c-s-9);
+  border-radius: var(--c-r-well);
+  background: var(--c-surface-sunk);
+  box-shadow: var(--c-shadow-well);
+}
+
+.acp-preview-waveform-svg {
+  display: block;
+  max-width: 100%;
+  height: var(--c-ctl-h-lg);
+}
+
+.acp-waveform-bar {
+  fill: var(--c-accent);
+  opacity: var(--c-op-stall);
+  transition: opacity var(--c-dur) var(--c-ease);
+}
+
+.acp-waveform-bar:hover {
+  opacity: 1;
+}
+
+.acp-image-preview-audio {
+  width: 100%;
+  min-width: var(--c-dialog-w);
+}
+
+@media (max-width: 640px) {
+  .acp-image-preview-mask {
+    padding: var(--c-s-4);
+  }
+
+  .acp-image-preview-prev {
+    left: var(--c-s-4);
+  }
+
+  .acp-image-preview-next {
+    right: var(--c-s-4);
+  }
+
+  .acp-preview-audio-bars-card {
+    min-width: 0;
+    padding: var(--c-s-9);
+  }
+
+  .acp-image-preview-audio {
+    min-width: 0;
+  }
+}

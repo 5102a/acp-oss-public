@@ -1,0 +1,79 @@
+/* Video layouts use the shared theme; controls and media transport belong to the design system. */
+.video-workspace { color: var(--c-text); }
+.vw-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--c-gap-group); margin-top: var(--c-gap-card); }
+.vw-library, .vw-block, .vw-final-status, .vw-compare { min-width: 0; }
+.vw-library h2, .vw-work-title h2, .vw-block h3 { margin: 0 0 var(--c-s-6); font: var(--c-fw-normal) var(--c-fs-h3)/var(--c-lh-tight) var(--c-font-kai); }
+.vw-block { margin-bottom: var(--c-gap-card); }
+.vw-muted, .vw-hint, .vw-note, .vw-estimate, .vw-stage-line { color: var(--c-text-3); font-size: var(--c-fs-small); line-height: var(--c-lh-body); }
+.vw-hint, .vw-note { margin: var(--c-s-6) 0; }
+.vw-work-list .ds-card { display: grid; align-content: start; gap: var(--c-s-3); width: 100%; text-align: left; overflow-wrap: anywhere; }
+.vw-work-list span { color: var(--c-text-3); font-size: var(--c-fs-small); }
+.vw-main, .vw-inputs, .vw-preview { min-width: 0; }
+.vw-work-title { margin-bottom: var(--c-gap-card); }
+.vw-work-title h2 { margin: 0; }
+.vw-production { display: grid; gap: var(--c-gap-card); }
+.vw-summary { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: var(--c-s-8); margin-top: var(--c-s-7); }
+.vw-summary .vw-details { grid-column: 1 / -1; }
+.vw-source { margin: 0; }
+.vw-source img, .vw-source-empty { display: block; width: 100%; max-width: 200px; aspect-ratio: 1; object-fit: contain; background: var(--c-preview); border-radius: var(--c-r-art); }
+.vw-source figcaption { margin-top: var(--c-s-3); color: var(--c-text-3); overflow-wrap: anywhere; font-size: var(--c-fs-small); }
+.vw-dl { margin: var(--c-s-6) 0 0; font-size: var(--c-fs-small); }
+.vw-mono { font-family: var(--c-font-mono); font-size: var(--c-fs-small); overflow-wrap: anywhere; white-space: pre-wrap; }
+.vw-shot { border-top: var(--c-bw) solid var(--c-border-soft); padding-top: var(--c-gap-card); margin-top: var(--c-gap-card); min-width: 0; }
+.vw-shot h4 { font: var(--c-fw-normal) var(--c-fs-h4)/var(--c-lh-tight) var(--c-font-kai); margin: 0 0 var(--c-s-6); }
+.vw-prepared { padding-left: var(--c-s-10); color: var(--c-text-2); font-size: var(--c-fs-small); }
+/* A candidate fills its row; its video keeps its own frame size (set inline), and a portrait video sits beside its details instead of in a 16:9 box. */
+.vw-candidates.is-portrait { grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--c-list-card-min) * 2)), 1fr)); }
+.vw-candidate { padding: 0; overflow: hidden; min-width: 0; }
+.vw-candidate.is-portrait { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); align-items: start; }
+.vw-candidate video, .vw-compare-grid video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: var(--c-preview); }
+.vw-candidate.is-portrait video { max-height: 72vh; }
+.vw-candidate-info { display: grid; gap: var(--c-s-6); padding: var(--c-pad-card); }
+.vw-candidate-info > .ds-btn { justify-self: start; }
+.vw-candidate-title > .ds-btn { margin-left: auto; }
+.vw-approve-all { display: flex; flex-wrap: wrap; align-items: center; gap: var(--c-s-6); margin: var(--c-s-6) 0 var(--c-gap-card); }
+.vw-approve-list { margin: 0; padding-left: var(--c-s-10); }
+.vw-thumb { display: block; width: 96px; height: 96px; object-fit: contain; background: var(--c-preview); border-radius: var(--c-r-art); }
+.vw-thumb-action { padding: var(--c-s-2); border-radius: var(--c-r-art); }
+.vw-prompt { max-height: 12rem; overflow: auto; white-space: pre-wrap; }
+.vw-outputs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--c-s-4); font-size: var(--c-fs-small); }
+.vw-outputs li { overflow-wrap: anywhere; }
+.vw-uploaded { margin-top: var(--c-s-6); }
+.vw-compare { margin: var(--c-s-6) 0; }
+.vw-compare > summary, .vw-plan > summary, .vw-details > summary { cursor: pointer; color: var(--c-accent); font-size: var(--c-fs-small); }
+.vw-compare-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--c-gap-card); margin-top: var(--c-s-6); }
+.vw-compare-grid p { font-size: var(--c-fs-small); }
+.vw-stage-label { display: flex; flex-wrap: wrap; gap: var(--c-s-4) var(--c-s-6); align-items: baseline; margin: var(--c-s-8) 0 var(--c-s-6); font-size: var(--c-fs-small); font-weight: var(--c-fw-normal); color: var(--c-text-3); }
+.vw-stage-label strong { font-size: var(--c-fs-body); color: var(--c-text); }
+.vw-approved { margin: 0; padding: var(--c-s-6); border-radius: var(--c-r-block); border: var(--c-bw) solid var(--c-state-done); background: var(--c-state-done-soft); color: var(--c-state-done); font-size: var(--c-fs-small); }
+.vw-confirm { display: grid; gap: var(--c-s-6); padding: var(--c-pad-card); border: var(--c-bw) solid var(--c-state-decide); border-radius: var(--c-r-block); background: var(--c-state-decide-soft); font-size: var(--c-fs-body-sm); line-height: var(--c-lh-body); }
+.vw-confirm p { margin: 0; }
+.vw-final-status { display: grid; gap: var(--c-s-3); margin-bottom: var(--c-s-6); font-size: var(--c-fs-body-sm); line-height: var(--c-lh-body); }
+.vw-final-status.is-done { border-color: var(--c-state-done); background: var(--c-state-done-soft); }
+.vw-final-status.is-in_flight { border-color: var(--c-state-run); }
+.vw-handoff code { padding: var(--c-s-4) var(--c-s-6); border-radius: var(--c-r-well); background: var(--c-preview); }
+.vw-plan { margin-top: var(--c-s-3); }
+.vw-plan-line, .vw-plan-prompt { margin: var(--c-s-3) 0 0; color: var(--c-text-2); font-size: var(--c-fs-small); }
+.vw-plan-prompt { white-space: pre-wrap; overflow-wrap: anywhere; line-height: var(--c-lh-body); }
+.vw-error, .vw-warn { border: var(--c-bw) solid var(--c-state-fail); border-radius: var(--c-r-block); padding: var(--c-s-6); color: var(--c-text); background: var(--c-state-fail-soft); overflow-wrap: anywhere; }
+@media (min-width: 1280px) {
+  .vw-production.has-inputs { grid-template-columns: minmax(0, 1fr) minmax(280px, 320px); align-items: start; }
+  .vw-inputs { grid-column: 2; grid-row: 1; }
+  .vw-preview { grid-column: 1; grid-row: 1; }
+  .vw-inputs .vw-summary { grid-template-columns: 1fr; }
+}
+@media (max-width: 1180px) {
+  .vw-summary { grid-template-columns: 1fr; }
+}
+@media (max-width: 760px) {
+  .vw-candidate.is-portrait { grid-template-columns: minmax(0, 1fr); }
+  .vw-candidate.is-portrait > .ds-media-player { justify-self: center; max-width: 320px; }
+}
+@media (max-width: 640px) { .vw-compare-grid { grid-template-columns: 1fr; } }
+.vw-settings-grid > * { min-width: 0; margin-top: 0; }
+.vw-candidate-info { align-self: start; align-content: start; }
+.vw-candidate-info :is(p, .vw-prepared, .vw-stage-label) { margin-block: 0; }
+
+.vw-timeline-track { height: var(--c-s-24); }
+.vw-timeline-track .ds-timeline-range { display: grid; align-items: center; height: 100%; padding-inline: var(--c-s-4); border: var(--c-bw) solid var(--c-border); border-radius: var(--c-r-block); background: var(--c-state-run-soft); color: var(--c-text); overflow: hidden; }
+.vw-timeline-track .ds-timeline-range > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

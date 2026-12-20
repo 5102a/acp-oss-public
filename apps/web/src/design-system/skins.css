@@ -1,0 +1,124 @@
+/* Shared visual modes. Values live in tokens.css; no business page owns a skin. */
+:root { color-scheme: var(--c-color-scheme); }
+.ds-page-title, .ds-section-title, .ds-dialog-title, .ds-drawer-title, .ds-empty-title, .ds-paper-title {
+  font-weight: var(--c-heading-weight); font-style: var(--c-heading-style); text-shadow: var(--c-heading-shadow);
+}
+.ds-page-head-row { gap: var(--c-heading-gap); }
+.ds-page-head-actions, .ds-dialog-foot { gap: var(--c-action-gap); }
+.ds-section-head { gap: var(--c-section-head-gap); margin-bottom: var(--c-section-head-space); }
+.ds-field { gap: var(--c-field-gap); }
+.ds-card { border-style: var(--c-card-border-style); box-shadow: var(--c-card-shadow); }
+.ds-card.is-sleeve { background: var(--c-card-background); }
+.ds-btn, .ds-icon-btn { background: var(--c-button-background); box-shadow: var(--c-button-shadow); }
+.ds-btn.is-primary, .ds-icon-btn.is-primary { background: var(--c-accent); box-shadow: var(--c-glow-primary); }
+.ds-btn.is-ivory { background: var(--c-text); }
+.ds-btn.is-quiet, .ds-icon-btn.is-quiet { background: transparent; box-shadow: none; }
+.ds-btn.is-danger, .ds-icon-btn.is-danger { color: var(--c-state-fail-text); }
+.ds-btn.is-danger:hover:not(:disabled), .ds-icon-btn.is-danger:hover:not(:disabled) { color: var(--c-on-fail); }
+.ds-input, .ds-textarea, .ds-select { box-shadow: var(--c-input-shadow); color-scheme: var(--c-color-scheme); }
+.ds-dialog, .ds-drawer { background: var(--c-panel-background); }
+.ds-table th { padding: var(--c-table-pad-y) var(--c-table-pad-x); }
+.ds-table td { padding: var(--c-list-cell-padding) var(--c-table-pad-x); }
+.ds-spin { background: var(--c-spinner-background); }
+
+/* Non-record skins replace music decoration while retaining all media and labels. */
+:root[data-skin]:not([data-skin="record"]) .ds-frame.is-record { padding: 0; margin-top: 0; }
+:root[data-skin]:not([data-skin="record"]) .ds-frame-disc { display: none; }
+:root[data-skin]:not([data-skin="record"]) .ds-frame.is-film { padding: var(--c-s-3); background: var(--c-surface-2); }
+:root[data-skin]:not([data-skin="record"]) .ds-frame.is-film::before,
+:root[data-skin]:not([data-skin="record"]) .ds-frame.is-film::after { content: none; }
+:root[data-skin]:not([data-skin="record"]) .ds-frame.is-print { padding: var(--c-s-3); border: var(--c-bw) solid var(--c-border-soft); border-radius: var(--c-r-art); transform: none; }
+:root[data-skin]:not([data-skin="record"]) .ds-frame.is-print:has(.ds-frame-caption) { padding-bottom: var(--c-s-16); }
+:root[data-skin]:not([data-skin="record"]) .ds-frame-art { border-radius: var(--c-r-art); }
+:root[data-skin]:not([data-skin="record"]) .ds-frame-caption { font-family: var(--c-font-sans); }
+:root[data-skin]:not([data-skin="record"]) .ds-spin { border-radius: 50%; mask: radial-gradient(circle, transparent 45%, var(--c-text) 48%); }
+:root[data-skin]:not([data-skin="record"]) .ds-spin::after { content: none; }
+:root[data-skin]:not([data-skin="record"]) .ds-disc { border-radius: var(--c-r-sleeve); border: var(--c-bw) solid var(--c-border); background: var(--c-card-background); box-shadow: var(--c-card-shadow); }
+:root[data-skin]:not([data-skin="record"]) .ds-disc-label { border-radius: var(--c-r-art); background: var(--c-state-decide-soft); box-shadow: none; }
+:root[data-skin]:not([data-skin="record"]) .ds-disc-label:empty::after { content: ""; position: absolute; inset: 25%; border: var(--c-bw-strong) solid var(--c-accent); border-radius: var(--c-r-art); }
+:root[data-skin]:not([data-skin="record"]) .ds-skeleton { background: var(--c-surface-3); border: var(--c-bw) solid var(--c-border-soft); }
+:root[data-skin]:not([data-skin="record"]) .ds-switch-knob { background: var(--c-text-2); border-radius: var(--c-r-icon); box-shadow: var(--c-button-shadow); }
+:root[data-skin]:not([data-skin="record"]) .ds-switch-knob::after { content: none; }
+:root[data-skin]:not([data-skin="record"]) .ds-turntable { border: var(--c-bw) solid var(--c-border); border-radius: var(--c-r-sleeve); background: var(--c-card-background); box-shadow: var(--c-card-shadow); }
+:root[data-skin]:not([data-skin="record"]) .ds-turntable-disc { inset: var(--c-s-6); border-radius: var(--c-r-art); background: var(--c-surface-2); box-shadow: none; animation: none; }
+:root[data-skin]:not([data-skin="record"]) .ds-turntable-label { width: 100%; height: 100%; border-radius: var(--c-r-art); background: var(--c-state-decide-soft); box-shadow: none; }
+:root[data-skin]:not([data-skin="record"]) .ds-turntable-label::after, :root[data-skin]:not([data-skin="record"]) .ds-turntable-arm { display: none; }
+:root[data-skin]:not([data-skin="record"]) .ds-rail-item::before { background: none; border: var(--c-bw) solid var(--c-border); border-radius: var(--c-r-icon); }
+:root[data-skin]:not([data-skin="record"]) .ds-glyph.is-run circle:nth-child(2),
+:root[data-skin]:not([data-skin="record"]) .ds-glyph.is-stall ellipse:nth-child(2) { visibility: hidden; }
+
+/* Porcelain: flat sheets, quiet separators and underline navigation. */
+:root[data-skin="porcelain"] .ds-tabs { gap: var(--c-s-4); border-bottom: var(--c-bw) solid var(--c-border); border-radius: 0; }
+:root[data-skin="porcelain"] .ds-tab { border-radius: 0; border-color: transparent; background: transparent; }
+:root[data-skin="porcelain"] .ds-tab[aria-selected="true"], :root[data-skin="porcelain"] .ds-tab[aria-pressed="true"] { color: var(--c-accent); background: transparent; border-bottom: var(--c-bw-strong) solid var(--c-accent); box-shadow: none; }
+:root[data-skin="porcelain"] .ds-paper, :root[data-skin="porcelain"] .ds-media-player { box-shadow: none; }
+:root[data-skin="porcelain"] .ds-section.is-divided { border-top-style: solid; }
+
+/* Glass: luminous surfaces, rounded segmented navigation; no scrolling backdrop blur. */
+:root[data-skin="glass"] .ds-card, :root[data-skin="glass"] .ds-dialog, :root[data-skin="glass"] .ds-drawer { border-color: var(--c-material-highlight); box-shadow: var(--c-card-shadow), inset 0 1px 0 var(--c-material-highlight); }
+:root[data-skin="glass"] .ds-tabs { width: fit-content; max-width: 100%; padding: var(--c-s-2); border: var(--c-bw) solid var(--c-material-highlight); border-radius: var(--c-r-control); background: var(--c-card-background); }
+:root[data-skin="glass"] .ds-tab[aria-selected="true"], :root[data-skin="glass"] .ds-tab[aria-pressed="true"] { background: var(--c-accent); color: var(--c-on-accent); border-color: var(--c-accent); }
+:root[data-skin="glass"] .ds-media-player { background: var(--c-card-background); box-shadow: inset 0 1px 0 var(--c-material-highlight); }
+
+/* Soft: raised controls, sunken fields and connected segmented surfaces. */
+:root[data-skin="soft"] .ds-tabs { width: fit-content; max-width: 100%; gap: var(--c-s-4); padding: var(--c-s-2); border-radius: var(--c-r-block); background: var(--c-button-background); box-shadow: var(--c-button-shadow); }
+:root[data-skin="soft"] .ds-tab { border-radius: var(--c-r-nav); }
+:root[data-skin="soft"] .ds-tab[aria-selected="true"], :root[data-skin="soft"] .ds-tab[aria-pressed="true"] { background: var(--c-accent); color: var(--c-on-accent); }
+:root[data-skin="soft"] .ds-tally, :root[data-skin="soft"] .ds-copy { box-shadow: var(--c-input-shadow); }
+:root[data-skin="soft"] .ds-btn:active:not(:disabled), :root[data-skin="soft"] .ds-icon-btn:active:not(:disabled) { box-shadow: var(--c-input-shadow); }
+
+/* Neon edges: angular planes, offset edges and short diagonal marks. */
+:root[data-skin="cyberpunk"] .ds-card { position: relative; border-color: var(--c-border); border-left: var(--c-bw-strong) solid var(--c-skin-secondary); }
+:root[data-skin="cyberpunk"] .ds-card::after { content: ""; position: absolute; bottom: var(--c-s-4); right: var(--c-s-4); width: var(--c-s-10); height: var(--c-s-2); background: repeating-linear-gradient(135deg, var(--c-skin-secondary) 0 3px, transparent 3px 6px); pointer-events: none; }
+:root[data-skin="cyberpunk"] .ds-page-head { border-bottom: var(--c-bw) solid var(--c-border); padding-bottom: var(--c-s-6); }
+:root[data-skin="cyberpunk"] .ds-section-title { border-left: var(--c-bw-strong) solid var(--c-accent); padding-left: var(--c-s-4); }
+:root[data-skin="cyberpunk"] .ds-dialog, :root[data-skin="cyberpunk"] .ds-drawer { border-top: var(--c-bw-strong) solid var(--c-skin-secondary); border-bottom: var(--c-bw-strong) solid var(--c-state-run); }
+:root[data-skin="cyberpunk"] .ds-btn:not(.is-primary,.is-quiet):hover { border-color: var(--c-state-run); }
+
+/* Terminal: compact ruled sections, square hardware and readable sans-serif content. */
+:root[data-skin="terminal"] .ds-page-head, :root[data-skin="terminal"] .ds-section-head { border-bottom: var(--c-bw) solid var(--c-border); padding-bottom: var(--c-s-4); }
+:root[data-skin="terminal"] .ds-section-title, :root[data-skin="terminal"] .ds-dialog-title { border-inline-start: var(--c-bw-strong) solid var(--c-accent); padding-inline-start: var(--c-s-4); }
+:root[data-skin="terminal"] .ds-card.is-sleeve { background: var(--c-surface-2); }
+:root[data-skin="terminal"] .ds-disc { border-style: dashed; }
+:root[data-skin="terminal"] .ds-spin { border-radius: 0; mask: none; background: var(--c-accent); animation: ds-pulse calc(var(--c-dur-slow) * 3) steps(2, end) infinite; }
+:root[data-skin="terminal"] .ds-table th, :root[data-skin="terminal"] .ds-copy, :root[data-skin="terminal"] .ds-player-time, :root[data-skin="terminal"] .ds-tally-n { font-family: var(--c-font-mono); }
+:root[data-skin="terminal"] .ds-groove > span { border-radius: 0; box-shadow: none; }
+
+/* Hologram: raised transparent planes, illuminated rules and restrained geometric frames. */
+:root[data-skin="hologram"] .ds-card, :root[data-skin="hologram"] .ds-dialog, :root[data-skin="hologram"] .ds-drawer { background: var(--c-card-background); border-color: var(--c-border); box-shadow: var(--c-card-shadow); }
+:root[data-skin="hologram"] .ds-page { border: var(--c-bw) solid var(--c-border-soft); border-radius: var(--c-r-block); }
+:root[data-skin="hologram"] .ds-tabs { width: fit-content; max-width: 100%; border: var(--c-bw) solid var(--c-border); border-radius: var(--c-r-block); padding: var(--c-s-2); background: var(--c-panel-background); box-shadow: var(--c-card-shadow); }
+:root[data-skin="hologram"] .ds-tab[aria-selected="true"], :root[data-skin="hologram"] .ds-tab[aria-pressed="true"] { background: var(--c-accent); color: var(--c-on-accent); }
+:root[data-skin="hologram"] .ds-section.is-divided { border-top-style: solid; border-color: var(--c-border); }
+:root[data-skin="hologram"] .ds-score-track > span.is-full, :root[data-skin="hologram"] .ds-slider-fill { box-shadow: var(--c-glow-primary); }
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-skin] .ds-spin, :root[data-skin] .ds-disc { animation: none; }
+}
+
+:root[data-skin]:not([data-skin="record"]) .ds-card:not(.is-selected,.is-stall) { background: var(--c-card-background); }
+
+:root[data-skin]:not([data-skin="record"]) .ds-disc-label > img,
+:root[data-skin]:not([data-skin="record"]) .ds-turntable-label > img { padding: 0; }
+:root[data-skin]:not([data-skin="record"]) .ds-step-disc,
+:root[data-skin]:not([data-skin="record"]) .ds-slider-thumb { border-radius: var(--c-r-icon); }
+:root[data-skin]:not([data-skin="record"]) .ds-skeleton.is-disc { border-radius: var(--c-r-sleeve); }
+:root[data-skin]:not([data-skin="record"]) .ds-paper { border: var(--c-bw) solid var(--c-border); box-shadow: var(--c-card-shadow); padding: var(--c-pad-page); }
+:root[data-skin]:not([data-skin="record"]) .ds-paper-stamp { position: static; width: fit-content; max-width: 100%; margin-bottom: var(--c-s-4); transform: none; font: var(--c-fw-strong) var(--c-fs-small)/var(--c-lh-compact) var(--c-font-sans); }
+:root[data-skin]:not([data-skin="record"]) .ds-menu,
+:root[data-skin]:not([data-skin="record"]) .ds-select-popup { background: var(--c-panel-background); }
+:root[data-skin]:not([data-skin="record"]) .ds-rail-item[aria-current]:not([aria-current="false"])::before { background: var(--c-accent); border-color: var(--c-accent); }
+
+/* Record equipment: restrained bevels and brass faces, with unchanged control sizes. */
+:root:not([data-skin]) .ds-card:not(.is-selected,.is-stall), :root[data-skin="record"] .ds-card:not(.is-selected,.is-stall) { background: var(--c-card-background); }
+:root:not([data-skin]) .ds-btn.is-primary, :root[data-skin="record"] .ds-btn.is-primary { background: linear-gradient(180deg, var(--c-accent-hover), var(--c-accent)); box-shadow: var(--c-button-shadow), var(--c-glow-primary); }
+:root:not([data-skin]) .ds-btn.is-ivory, :root[data-skin="record"] .ds-btn.is-ivory { background: linear-gradient(180deg, var(--c-ivory-hover), var(--c-ivory)); color: var(--c-on-ivory); box-shadow: var(--c-button-shadow); }
+:root:not([data-skin]) .ds-tab, :root[data-skin="record"] .ds-tab { box-shadow: var(--c-button-shadow); }
+:root:not([data-skin]) .ds-dialog, :root[data-skin="record"] .ds-dialog,
+:root:not([data-skin]) .ds-drawer, :root[data-skin="record"] .ds-drawer { border-top-color: var(--c-groove); }
+
+:root[data-skin] .ds-card.is-selected { background: var(--c-surface-3); border-color: var(--c-accent); }
+:root[data-skin] .ds-card.is-stall { background: linear-gradient(90deg, var(--c-state-stall-soft), var(--c-surface-2) 45%); border-color: var(--c-state-stall); border-style: dashed; }
+
+/* Stage cards carry state in their border and icon; a selected tab never uses an accent flood. */
+:root[data-skin] .ds-tabs.ds-pipe-stages > .ds-tab[aria-selected="true"] { background: var(--c-surface-2); color: var(--c-text); border-color: var(--ds-tone); box-shadow: inset 0 calc(-1 * var(--c-bw-strong)) 0 var(--ds-tone); }

@@ -1,0 +1,347 @@
+{
+  "1": {
+    "class_type": "DiffusionModelLoaderKJ",
+    "inputs": {
+      "weight_dtype": "default",
+      "model_name": "minimax_h3_hybrid_fl2va_ref2va_b25-49-int8.safetensors",
+      "enable_fp16_accumulation": true,
+      "sage_attention": "auto",
+      "compute_dtype": "default",
+      "patch_cublaslinear": false
+    },
+    "_meta": {
+      "title": "Diffusion Model Loader KJ"
+    }
+  },
+  "2": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors",
+      "type": "minimax",
+      "device": "default"
+    },
+    "_meta": {
+      "title": "Load CLIP"
+    }
+  },
+  "3": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "minimax_h3_video_vae_fp16.safetensors"
+    },
+    "_meta": {
+      "title": "Load VAE"
+    }
+  },
+  "4": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+    },
+    "_meta": {
+      "title": "Load VAE"
+    }
+  },
+  "5": {
+    "class_type": "MiniMaxH3ImageToVideo",
+    "inputs": {
+      "clip": [
+        "2",
+        0
+      ],
+      "vae": [
+        "3",
+        0
+      ],
+      "prompt": "以<Picture 1>作为视频0秒的首帧，从图中同一位成年女性、服装、姿态和场景连续开始。保持首帧构图和人物大小，动作自然发展，音轨由本次提示词决定。",
+      "width": [
+        "302",
+        0
+      ],
+      "height": [
+        "303",
+        0
+      ],
+      "length": [
+        "301",
+        0
+      ],
+      "first_frame": [
+        "30",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "MiniMax H3 首帧音画（必填）"
+    }
+  },
+  "7": {
+    "class_type": "RandomNoise",
+    "inputs": {
+      "noise_seed": 2026101121
+    },
+    "_meta": {
+      "title": "RandomNoise"
+    }
+  },
+  "8": {
+    "class_type": "BasicGuider",
+    "inputs": {
+      "conditioning": [
+        "5",
+        0
+      ],
+      "model": [
+        "304",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Basic Guider"
+    }
+  },
+  "9": {
+    "class_type": "KSamplerSelect",
+    "inputs": {
+      "sampler_name": "euler"
+    },
+    "_meta": {
+      "title": "KSamplerSelect"
+    }
+  },
+  "10": {
+    "class_type": "BasicScheduler",
+    "inputs": {
+      "scheduler": "simple",
+      "denoise": 1,
+      "model": [
+        "304",
+        0
+      ],
+      "steps": 20
+    },
+    "_meta": {
+      "title": "BasicScheduler"
+    }
+  },
+  "11": {
+    "class_type": "SamplerCustomAdvanced",
+    "inputs": {
+      "guider": [
+        "8",
+        0
+      ],
+      "latent_image": [
+        "5",
+        1
+      ],
+      "noise": [
+        "7",
+        0
+      ],
+      "sigmas": [
+        "10",
+        0
+      ],
+      "sampler": [
+        "9",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "SamplerCustomAdvanced"
+    }
+  },
+  "12": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "vae": [
+        "3",
+        0
+      ],
+      "samples": [
+        "11",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "VAE Decode"
+    }
+  },
+  "13": {
+    "class_type": "VAEDecodeAudio",
+    "inputs": {
+      "vae": [
+        "4",
+        0
+      ],
+      "samples": [
+        "11",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "VAE Decode Audio"
+    }
+  },
+  "14": {
+    "class_type": "CreateVideo",
+    "inputs": {
+      "codec": "none",
+      "images": [
+        "16",
+        0
+      ],
+      "fps": 24,
+      "audio": [
+        "17",
+        0
+      ],
+      "bit_depth": "auto",
+      "color_space": "sRGB"
+    },
+    "_meta": {
+      "title": "Create Video"
+    }
+  },
+  "15": {
+    "class_type": "SaveVideo",
+    "inputs": {
+      "codec": "auto",
+      "filename_prefix": "ACP_Beauty_H3",
+      "fw_video_preview": "",
+      "format": "mp4",
+      "video": [
+        "14",
+        0
+      ],
+      "format.codec": "auto"
+    },
+    "_meta": {
+      "title": "Save Video"
+    }
+  },
+  "16": {
+    "class_type": "ImageFromBatch",
+    "inputs": {
+      "image": [
+        "12",
+        0
+      ],
+      "length": [
+        "305",
+        0
+      ],
+      "batch_index": 0
+    },
+    "_meta": {
+      "title": "Get Image from Batch"
+    }
+  },
+  "17": {
+    "class_type": "TrimAudioDuration",
+    "inputs": {
+      "duration": [
+        "306",
+        1
+      ],
+      "start_index": 0,
+      "audio": [
+        "13",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Trim Audio Duration"
+    }
+  },
+  "30": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "UPLOAD_REFERENCE_IMAGE.png"
+    },
+    "_meta": {
+      "title": "人物场景参考图（运行前上传）"
+    }
+  },
+  "300": {
+    "class_type": "PrimitiveFloat",
+    "inputs": {
+      "value": 10
+    },
+    "_meta": {
+      "title": "输出时长（秒，2–15，自动对齐音画）"
+    }
+  },
+  "301": {
+    "class_type": "MathExpression|pysssss",
+    "inputs": {
+      "expression": "17 * ceil((a - 5) / 17) + 5",
+      "a": [
+        "305",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "H3 模型帧数：17n+5"
+    }
+  },
+  "302": {
+    "class_type": "PrimitiveInt",
+    "inputs": {
+      "value": 544
+    },
+    "_meta": {
+      "title": "输出宽度（32倍数）"
+    }
+  },
+  "303": {
+    "class_type": "PrimitiveInt",
+    "inputs": {
+      "value": 928
+    },
+    "_meta": {
+      "title": "输出高度（32倍数）"
+    }
+  },
+  "304": {
+    "class_type": "LoraLoaderModelOnly",
+    "inputs": {
+      "lora_name": "H3\\Motion_Repair_V2.safetensors",
+      "strength_model": 0.3,
+      "model": [
+        "1",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Motion Repair V2 · 0.3"
+    }
+  },
+  "305": {
+    "class_type": "MathExpression|pysssss",
+    "inputs": {
+      "expression": "floor(a * 24 + 0.5) + 0 / ((a >= 2) and (a <= 15))",
+      "a": [
+        "300",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "输出帧数：24fps，时长须2–15秒"
+    }
+  },
+  "306": {
+    "class_type": "MathExpression|pysssss",
+    "inputs": {
+      "expression": "a / 24",
+      "a": [
+        "305",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "音轨秒数：与视频对齐"
+    }
+  }
+}

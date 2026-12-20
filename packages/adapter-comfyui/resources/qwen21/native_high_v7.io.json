@@ -1,0 +1,263 @@
+{
+  "inputs": [
+    {
+      "port": "base_image",
+      "label": "base_image",
+      "type": "material.image",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 674,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "prompt",
+      "label": "prompt",
+      "type": "scalar.text",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 683,
+        "widget_index": 0
+      },
+      "default": "以<image1>作为需要编辑的底图，用<image2>胸口的布料图样作为蒙版内的替换内容；按照参考图填充蒙版指定区域，保持底图原有布料自然褶皱和光影，保持蒙版外的原图内容。"
+    },
+    {
+      "port": "seed",
+      "label": "seed",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": false,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 679,
+        "widget_index": 0
+      },
+      "default": 5400
+    },
+    {
+      "port": "steps",
+      "label": "steps",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": false,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 679,
+        "widget_index": 1
+      },
+      "default": 25
+    },
+    {
+      "port": "crop_size",
+      "label": "crop_size",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": false,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 719,
+        "widget_index": 0
+      },
+      "default": 1024
+    },
+    {
+      "port": "mask_expand_pixels",
+      "label": "mask_expand_pixels",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": false,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 720,
+        "widget_index": 9
+      },
+      "default": 0
+    },
+    {
+      "port": "mask_blend_pixels",
+      "label": "mask_blend_pixels",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": false,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 720,
+        "widget_index": 11
+      },
+      "default": 0
+    },
+    {
+      "port": "context_expand_factor",
+      "label": "context_expand_factor",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": false,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 720,
+        "widget_index": 18
+      },
+      "default": 4
+    },
+    {
+      "port": "cloud_unet_name",
+      "label": "cloud_unet_name",
+      "type": "scalar.text",
+      "direction": "in",
+      "required": false,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 685,
+        "widget_index": 0
+      },
+      "default": "qwen_image_2.1_int8_convrot.safetensors"
+    },
+    {
+      "port": "cloud_clip_name",
+      "label": "cloud_clip_name",
+      "type": "scalar.text",
+      "direction": "in",
+      "required": false,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 675,
+        "widget_index": 0
+      },
+      "default": "qwen3vl_8b_int8_convrot.safetensors"
+    },
+    {
+      "port": "cloud_vae_name",
+      "label": "cloud_vae_name",
+      "type": "scalar.text",
+      "direction": "in",
+      "required": false,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 676,
+        "widget_index": 0
+      },
+      "default": "qwen_image_2.1_vae_bf16.safetensors"
+    },
+    {
+      "port": "mask_image",
+      "label": "mask_image",
+      "type": "material.image",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 10040,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "reference_image_1",
+      "label": "reference_image_1",
+      "type": "material.image",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 687,
+        "widget_index": 0
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "port": "image",
+      "label": "Protected final image",
+      "type": "material.image",
+      "direction": "out",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "artifact",
+        "node_id": 10071,
+        "file_index": 0
+      }
+    },
+    {
+      "port": "stitched_before_protect",
+      "label": "局部编辑结果",
+      "type": "material.image",
+      "direction": "out",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "artifact",
+        "node_id": 670,
+        "file_index": 0
+      }
+    },
+    {
+      "port": "crop_input",
+      "label": "crop_input",
+      "type": "material.image",
+      "direction": "out",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "artifact",
+        "node_id": 10051,
+        "file_index": 0
+      }
+    },
+    {
+      "port": "decoded_crop",
+      "label": "decoded_crop",
+      "type": "material.image",
+      "direction": "out",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "artifact",
+        "node_id": 10050,
+        "file_index": 0
+      }
+    },
+    {
+      "port": "sampled_latent",
+      "label": "sampled_latent",
+      "type": "material.latent",
+      "direction": "out",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "artifact",
+        "node_id": 10052,
+        "file_index": 0
+      }
+    },
+    {
+      "port": "native_empty_latent",
+      "label": "native_empty_latent",
+      "type": "material.latent",
+      "direction": "out",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "artifact",
+        "node_id": 10053,
+        "file_index": 0
+      }
+    }
+  ]
+}

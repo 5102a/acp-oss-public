@@ -1,0 +1,35 @@
+{
+  "logical_workflow_ids": [
+    "h3_singing_single",
+    "h3_singing_continuation"
+  ],
+  "default_profile": "singularity20",
+  "default_dimensions": [
+    576,
+    1024
+  ],
+  "fps": 24,
+  "steps": 20,
+  "source_audio_control": "MiniMaxH3AudioLatentControlT8 lock feeds SamplerCustomAdvanced.latent_image",
+  "continuation_checkpoint": {
+    "video_node": "151",
+    "audio_node": "152",
+    "source": "125"
+  },
+  "execution_contract_version": 2,
+  "delivery_trim": {
+    "video_node": "159",
+    "video_class": "ImageFromBatch",
+    "audio_node": "160",
+    "audio_class": "TrimAudioDuration",
+    "rule": "Always trim to explicit delivery_frames and delivery_frames/24 seconds after removing continuation head, including every short-shot grid overrun"
+  },
+  "continuation_checkpoint_policy": "Persist whole sampled AV tensors with verified run ownership and valid time window. Reuse only an untouched native tail whose valid_end_frame equals sampling_frames; never arbitrarily slice an off-grid tensor. Nonterminal continuous shots choose a native length within the budget (345 sampled frames for 15 seconds; 323 new frames with a 22-frame head). Terminal padded checkpoints are not continuation inputs.",
+  "maximum_delivery_frames": 360,
+  "native_length_grid": "17k+5; maximum 362; trim generated grid padding at the approved delivery boundary",
+  "optional_stage_map": "builder adds node 158 and ref_images.ref_image_2 only when explicitly provided",
+  "backend_state": "configuration_required",
+  "validation": "offline compiler contracts only; local audio-control T8 extension is unavailable; no paid inference run",
+  "runninghub_workflow_id": null,
+  "import_policy": "Use fresh project-library identities and pin revisions. Verify actual account-visible cloud graph before execution binding. Never inherit old private workflow IDs."
+}

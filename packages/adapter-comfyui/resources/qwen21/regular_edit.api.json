@@ -1,0 +1,158 @@
+{
+  "487": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "480",
+        0
+      ],
+      "filename_prefix": "QW21-%date:yyyyMMddhhmmss%"
+    }
+  },
+  "480": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": [
+        "481",
+        0
+      ],
+      "vae": [
+        "478",
+        0
+      ]
+    }
+  },
+  "481": {
+    "class_type": "KSampler",
+    "inputs": {
+      "model": [
+        "483",
+        0
+      ],
+      "positive": [
+        "497",
+        0
+      ],
+      "negative": [
+        "497",
+        1
+      ],
+      "latent_image": [
+        "482",
+        0
+      ],
+      "seed": 0,
+      "steps": 30,
+      "cfg": 1,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "denoise": 1
+    }
+  },
+  "483": {
+    "class_type": "QwenImage21Cache",
+    "inputs": {
+      "model": [
+        "476",
+        0
+      ],
+      "device": "auto",
+      "dtype": "default"
+    }
+  },
+  "476": {
+    "class_type": "UNETLoader",
+    "inputs": {
+      "unet_name": "Qwen\\qwen_image_2.1_int8_convrot.safetensors",
+      "weight_dtype": "default"
+    }
+  },
+  "497": {
+    "class_type": "TextEncodeQwenImage21",
+    "inputs": {
+      "clip": [
+        "477",
+        0
+      ],
+      "vae": [
+        "478",
+        0
+      ],
+      "prompt": "__TEXT__",
+      "negative_prompt": "artifacts, gpt-image, washed-out colors, low quality, low resolution, AI slop, deviantart, sloppy lines, rough sketch, blurry, indistinct, missing fingers, badly drawn hands, wrong number of fingers",
+      "resolution": 0,
+      "images.image_1": [
+        "532",
+        0
+      ]
+    }
+  },
+  "477": {
+    "class_type": "CLIPLoader",
+    "inputs": {
+      "clip_name": "qwen3vl_8b_int8_convrot.safetensors",
+      "type": "qwen_image",
+      "device": "default"
+    }
+  },
+  "532": {
+    "class_type": "ImageScaleToTotalPixels",
+    "inputs": {
+      "image": [
+        "475",
+        0
+      ],
+      "upscale_method": "lanczos",
+      "megapixels": 1.2,
+      "resolution_steps": 32
+    }
+  },
+  "475": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "__FIRST_FRAME__"
+    }
+  },
+  "478": {
+    "class_type": "VAELoader",
+    "inputs": {
+      "vae_name": "qwen_image_2.1_vae_bf16.safetensors"
+    }
+  },
+  "482": {
+    "class_type": "ComfySwitchNode",
+    "inputs": {
+      "on_false": [
+        "497",
+        2
+      ],
+      "on_true": [
+        "479",
+        0
+      ],
+      "switch": false
+    }
+  },
+  "479": {
+    "class_type": "EmptyLatentImage",
+    "inputs": {
+      "width": [
+        "13",
+        0
+      ],
+      "height": [
+        "13",
+        1
+      ],
+      "batch_size": 1
+    }
+  },
+  "13": {
+    "class_type": "ResolutionSelector",
+    "inputs": {
+      "aspect_ratio": "9:16 (Portrait Widescreen)",
+      "megapixels": 1,
+      "multiple": 32
+    }
+  }
+}

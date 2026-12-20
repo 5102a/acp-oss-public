@@ -1,0 +1,480 @@
+import { systemMaintenanceSpecs } from '../system/specs.ts';
+import { taskProviderSpecs } from '../tasks/specs.ts';
+import { COMMON_COMMANDS } from '../common-commands.ts';
+import type { CommandSpec, FlagSpec } from '../command-spec.ts';
+import { E2, E6, E1, E26, commonExitCodes as ex, commonExitCodes as exSdk } from '../exit-codes.ts';
+
+export const MUSIC_HUMAN_ONLY_FIX: Record<string, string> = {
+  'songs yue2-license-confirm': 'YuE2 许可只能由用户在歌曲流水线页面读完条款后点「确认」；用 acp songs yue2-license（只读）看条款全文、版本和是否已确认，讲给用户，请用户去页面点。',
+  'songs select': '定稿/选版只能由用户在歌曲流水线页面操作；用 acp songs get <song_id>（只读）看当前选定版本和定稿记录，讲给用户，请用户去页面点。',
+  'music-eval finalize': '定稿只能由用户在歌曲流水线页面认可并定稿，CLI 不提供代办或重试入口；用 acp music-eval pipeline-status --song <song_id>（只读）看流水线状态、acp music-eval acceptances --song <song_id>（只读）看用户的页面认可记录、acp songs get <song_id>（只读）看定稿记录，讲给用户，请用户去页面点。',
+};
+const HELP: Record<string, { usage: string; description: string }> = {
+  'music-eval finish':{usage:'music-eval finish --input-file <{run_dir,song_id,version_id,job_id,model_review?,listening?}>',description:'链上分轨、混音母带、MP3与技术质检后交用户试听确认；默认不做模型听审或唱词审核，不写审核通过。只有显式model_review:true才启用旧审核流程；历史证据保留'},
+  'music-eval finalize':{usage:'music-eval finalize --song <song_id> --version <version_id> [--from-finish <run_dir>]',description:'定稿：只有用户能在歌曲流水线页面认可并定稿，CLI 一律拒绝执行（退出码22，不发出任何请求）。先用 music-eval pipeline-status / music-eval acceptances / songs get 读出状态，讲给用户，再请用户去页面点按钮'},
+  'music-eval release-prepare':{usage:'music-eval release-prepare --song <song_id> [--slug <slug>] [--finish-run <run_dir>] [--out <dir>] [--releases-dir <dir>] [--genre <曲风>] [--cover <3000+正方形图> [--cover-provenance <json>]] [--rights-statement <用户声明json>] [--dry-run]',description:'用户页面认可并kind=human定稿后，一键准备发行：从Runtime与finish目录生成制作归档请求并运行（本地免费），写入/更新发行清单的acp_binding与音频引用（已有清单先留.bak，不覆盖标题/艺人/封面等用户字段），艺人取冻结版本的usage.subject.identity，--genre/--cover（≥3000正方形，大图lanczos缩到3000，按SHA放入artwork/）/--rights-statement（用户本人对本歌曲的直接回复，复制进metadata/rights/，明确确认才写verified权利清单与input许可声明）只填空缺字段；按Runtime只读记录生成链上制作记录（acp-onchain-production-record-v1，生成时间取云端任务回执）；保留lyrics_alignment与LRC/SRT；再只读跑发行预检并推送页面状态；未定稿或Agent定稿退出码2；--dry-run只出请求与清单预览，不写发行目录。一次试听（WP-P）：无--cover时用用户在歌曲页「选这张」并保存的封面（下载核对SHA，来源取covers运行）；有--finish-run且其lyrics-align/有该定稿母带的试听前预对齐时，把证据与LRC/SRT按原相对路径复制进发行目录，争议句以页面「正确/不正确」裁决（resolution_source=song_pipeline_page_release_choice，全部正确才verified）；无--rights-statement时，长期声明（standing_all_future_originals，两项确认、歌曲创建不早于answered_at、新原创）复制进metadata/rights/；无--genre时取计划包创作档案production_intent.release_genre，缺则仍列为待填'},
+  'music-eval doctor':{usage:'music-eval doctor [--input-file <{binding_id?,model_review?,listening?,title?}>]',description:'只读核Runtime、维护、原生YuE2云端绑定、权利声明、磁盘、ffmpeg/ffprobe/whisper与标题。默认不依赖Gemini/Qwen/OMP；仅model_review:true检查模型审核依赖；失败退出2'},
+  'music-eval lyrics-diction':{usage:'music-eval lyrics-diction --lyrics <歌词.txt> [--style <风格.txt>|--bpm <n>]',description:'YuE2咬字提示（只提示不拦截）：慢板(≤80 BPM)每句超过8个音节、句尾的/得/地/之后的孤立闭元音单字；拼音取自歌词可懂度v3冻结的转换库。auto在付费渲染前自动运行并写入round-N/diction-lint.json'},
+  'music-eval title-check':{usage:'music-eval title-check (--title <标题>|--title-file <UTF-8文件>) [--song <song_id>] [--platforms [--out <文件>|--run-root <R>]]',description:'标题查重：与 Runtime 里的歌曲、已发行歌曲（规范化后）重名即失败（退出码2）。加 --platforms 再查网易云/QQ/酷狗的同名歌曲（title_collision_check.py，联网）：avoid 退出码2；caution、unknown 或 Runtime 不可达退出码21（交用户决定，不当作通过）；--out 或 --run-root 把平台报告写成 <R>/creative/title-collision.json 供 music-create init 记录。不加 --platforms 时与旧版完全一致。'},
+  'music-eval lyrics-align':{usage:'music-eval lyrics-align --slug <slug> [--attempt <n>] [--model-review] [--review-round-limit 2] [--resolve <user-resolution.json>] [--releases-dir <dir>] | --finish-run <run_dir> [--song <song_id>] [--attempt <n>] [--model-review]',description:'默认用实际ASR与冻结歌词生成LRC/SRT时码草稿，保持needs_review和待真人确认，不调用Gemini/Qwen、不将未审写为verified。只有显式--model-review才使用旧双模型审核；原attempt、证据SHA、未知不重提规则保留。--finish-run绑定真实母带，--slug绑定已定稿发行母带；--resolve仍须目标Runtime人工身份与完整时码裁决'},
+  'music-eval cover-candidates':{usage:'music-eval cover-candidates --song <song_id> --dir <dir> --provenance <json> [--candidate-ids a,b]',description:'一次试听的封面候选：默认<dir>里的a.*、b.*、c.*及可选d.*；--candidate-ids可指定a/b/c/d中1..4个唯一候选（如a,b仅登记两张真实图片，不补第三张）。PNG/JPEG须正方形且≥1024像素，按来源说明（每个文件的prompt、model、generated_at、source_sha256须等于文件字节）用ffmpeg lanczos转成3000×3000 JPEG（q:v 2，约质量95）保留为<dir>/<id>.3000.jpg，登记为项目图片素材（source=music_cover_candidate），写<dir>/cover-candidates.json（引用+来源+来源文件SHA）并推送covers:<song_id>到歌曲页，由用户「选这张」；同样字节重跑幂等；不调用任何模型；非法/重复/空候选、非正方形或小于1024拒绝，退出码2'},
+  'music-eval dimensions-freeze':{usage:'music-eval dimensions-freeze --dossier <*.unfrozen.json> [--out <冻结档案>] [--init-out <维度计划结果>] [--run-root <R>]',description:'冻结创作档案的43维计划（与 music-create freeze 同一个函数）：由未冻结档案生成 dimension_plan，经共享校验器校验后写入冻结档案（键序为 {...未冻结, dimension_plan}）；内容相同返回 already_frozen；目标档案已被 auto-state 引用（已渲染）则拒绝覆盖。'},
+  'music-eval revision-init':{usage:'music-eval revision-init --from-finish <run_dir> [--out <dir>]',description:'返修起手：把finish目录的score.abc复制为<out>/edited.abc（已存在则拒绝），并由返修模板生成<out>/revision-dossier.json（sha256为pending_seal）；创作Agent只改edited.abc与issues/preserve'},
+  'music-eval revision-seal':{usage:'music-eval revision-seal --dossier <revision-dossier.json>',description:'封印返修档案：计算edited.abc的sha256并回填；改谱与父版字节相同或issues为空则拒绝；随后运行本地返修预检并输出结果'},
+  'music-eval release-finalize':{usage:'music-eval release-finalize --input-file <{run_dir,receipt_path}>',description:'只做导入核验（重建评测闭包、只读核对选版母带），记录 imported_not_finalized；不定稿，定稿须用户在页面认可'},
+};
+const H = (key: string) => HELP[key]!;
+
+const NONE = { min: 0, max: 0, names: [] as string[] };
+const pos = (...names: string[]) => ({ min: names.length, max: names.length, names });
+const str = (description: string, required = false): FlagSpec => ({ type: 'string', description, ...(required ? { required } : {}) });
+const bool = (description: string): FlagSpec => ({ type: 'bool', description });
+const int = (description: string, required = false): FlagSpec => ({ type: 'int', description, ...(required ? { required } : {}) });
+
+export const DATA_DIR = str('Runtime 数据目录，默认仓库 runtime-data/canvas-node-v2-real');
+const RUN_DIR = str('评测目录（含 manifest.json 的 music-eval 批次目录）', true);
+const FINISH_RUN = '歌曲 finish 运行目录（含 finish.json）';
+
+function S(o: Partial<CommandSpec> & Pick<CommandSpec, 'usage' | 'description' | 'effect'>): CommandSpec {
+  return { flags: {}, positional: NONE, mode: 'sync', resumable: false, dry_run: false, exit_codes: ex(), ...o };
+}
+
+// ---- music-create: the creative stage of one song (replaces scripts/music_make_song.py) -------------------------------------------------------
+const MC_RUN = str('run_root（歌的运行目录，如 runtime-data/music-auto/<key>）', true);
+const MC_REVISION = int('返修版本号 K（指向 <R>/revision-K/creative）；与 --creative-dir 二选一');
+const MC_CREATIVE_DIR = str('<R>/revision-K/creative 目录；与 --revision 二选一');
+const MC_AGENTS = str('两位评审的 agent_id，A,B；省略则从 consensus 文件名推断，超过两个时必须给');
+const mcExit = (two: string, extra: Record<string, string> = {}): Record<string, string> => ({
+  '0': '达成：命令完成，或状态说明下一步（看 state）', '2': `${E2}；${two}`, '6': 'ADAPTER_UNAVAILABLE：OMP CLI 不可用', '10': 'INTERNAL_ERROR：内部错误（stdout 为 INTERNAL_ERROR 信封）', ...extra });
+const mcWait: Record<string, string> = {
+  '21': '等评审或用户：state 为 awaiting_*，或 OMP 尝试/评审轮次用满需要用户决定',
+  '24': 'OMP 进行中：锁文件对应的进程还活着',
+  '25': 'OMP 结果未知：有事件流、没有运行记录、进程已不在；先 --recover' };
+export const MUSIC_CREATE_SPECS: Record<string, CommandSpec> = {
+  'music-create init': S({ effect: 'local_write', output_schema: 'MusicCreateInitResult',
+    usage: 'music-create init (--idea <一句话>|--idea-file <文件>) [--title <歌名>|--title-file <文件>] [--style-hint <风格提示>] [--language <zh|en|ja|ko|yue>] [--key <key>] [--runs-dir <目录>] [--collision-file <查重报告>] [--policy <策略.json>]  |  music-create init (--title <歌名>|--title-file <文件>) --key <key> --design-doc <设计文档.md> --design-evidence <证据目录> [--runs-dir <目录>] [--collision-file <查重报告>] [--policy <策略.json>]',
+    description: '一首歌创作阶段起手，两种方式。一句话起手（--idea，推荐）：不需要设计文档，只给一句话（至多 500 字；中文建议用 --idea-file 避免命令行编码问题），可选歌名、风格提示、语言（默认 zh）；写 <R>/creative/design.md 与 design.json（mode: idea，记下这句话），歌名、题材、风格、结构、速度由当前执行Agent直接起草，歌名须有艺术感、质感与内涵；用户指定了歌名才做查重，没指定则在主创起名后用 music-eval title-check 查重（avoid 要换名）；--key 不给时由想法生成（i + 10 位十六进制）。设计文档起手（--design-doc）：从用户确认的设计文档取这首歌的一节，从结构化设计证据取设计，写 design.md 与 design.json（含 BPM、查重证据及其真实 verdict）。两种方式都幂等：同一首歌同样的输入什么都不写；输入变了但档案已生成或已渲染则拒绝；key 已属于另一首歌或另一个想法则拒绝。',
+    flags: { idea: str('一句话想法：这首歌讲什么、给谁听（与 --idea-file 二选一；与 --design-doc 不同用）'), 'idea-file': str('想法文件（UTF-8，可带 BOM）'),
+      title: str('歌名（与 --title-file 二选一；--idea 模式下可省，由主创起）'), 'title-file': str('歌名文件（UTF-8）'),
+      'style-hint': str('风格提示（只用于 --idea），如“木吉他民谣，男声”'), language: str('歌词语言（只用于 --idea）：zh|en|ja|ko|yue，默认 zh'),
+      key: str('歌的 key：小写字母数字连字符，最多 24 个字符；--idea 模式不给则由想法生成，设计文档模式必填'),
+      'design-doc': str('用户确认的统一设计文档（markdown，含 "### Sxx 《歌名》" 一节；设计文档模式必填）'), 'design-evidence': str('结构化设计证据目录（含 design-final.json 与查重报告；设计文档模式必填）'),
+      'runs-dir': str('歌的运行目录根，默认当前 Runtime dataDir 下的 music-auto'), 'collision-file': str('平台查重报告（title-collision-v1），默认依次找 <R>/creative/title-collision.json 与证据目录'),
+      policy: str('发行与创作策略，默认 docs/music-qishui-douyin-policy.json') },
+    exit_codes: mcExit('想法为空或过长、--idea 与设计文档参数混用、--style-hint/--language 没有 --idea、歌名不在设计里、key 已属于另一首歌或另一个想法、设计文档或想法设定变更而档案已生成、查重 avoid、策略缺创作方向') }),
+  'music-create brief-sha': S({ effect: 'read', output_schema: 'MusicCreateBriefShaResult',
+    usage: 'music-create brief-sha (--dossier <档案.json>|--run-root <R> [--revision <K>])',
+    description: '计算歌名加 platform_intent 的 brief_sha256（两位评审的 approval 必须点名的值），与 auto 闸门同一函数。',
+    flags: { dossier: str('创作档案路径'), 'run-root': str('run_root'), revision: MC_REVISION, 'creative-dir': MC_CREATIVE_DIR }, exit_codes: mcExit('档案缺 title 或 platform_intent') }),
+  'music-create prompt': S({ effect: 'local_write', output_schema: 'MusicCreatePromptResult',
+    usage: 'music-create prompt --run-root <R> --kind <draft|final|revise> [--label <label>] [--agents <A,B>] [--draft-label <label>] [--note <分歧说明.md>] [--templates <目录>] [--revision <K>]',
+    description: '从 Skill 模板生成一份 OMP 提示 <creative>/omp/<label>-prompt.txt 与 <label>-prompt.meta.json（占位符只替换一遍；用过的 label 一律拒绝；final 默认取最近一次成功的 draft；{{PREVIOUS_FINAL}} 填被阻断的上一版定稿；开第 N≥2 轮前把上一轮回执存到 consensus/history/）。label 为 <kind>[-rN]；每类最多 3 轮评审。',
+    flags: { 'run-root': MC_RUN, kind: str('draft|final|revise', true), label: str('默认 <kind>；第 N 轮为 <kind>-rN'), agents: MC_AGENTS, 'draft-label': str('final 用哪份草稿回复，默认最近一次成功的 draft'),
+      note: str('给主创的分歧说明文件'), templates: str('模板目录，默认 .agents/skills/make-song/references'), revision: MC_REVISION, 'creative-dir': MC_CREATIVE_DIR },
+    exit_codes: mcExit('label 不合规或已用过、缺评审回执、模板占位符未知、返修目录与 kind 不匹配', { '21': '评审轮次已用满（round_cap_reached）：看 review-status 是否已自动取最佳' }) }),
+  'music-create omp': S({ effect: 'external_model', mode: 'job', resumable: true, dry_run: true, output_schema: 'MusicCreateOmpResult',
+    usage: 'music-create omp --run-root <R> --label <label> [--recover] [--dry-run] [--timeout-s <秒>] [--stall-s <秒>] [--revision <K>]',
+    description: '由目标Runtime持有OMP主创进程并核验原label、prompt与策略SHA，使用固定无工具模型，保留事件流与原run回执；CLI退出不会重开模型。超时或停滞请求终止后须观察真实进程退出；未知或未闭合事件保持unknown，不允许换label/new_round绕过。回复核对模型、usage及原提示词；真实技术失败保留原尝试上限。--recover只恢复原事件，不调用OMP；--dry-run只展示计划，不启动进程或写人工批准。',
+    flags: { 'run-root': MC_RUN, label: str('<draft|final|revise>[-rN][-k]：N 是评审轮次，k 是同一轮内的 OMP 尝试次数', true), recover: bool('不调用 OMP，只解析已有的事件流'),
+      'dry-run': bool('只输出命令行（argv），不写任何文件、不启动进程'), 'timeout-s': int('总超时秒数，默认见 docs/music-create-defaults.json'), 'stall-s': int('事件文件多久不增长算停滞，默认见 defaults'), revision: MC_REVISION, 'creative-dir': MC_CREATIVE_DIR },
+    exit_codes: mcExit('label 不合规、已有回复、本轮尝试已用满、prompt 缺失、重试的前提不成立；OMP 失败时 state=failed（stdout 含 next_label）也是 2', mcWait) }),
+  'music-create author': S({ effect: 'external_model', input_schema: 'MusicHostSongFinalResponse', output_schema: 'MusicCreateDossierResult',
+    usage: 'music-create author --run-root <R> --label <final|final-rN|revise|revise-rN> --project <project_id> --agent-id <当前Agent> --input-file <稿件.json> [--revision <K>]',
+    description: '登记当前执行Agent的真实歌词与音乐设计；先按实际YuE2绑定增强style，有文本模型用量，不改歌词、歌名与其他创作字段。原稿、增强版及调用方声明存入本项目CAS，明确host_agent、caller_declared、provider_verified:false；生成未冻结档案，仍须两位真实Agent复核及freeze。既有同轮原稿不可覆盖，未知调用未闭合时拒绝；CAS只证明字节及项目归属，不认证模型或作者身份。',
+    flags: { 'run-root': MC_RUN, label: str('本版final或返修revise轮次，不用模型重试标签', true), project: str('原有创作项目ID；尚无项目先用projects create', true), 'agent-id': str('当前实际创作Agent的声明ID，不冒充已验证提供商身份', true), 'binding-id': str('音乐风格增强使用的实际YuE2绑定；同区域多绑定时须明确'), revision: MC_REVISION, 'creative-dir': MC_CREATIVE_DIR },
+    exit_codes: mcExit('host稿件字段、项目、来源或轮次不符，已渲染/已有不同原稿，原模型调用未闭合') }),
+  'music-create dossier': S({ effect: 'local_write', output_schema: 'MusicCreateDossierResult',
+    usage: 'music-create dossier --run-root <R> --label <label> [--revision <K>]',
+    description: '由当前Agent原稿或历史OMP回复生成 lyrics.txt、style.txt、lyrics-diction.json 和未冻结档案 creative-dossier.unfrozen.json，输出 brief_sha256、lyrics_sha256 与绑定风格及歌词的 generation_sha256。查重 verdict 写真实值；评审结果和共识回执只在“当前有效”时嵌入（brief 与歌词都对得上），否则不嵌入并在 embedded.skipped_reason 说明；目标档案已被 auto-state 引用则拒绝覆盖。冻结由 freeze 完成。',
+    flags: { 'run-root': MC_RUN, label: str('定稿（或返修）的 OMP label', true), revision: MC_REVISION, 'creative-dir': MC_CREATIVE_DIR },
+    exit_codes: mcExit('回复缺字段或标题不符、平台意图缺项、查重 avoid、目标档案已被 auto 引用') }),
+  'music-create review-status': S({ effect: 'local_write', output_schema: 'MusicCreateReviewStatus',
+    usage: 'music-create review-status --run-root <R> [--revision <K>] [--agents <A,B>]',
+    description: '从文件推导这首歌创作阶段的状态与唯一的下一步（state、next.command、warnings、problems），不改变任何评审或 OMP 文件。检查四类评审回执（final_review 的 8 维、evidence 指针与原文、approval 的 brief 与歌词 SHA）和每个 label 的 OMP 状态。唯一的写入：每类最多 3 轮评审，第 3 轮仍被阻断时自动取合并分最高的一轮并写一次 best_of.json（state=best_of_selected，之后重复调用不再写）。没有 design.json 的 run_root 标为 foreign，只报告。',
+    flags: { 'run-root': MC_RUN, revision: MC_REVISION, 'creative-dir': MC_CREATIVE_DIR, agents: MC_AGENTS },
+    exit_codes: mcExit('评审身份超过两个而未指定 --agents', mcWait) }),
+  'music-create consensus': S({ effect: 'local_write', output_schema: 'MusicCreateConsensusResult',
+    usage: 'music-create consensus --run-root <R> [--revision <K>] [--agents <A,B>]',
+    description: '校验两位评审的四类回执（对当前 brief 与歌词），合并 8 维评分（两人取低分；普通共识拒绝1分和缺分）写 review.json，写共识回执 creative_consensus.json（含 lyrics_sha256 与 consensus_basis），并用 auto 同一个闸门检查重建后的档案。review-status 已写 best_of.json（满 3 轮仍被阻断）且档案就是被选中的那一轮时，不再等 approval：写 consensus_basis=best_of 的回执（best_of.json 的路径与 sha、阻断项与缺失或不同意的 approval 原样记入 unresolved_objections）；三轮须各有两位完整的原始评审，按合并总分最高取版，平手取较晚轮；选定后使用该轮存档回执，原1分和异议保留，不要求改分；缺维度、证据重复或篡改仍拒绝。两位 approval 都同意、无阻断项且合并分均2/3时仍是 agreed。回执只能由评审本人写，本命令不代写。',
+    flags: { 'run-root': MC_RUN, revision: MC_REVISION, 'creative-dir': MC_CREATIVE_DIR, agents: MC_AGENTS },
+    exit_codes: mcExit('回执格式错误、评审有阻断项或没有同意、合并出现 1 分、evidence 指针对不上', { '21': '回执缺失或已过期（歌词或 Brief 变了）：awaiting_*' }) }),
+  'music-create freeze': S({ effect: 'runtime_write', resumable: true, output_schema: 'MusicCreateFreezeResult',
+    usage: 'music-create freeze --run-root <R> [--revision <K>]',
+    description: '冻结档案并向 Runtime 登记：普通 agreed 要求两位评审完整 8 维 2/3 分且同意；经三轮原证据核验的 best_of 保留原 1 分与异议。回执必须绑定当前风格、歌词及轮次，然后沿既有 dimensions-freeze 校验 43 维计划并跑共享预检。CLI 只打包同 run 白名单原档案、OMP 与评审回执；Runtime 核对本项目亲自执行的 request/run/events/model/generation 摘要，不接受自报 pass 或旧无证明冻结。没有歌就在原 OMP 创作项目建歌，按目录与版本幂等登记，写 creative/song.json、freeze-registration.json，输出 freeze_sha256 与 music-workspace auto 下一步。已渲染历史不覆盖；维护时等待重试，同键恢复原回执。',
+    flags: { 'run-root': MC_RUN, revision: MC_REVISION, 'creative-dir': MC_CREATIVE_DIR },
+    exit_codes: mcExit('评分不全、共识未通过、歌词与档案不一致、43 维或创作预检未通过、目标已被 auto 引用、Runtime 拒绝创作冻结（如 SONG_ROUND_* 的原因）', { '6': 'ADAPTER_UNAVAILABLE：Runtime 不可达或等待重启超过 ACP_RUNTIME_RETRY_MAX_MIN；本地冻结已写好，恢复后重跑同一条命令', '26': 'retry_later：Runtime 在维护排空，恢复后重跑同一条命令' }) }),
+  'music-create preflight': S({ effect: 'local_write', output_schema: 'MusicCreatePreflightResult',
+    usage: 'music-create preflight --run-root <R> [--revision <K>]',
+    description: '对冻结档案、style.txt、lyrics.txt 运行共享创作预检（music_creative_contract.py），结果写 preflight.result.json（绑定三份文件的 SHA）；未通过退出码 2。',
+    flags: { 'run-root': MC_RUN, revision: MC_REVISION, 'creative-dir': MC_CREATIVE_DIR }, exit_codes: mcExit('预检未通过（stdout 含 errors）或冻结档案缺失') }),
+  'music-create review-check': S({ effect: 'read', output_schema: 'MusicCreateReviewCheckResult',
+    usage: 'music-create review-check --run-root <R> --file <回执.json> [--revision <K>]',
+    description: '评审写完一份回执之后、花一轮评审之前先检查它（本地只读，不写文件、不连 Runtime）：按评审回执契约核对结构；final_review 再核 8 维、1/2/3 分、每维理由与证据（指针必须指到当前未冻结档案里的文本，quote 必须是原文子串）、reviewed_lyrics_sha256 和 reviewed_generation_sha256 是否对应当前歌词；approval 再核 decision、approved_briefs 的 brief_sha256 和 approved_lyrics_sha256。state=valid 退出码 0；invalid（结构或内容有错）和 stale（针对的是另一版歌词）退出码 2，errors 逐条说明。',
+    flags: { 'run-root': MC_RUN, file: str('评审写好的回执 JSON（final_review、approval、independent_proposal 或 cross_review）', true), revision: MC_REVISION, 'creative-dir': MC_CREATIVE_DIR },
+    exit_codes: mcExit('回执结构、证据、评分或 sha256 绑定有错（state 为 invalid 或 stale，errors 里逐条列出），回执文件或 run_root 不存在') }),
+  'music-create revise-init': S({ effect: 'local_write', resumable: true, output_schema: 'MusicCreateReviseInitResult',
+    usage: 'music-create revise-init (--song <song_id>|--run-root <R>) [--runs-dir <目录>]',
+    description: '用户在页面不认可或真实对话重生成指令开启新轮之后，开下一个创作返修 <R>/revision-K/creative：从 Runtime 的生产视图读用户选的原因（round_opened.by 是 user_reject 或 user_request）和备注，复制上一版主创回复，写给主创的返修简报（revision-issues.json）与来源；不需要 auto-state.json。幂等：最新的 revision-K 还没有档案且来源相同则返回 already_initialized。之后当前Agent直接改稿、author登记、主审与另一Agent复核、consensus，最后 music-create freeze 得到新的创作冻结。用户还在试听（awaiting_user）或已定稿时拒绝，Agent 不能代用户点“不认可”。--song 在 runtime-data/music-auto 里按 creative/song.json 找创作目录。',
+    flags: { song: str('song_id（与 --run-root 二选一）'), 'run-root': str('run_root（歌的运行目录；与 --song 二选一）'), 'runs-dir': str('--song 用：默认查 Runtime dataDir/music-auto，并兼容旧仓库 runtime-data/music-auto') },
+    exit_codes: mcExit('用户还没有不认可、歌已定稿、生产视图没有原因或没有创作冻结、已有未完成的返修版本、目录没有登记歌曲、--song 与 --run-root 同时给或都不给；已退役的 --issues / --user-notes', { '6': 'ADAPTER_UNAVAILABLE：Runtime 不可达或等待重启超过 ACP_RUNTIME_RETRY_MAX_MIN；恢复后重跑同一条命令', '26': 'retry_later：Runtime 在维护排空，恢复后重跑同一条命令' }) }),
+};
+
+// ---- P4: read-only views (status, progress and reconcile-round of the T8 auto went with the old music routes, 2026-11-07) -------------
+const P4_SONG = (required: boolean) => str(required ? 'song_id（必填）' : 'song_id；不给则列出全部', required);
+const P4_VERSION = str('version_id；不给则取页面当前候选版本（pipeline-status 的 candidate.version_id）');
+const p4Exit = (two: string, extra: Record<string, string> = {}): Record<string, string> => ({
+  '0': '成功', '2': `${E2}；${two}`, '6': E6, '10': E1, '26': E26, '3..25': '其它 PlatformError（Runtime 的错误信封）按错误码原样映射，如 4 TASK_NOT_FOUND、18 GRAPH_NOT_FOUND、10 INTERNAL_ERROR', ...extra });
+const VIEW = (usage: string, description: string, flags: Record<string, FlagSpec>): CommandSpec => S({ effect: 'read', usage, description, flags, output_schema: 'MusicEvalView', exit_codes: p4Exit('缺必填参数，或这首歌还没有候选版本且没给 --version') });
+export const P4_SPECS: Record<string, CommandSpec> = {
+  'music-eval pipeline-status': VIEW('music-eval pipeline-status [--song <song_id>|--project <project_id>]',
+    '只读：歌曲流水线页面的数据。给 --song 读 GET /music/pipeline/songs/:song_id（候选、歌词报告、听审、认可记录、定稿、发行授权、封面候选等），不给则读列表 GET /music/pipeline/songs（可加 --project 过滤，需要用户的排前）。不写任何东西。',
+    { song: P4_SONG(false), project: str('只列出这个项目的歌曲（不给 --song 时）') }),
+  'music-eval paid-confirmations': VIEW('music-eval paid-confirmations [--song <song_id>] [--project <project_id>] [--batch <batch_id>] [--state <状态>]',
+    '只读：付费确认卡片（GET /music/paid-confirmations），可按项目、批次、状态过滤；--song 只留下点名这首歌的卡片。只读取，决定（批准、拒绝）是页面按钮。',
+    { song: str('只留下点名这首歌的卡片'), project: str('项目 ID'), batch: str('批次 ID'), state: str('pending|approved|declined|consumed|superseded|withdrawn') }),
+  'music-eval acceptances': VIEW('music-eval acceptances --song <song_id> [--version <version_id>]',
+    '只读：用户对这个版本的认可/不认可记录（GET /songs/:id/versions/:version_id/human-acceptances）与这首歌的定稿记录（GET /songs/:id：finalization、finalized_version_id）。认可与定稿只能由用户在页面操作。',
+    { song: P4_SONG(true), version: P4_VERSION }),
+  'music-eval cover-choice': VIEW('music-eval cover-choice --song <song_id> [--version <version_id>]',
+    '只读：用户选定的封面（该版本最新一条带封面的发行选择，GET /songs/:id/versions/:version_id/release-choices）和它是从哪些封面候选里选的（流水线页面详情的 cover_candidates）。没有专门的封面路由；用户还没选时 cover 为 null。',
+    { song: P4_SONG(true), version: P4_VERSION }),
+  'music-eval release-authorizations': VIEW('music-eval release-authorizations --song <song_id> [--version <version_id>]',
+    '只读：发行授权记录（GET /songs/:id/release-authorizations）和该版本的发行选择（GET .../release-choices）。授权发行与保存发行选择都只能由用户在页面点按钮。',
+    { song: P4_SONG(true), version: P4_VERSION }),
+  'music-eval listening-report': VIEW('music-eval listening-report --song <song_id> [--version <version_id>]',
+    '只读：Runtime 记录的整曲模型听审报告（GET /songs/:id/versions/:version_id/native-audio-reviews）。不重新听审，不调用模型。',
+    { song: P4_SONG(true), version: P4_VERSION }),
+  'music-eval lyrics-report': VIEW('music-eval lyrics-report --song <song_id> [--version <version_id>]',
+    '只读：唱词读音核验报告（GET /songs/:id/versions/:version_id/lyrics-fidelity）。不重新核验，不调用模型。',
+    { song: P4_SONG(true), version: P4_VERSION }),
+  ...taskProviderSpecs(S,E2),
+  ...systemMaintenanceSpecs(S,p4Exit,E2,E6,E1),
+};
+
+// ---- P6: release and distribution (docs/acp-cli/P6-release-spec.md) --------------------------------------------------------------------------------
+// music-eval release-<sub> runs one scripts/music_publisher/publish_cli.py command and forwards its JSON (packages/cli/src/music/release-wrap.ts).
+// release-run、release-guard 已有包装且受门控。
+const R_SLUG = str('发行目录 slug（发行目录根下的子目录名）', true);
+const R_SLUG_OR_ALL = str('发行目录 slug；与 --all 二选一');
+const R_ALL = bool('处理发行目录根下的全部发行包（与 --slug 二选一）');
+export const R_DIR = str('发行目录根，默认 runtime-data/releases');
+const R_PLATFORM = str('平台：netease|douyin|tencent|bilibili', true);
+const R_DRY = bool('只检查参数、发行包和证据文件（SHA），不写任何文件，不启动 publish_cli');
+const R_PUBLISH_CLI = '；stdout 原样转发 publish_cli 的 JSON，失败统一为 {code,message,fix}';
+const r6Exit = (two: string, write: boolean, extra: Record<string, string> = {}): Record<string, string> => ({
+  '0': '成功（stdout 是 publish_cli 的 JSON）', '2': `${E2}；${two}`, '6': 'ADAPTER_UNAVAILABLE：无法启动 Python（检查 ACP_PYTHON）；没有执行任何操作',
+  ...(write ? { '25': '结果未知：publish_cli 超时、被终止、崩溃或没有输出 JSON，记录可能已经写入——先用 release-status 核对，再决定是否重试，不要重复登记' }
+    : { '10': 'INTERNAL_ERROR：publish_cli 崩溃、超时或没有输出 JSON（只读命令，没有改动任何东西）' }), ...extra });
+const RECORD_FACT = '登记已经发生的事实，只追加不覆盖；必须 --input-file';
+export const P6_SPECS: Record<string, CommandSpec> = {
+  'music-eval release-status': S({ effect: 'read', flags: { slug: R_SLUG_OR_ALL, all: R_ALL, 'releases-dir': R_DIR }, exit_codes: r6Exit('缺 --slug 与 --all 之一、两者同时给、发行包不存在或清单无效', false),
+    usage: 'music-eval release-status (--slug <slug>|--all) [--releases-dir <dir>]',
+    description: `只读（publish_cli status）：发行包的平台回执、发行事件、授权协议、未关闭的平台交接和历史例外名单状态；清单里的平台状态是历史记录，不是实时核对（live_platform_status_checked 为 false）${R_PUBLISH_CLI}` }),
+  'music-eval release-verify-kit': S({ effect: 'read', flags: { slug: R_SLUG_OR_ALL, all: R_ALL, 'releases-dir': R_DIR }, exit_codes: r6Exit('草稿 ZIP 缺失、成员与当前白名单资产不符或内容过期', false),
+    usage: 'music-eval release-verify-kit (--slug <slug>|--all) [--releases-dir <dir>]',
+    description: `只读（publish_cli verify-kit）：核对发行包草稿 ZIP 与当前白名单资产逐字节一致；video/ 与 MV 旁路文件不在白名单里，有没有它们结果相同${R_PUBLISH_CLI}` }),
+  'music-eval release-resolve': S({ effect: 'read', flags: { slug: R_SLUG, 'releases-dir': R_DIR }, exit_codes: r6Exit('发行清单缺失或缺少 title/artist 等必填字段', false),
+    usage: 'music-eval release-resolve --slug <slug> [--releases-dir <dir>]',
+    description: `只读（publish_cli resolve）：平台表单要用的发行信息，全部取自发行清单（标题、艺人、母带与封面路径、歌词、证明材料 ZIP 校验），不猜测任何署名${R_PUBLISH_CLI}` }),
+  'music-eval release-normalize': S({ effect: 'local_write', flags: { slug: R_SLUG, 'releases-dir': R_DIR }, exit_codes: r6Exit('发行清单缺失或无效，或预检/打包失败', true),
+    usage: 'music-eval release-normalize --slug <slug> [--releases-dir <dir>]',
+    description: `本地写（publish_cli normalize）：可回滚的清单修补——旧清单与被改的歌词头先备份到 metadata/optimization-backups/，补齐 schema_version 与权利占位字段，重建 production-fingerprint、release-preflight.json 与草稿 ZIP；不改母带，不编造 ID 或认可，不提交平台。只处理单个发行包${R_PUBLISH_CLI}` }),
+  'music-eval release-evidence': S({ effect: 'local_write', flags: { slug: R_SLUG, 'releases-dir': R_DIR }, exit_codes: r6Exit('发行清单缺失或无效', true),
+    usage: 'music-eval release-evidence --slug <slug> [--releases-dir <dir>]',
+    description: `本地写（publish_cli evidence）：把当前资产文件清单（路径、大小、SHA256）写到 metadata/production-fingerprint.json；只证明文件字节，不证明工程文件、版权或制作时间${R_PUBLISH_CLI}` }),
+  'music-eval release-audit-lyric-timing': S({ effect: 'local_write', flags: { slug: R_SLUG, 'releases-dir': R_DIR },
+    exit_codes: r6Exit('structure_state 不是 valid（stdout 仍是完整结果）、发行包缺母带或 KRC JSON', true),
+    usage: 'music-eval release-audit-lyric-timing --slug <slug> [--releases-dir <dir>]',
+    description: `本地写（publish_cli audit-lyric-timing）：歌词时间轴的数值区间结构检查（行与字的起止、顺序、不超母带时长），写 metadata/lyric-timing-structure.json；不判断词与歌声是否对得上（singing_alignment_state 恒为 unverified）${R_PUBLISH_CLI}` }),
+  'music-eval release-receipt-record': S({ effect: 'local_write', dry_run: true, input_schema: 'MusicReleaseReceiptInput',
+    flags: { slug: R_SLUG, platform: R_PLATFORM, 'releases-dir': R_DIR, 'dry-run': R_DRY },
+    exit_codes: r6Exit('状态不是 submission_unknown/submitted/rejected/published/handoff_closed（prepared 与 handoff_open 由用户授权后的平台交接登记，不手工代登记）、缺平台作品 ID 或证据文件、证据 SHA 不符、有未知提交待对账', true),
+    usage: 'music-eval release-receipt-record --slug <slug> --platform <netease|douyin|tencent|bilibili> --input-file <{status,evidence}> [--releases-dir <dir>] [--dry-run]',
+    description: `本地写（publish_cli receipt-record）：${RECORD_FACT}平台回执。submitted/rejected/published 必须有平台作品 ID 与实际响应或读回证据文件（路径和 SHA256），只点了按钮不算提交；--dry-run 只做参数与文件校验，台账规则到真正执行时才判断${R_PUBLISH_CLI}` }),
+  'music-eval release-publication-record': S({ effect: 'local_write', dry_run: true, input_schema: 'MusicReleasePublicationInput', flags: { slug: R_SLUG, 'releases-dir': R_DIR, 'dry-run': R_DRY },
+    exit_codes: r6Exit('状态无效、缺平台作品 ID 或来源链接、证据文件缺失或 SHA 不符、同一观测已有冲突记录', true),
+    usage: 'music-eval release-publication-record --slug <slug> --input-file <{platform,status,observed_at,evidence,...}> [--releases-dir <dir>] [--dry-run]',
+    description: `本地写（publish_cli publication-record）：${RECORD_FACT}发行台账里的一次平台观测（已提交、审核中、已发布、已撤回等）；同样内容重复登记返回原记录，冲突内容拒绝；--dry-run 只做参数与文件校验${R_PUBLISH_CLI}` }),
+  'music-eval release-agreement-record': S({ effect: 'local_write', dry_run: true, input_schema: 'MusicReleaseAgreementInput', flags: { slug: R_SLUG, 'releases-dir': R_DIR, 'dry-run': R_DRY },
+    exit_codes: r6Exit('授权类型或状态无效、缺 agreement_id 或被授权方、缺地域/权利范围、缺证据文件、同一授权编号已登记', true),
+    usage: 'music-eval release-agreement-record --slug <slug> --input-file <{agreement_id,counterparty,mode,status,territories,rights,observed_at,evidence}> [--releases-dir <dir>] [--dry-run]',
+    description: `本地写（publish_cli agreement-record）：${RECORD_FACT}发行授权协议；未知就写 unknown 并保留待核验，不推断合同含义，不核验签名真伪；--dry-run 只做参数与文件校验${R_PUBLISH_CLI}` }),
+  'music-eval release-agreement-end': S({ effect: 'local_write', dry_run: true, input_schema: 'MusicReleaseAgreementEndInput', flags: { slug: R_SLUG, 'releases-dir': R_DIR, 'dry-run': R_DRY },
+    exit_codes: r6Exit('没有对应的原授权、status 不是 termination_confirmed（申请解约或计划取消不算终止）、证据文件缺失或 SHA 不符', true),
+    usage: 'music-eval release-agreement-end --slug <slug> --input-file <{agreement_id,effective_at,status,evidence}> [--releases-dir <dir>] [--dry-run]',
+    description: `本地写（publish_cli agreement-end）：${RECORD_FACT}已确认终止的授权；原授权记录保留不改；--dry-run 只做参数与文件校验${R_PUBLISH_CLI}` }),
+  'music-eval release-handoff-close': S({ effect: 'local_write', flags: { slug: R_SLUG, platform: R_PLATFORM, reason: str('未在平台提交等实际原因（必填；不能代替已提交/已发布的登记）', true), 'handoff-id': str('要关闭的交接编号；该平台只有一个未关闭交接时可省略'), 'releases-dir': R_DIR },
+    exit_codes: r6Exit('原因为空、没有对应的未关闭交接，或未关闭交接不止一个而没给 --handoff-id', true),
+    usage: 'music-eval release-handoff-close --slug <slug> --platform <netease|douyin|tencent|bilibili> --reason <原因> [--handoff-id <id>] [--releases-dir <dir>]',
+    description: `本地写（publish_cli handoff-close）：用户已确认没有在平台提交时，关闭一个未登记结果的平台交接并写明原因（submission_confirmed 为 false），之后才能再次交接；已提交或已发布的结果用 release-receipt-record / release-publication-record 登记${R_PUBLISH_CLI}` }),
+  'music-eval release-reconcile-evidence': S({ effect: 'local_write', input_schema: 'MusicReleaseEvidenceInput', flags: { 'releases-dir': R_DIR },
+    exit_codes: r6Exit('输入缺 evidence_dir 或 songs、历史任务回执缺失、母带与已归档记录不符、证据下载非 HTTPS', true),
+    usage: 'music-eval release-reconcile-evidence --input-file <{evidence_dir,songs:[{slug,task_id,...}]}> [--releases-dir <dir>]',
+    description: `本地写（publish_cli reconcile-evidence）：历史制作证据归档——按输入点名的历史回执与文件，把原任务记录、输入、原始音频和复算后期写进各发行包 proof/actual-production/，并更新清单的 generation_provenance 与 production_evidence（先把原清单写到 evidence_dir/before/）；可能下载 provider 的 HTTPS 输出文件；不生成音乐、不提交平台，不把成功任务当成创作或权利认可${R_PUBLISH_CLI}` }),
+  'music-eval release-qualification-report': S({ effect: 'local_write', input_schema: 'MusicReleaseEvidenceInput', flags: { 'releases-dir': R_DIR },
+    exit_codes: r6Exit('输入缺 evidence_dir 或 songs、评测报告或定稿回执缺失或格式未知', true),
+    usage: 'music-eval release-qualification-report --input-file <{evidence_dir,songs:[{slug,backend,task_id}]}> [--releases-dir <dir>]',
+    description: `本地写（publish_cli qualification-report）：把评测目录里的质量报告、QC 与定稿回执汇成发行资料核验摘要，写 evidence_dir/qualification-summary.json 与 .md；Agent 定稿不放行发行，没有向平台上传${R_PUBLISH_CLI}` }),
+  'music-eval release-guard': S({ effect: 'local_write', flags: { slug: R_SLUG, platform: R_PLATFORM, 'releases-dir': R_DIR },
+    exit_codes: r6Exit('发行预检没有通过、发行包缺失、清单没有 acp_binding、该平台有未关闭的交接或不允许新提交', false, { '21': 'AUTHORIZATION_REQUIRED：用户还没有对这个发行包点「授权发行」，或授权已过期（发行包改过 / 版本不是现在的定稿版本）；用户在歌曲流水线页面决定' }),
+    usage: 'music-eval release-guard --slug <slug> --platform <netease|douyin|tencent|bilibili> [--releases-dir <dir>]',
+    description: '能不能开始这个平台的交接（不打开浏览器，不登记交接）——先查 Runtime 里有没有用户对这个发行包（同一歌曲、定稿版本、slug 和清单字节）的「授权发行」，再现跑一次该平台的发行预检（publish_cli verify），最后跑 publish_cli guard（授权卡片与平台门禁）。退出码 0 才表示可以 release-run' }),
+  'music-eval release-run': S({ effect: 'external_model', mode: 'job', flags: { slug: R_SLUG, platform: str('平台 netease|douyin|tencent|bilibili；不给则逐个运行四个平台'), 'releases-dir': R_DIR },
+    exit_codes: r6Exit('发行预检没有通过、发行包缺失、某个平台拒绝开始（stdout 的 platforms 里逐个说明）', true, { '21': 'AUTHORIZATION_REQUIRED：用户还没有对这个发行包点「授权发行」，或授权已过期（发行包改过 / 版本不是现在的定稿版本）；没有打开任何页面，用户在歌曲流水线页面决定' }),
+    usage: 'music-eval release-run --slug <slug> [--platform <netease|douyin|tencent|bilibili>] [--releases-dir <dir>]',
+    description: '平台交接（publish_cli run，一个平台一个平台地跑）：只有用户已对这个发行包点了「授权发行」（Runtime 记录，与歌曲、定稿版本、slug、清单字节都对得上）并且现跑的发行预检通过才会开始；登记交接后打开有头浏览器，把表单填到最后一步，停在平台的最后一个按钮前并保持页面打开（left_open: true）。结果的 user_action 写明用户要在哪个平台点哪个按钮——这个按钮只能用户本人点，Agent 不点。之后用 release-readback --record 读回结果，用 release-close 关页。结果未知（退出码 25）时先 release-status 看有没有未关闭的交接，不要重复 run' }),
+  'music-eval release-close': S({ effect: 'local_write', flags: { slug: R_SLUG, platform: R_PLATFORM, 'releases-dir': R_DIR }, exit_codes: r6Exit('发行包不存在，或还有关不掉的浏览器页面（left_open 为 true，退出码 2）', true),
+    usage: 'music-eval release-close --slug <slug> --platform <netease|douyin|tencent|bilibili> [--releases-dir <dir>]',
+    description: `本地写（publish_cli close）：关掉 release-run 留在最后一步的浏览器页面（先经调试端口正常关闭，仍在时仅当进程仍带着记录的用户数据目录才按进程号结束）；没有记录或浏览器已经没了是正常的 closed: false。只关窗口：不登记回执，不动交接（交接用 release-handoff-close / release-receipt-record / release-publication-record）${R_PUBLISH_CLI}` }),
+  'music-eval release-readback': S({ effect: 'local_write', mode: 'job', flags: { slug: R_SLUG, platform: str('平台 netease|douyin|tencent|bilibili；不给则四个平台都查'), record: bool('把读回结果经 release-publication-record 同一路径登记'),
+      headed: bool('显示浏览器窗口（默认无窗口）'), 'releases-dir': R_DIR },
+    exit_codes: r6Exit('发行包不存在、平台没有登录或读回失败（stdout 逐平台说明）', true),
+    usage: 'music-eval release-readback --slug <slug> [--platform <netease|douyin|tencent|bilibili>] [--record] [--headed] [--releases-dir <dir>]',
+    description: `读回平台上的作品状态（publish_cli readback）：打开已登录的作品列表只读取，不点任何按钮、不提交；不加 --record 不写任何东西，加 --record 把观察到的结果登记为发行台账记录（本地写，与 release-publication-record 同一路径）。用户在页面点完最后的按钮之后用它核对是否真的已提交${R_PUBLISH_CLI}` }),
+  'music-eval cover-provenance': S({ effect: 'read', output_schema: 'MusicCoverProvenanceReport',
+    flags: { song: str('song_id（必填）', true), slug: str('发行目录 slug；不给则取绑定了这首歌的发行包（多个时必须给）'), 'releases-dir': R_DIR,
+      'covers-dir': str('封面候选目录（含 cover-candidates.json，通常是 <run_root>/covers）；不给则按 auto-state.json 的 song_id 在 --runs-dir 下找'), 'runs-dir': str('歌的运行目录根，默认 runtime-data/music-auto') },
+    exit_codes: p4Exit('链条有断点（stdout 是完整的 MusicCoverProvenanceReport，breaks 逐个列出断点）；缺 --song；--slug 不合规'),
+    usage: 'music-eval cover-provenance --song <song_id> [--slug <slug>] [--releases-dir <dir>] [--covers-dir <dir>] [--runs-dir <dir>]',
+    description: '只读，核验发行封面的来源链：发行包封面字节与清单登记的 SHA 一致且是 3000×3000 JPEG；cover-candidates.json 登记了字节相同的候选；该候选的来源说明（prompt、model、generated_at）完整，source_sha256 等于源图字节；用户在页面选的封面（复用 music-eval cover-choice，没有专用路由）指向同一候选与同一批次。链条完整退出码 0，任何一环缺失或不一致退出码 2 并列出断点；不写任何文件，不调用模型。' }),
+};
+
+export const MUSIC_EVAL_SPECS: Record<string, CommandSpec> = {
+  // ---- music-eval: song production chain -------------------------------------------------------------------------------
+  'music-eval doctor': S({ ...H('music-eval doctor'), effect: 'read', flags: { 'data-dir': DATA_DIR }, exit_codes: ex('任一自检项不通过（stdout 仍是完整检查清单）') }),
+  'music-eval title-check': S({ ...H('music-eval title-check'), effect: 'local_write', output_schema: 'MusicTitleCheckResultV2',
+    flags: { title: str('要查重的歌名（与 --title-file 二选一）'), 'title-file': str('歌名文件（UTF-8，首行；中文歌名建议用它）'), song: str('本歌已有的 song_id（不与自己重名）'), 'data-dir': DATA_DIR,
+      platforms: bool('同时查网易云/QQ/酷狗的同名歌曲（联网，调用 title_collision_check.py）'), out: str('--platforms 的平台报告写到这个文件'), 'run-root': str('--platforms 的平台报告写到 <R>/creative/title-collision.json（与 --out 二选一）') },
+    exit_codes: { ...ex('标题与 Runtime 歌曲或已发行歌曲重名；--platforms 时平台 verdict 为 avoid'), '21': '--platforms：verdict 为 caution 或 unknown，或 Runtime 不可达（runtime.checked=false）——交用户决定，不当作通过' } }),
+  'music-eval lyrics-diction': S({ ...H('music-eval lyrics-diction'), effect: 'read',
+    flags: { lyrics: str('歌词文本文件路径', true), style: str('风格文本文件路径（用于读取 BPM）'), bpm: str('BPM 数值；与 --style 二选一或同时给出，慢板阈值 80') } }),
+  'music-eval finish': S({ ...H('music-eval finish'), effect: 'external_model', mode: 'job', resumable: true }),
+  'music-eval release-prepare': S({ ...H('music-eval release-prepare'), effect: 'runtime_write', dry_run: true, flags: {
+    song: str('song_id（已由用户页面认可并 kind=human 定稿；缺失返回 state=refused）'), slug: str('发行目录 slug，默认取已绑定该歌的发行目录'),
+    'finish-run': str(FINISH_RUN), out: str('制作归档输出目录'), 'releases-dir': str('发行目录根，默认 runtime-data/releases'),
+    genre: str('曲风，只填发行清单里的空缺字段'), cover: str('封面图（≥3000 像素正方形），按 SHA 放入 artwork/'), 'cover-provenance': str('封面来源说明 JSON'),
+    'rights-statement': str('用户本人对本歌曲的权利声明 JSON'), 'dry-run': bool('只输出归档请求与清单预览，不写发行目录'),
+    'preparation-only': bool('仅准备（委托选版场景），不替代真人定稿；须配合 --agent-selection 或 --delegation'),
+    'agent-selection': str('委托选版记录路径（仅与 --preparation-only 同用）'), delegation: str('委托授权记录路径（仅与 --preparation-only 同用）'),
+    'album-intro': str('Agent 按歌词写的平台简介（仅与 --preparation-only 同用；不接受占位文字）'),
+    'db-path': str('Runtime SQLite 路径（高级）'), 'materials-root': str('素材存储根目录（高级）') },
+    exit_codes: ex('state 不是 prepared 或 dry_run（含 refused、archive_refused、preflight_error、preparation_only，stdout 仍是完整结果）；release_ready 仍为 false 但 state=prepared 时退出 0') }),
+  'music-eval lyrics-align': S({ ...H('music-eval lyrics-align'), effect: 'external_model', mode: 'job', resumable: true, flags: {
+    'model-review': bool('显式启用旧双模型歌词审核；默认仅生成未审核ASR时码草稿'),
+    slug: str('发行 slug（真人定稿母带的时间轴模式）'), attempt: int('尝试序号（正整数）'), 'review-round-limit': int('严格两审上限，当前只支持 2'),
+    resolve: str('用户对未核验句子的时码裁决 JSON（user-lyrics-alignment-resolution-v1）'), 'finish-run': str(FINISH_RUN + '（试听前预对齐模式，不能与 --slug/--resolve 同用）'),
+    song: str('song_id（仅 --finish-run 模式）'), 'releases-dir': str('发行目录根，默认 runtime-data/releases') },
+    exit_codes: ex('state 不是 verified（needs_review 争议句交用户、refused 等，stdout 仍是完整结果）') }),
+  'music-eval cover-candidates': S({ ...H('music-eval cover-candidates'), effect: 'runtime_write', flags: {
+    song: str('song_id（必填，缺失返回 state=refused）'), dir: str('封面目录，含 a.*、b.*、c.* 及可选 d.*（必填，缺失返回 state=refused）'),
+    provenance: str('来源说明 JSON：每个文件的 prompt、model、generated_at、source_sha256（必填，缺失返回 state=refused）'), 'candidate-ids': str('a/b/c/d 中 1..4 个不重复候选，逗号分隔，如 a,b') },
+    exit_codes: ex('state 不是 registered，或页面状态没有推送成功（stdout 仍是完整结果）') }),
+  'music-eval revision-init': S({ ...H('music-eval revision-init'), effect: 'local_write', flags: {
+    'from-finish': str(FINISH_RUN + '（必填，缺失返回 state=refused）'), out: str('输出目录，默认 <finish 目录>/revision') }, exit_codes: ex('state 不是 initialized（refused，stdout 仍是完整结果）') }),
+  'music-eval revision-seal': S({ ...H('music-eval revision-seal'), effect: 'local_write', flags: { dossier: str('revision-dossier.json 路径（必填，缺失返回 state=refused）') },
+    exit_codes: ex('state 不是 sealed（refused，stdout 仍是完整结果）') }),
+  'music-eval finalize': S({ ...H('music-eval finalize'), effect: 'human_only', flags: {
+    song: str('song_id'), version: str('version_id'), 'from-finish': str(FINISH_RUN) },
+    exit_codes: { '22': 'AGENT_POLICY_VIOLATION：human_only 命令，CLI 一律拒绝执行（不发出任何请求）；用 acp music-eval pipeline-status 读状态' } }),
+  'music-eval release-finalize': S({ ...H('music-eval release-finalize'), effect: 'local_write',
+    exit_codes: ex('有曲目 state 不是 imported_not_finalized，或其听审未被接受（stdout 仍是完整结果）') }),
+  // ---- music-eval: creation design, preflight ------------------------------------------------------------------------------
+  'music-eval dimensions': S({ usage: 'music-eval dimensions --input-file <{action:catalog|init|validate,...}>', effect: 'read',
+    description: '43 个创作维度（本机 Python 脚本，只读）：catalog 输出维度目录；init 由未冻结创作档案生成 dimension_plan；validate 校验已冻结档案的覆盖；设计覆盖不等于声音达标' }),
+  'music-eval dimensions-freeze': S({ ...H('music-eval dimensions-freeze'), effect: 'local_write', output_schema: 'MusicDimensionsFreezeResult', flags: {
+    dossier: str('未冻结档案 *.unfrozen.json', true), out: str('冻结档案路径，默认去掉 .unfrozen 的同目录文件'), 'init-out': str('把维度计划原始结果另存到这个文件'), 'run-root': str('run_root（默认从档案向上找 auto-state.json），用于拒绝覆盖已渲染的档案') },
+    exit_codes: ex('档案已带 dimension_plan、43 维校验未通过，或目标档案已被 auto-state 引用') }),
+  'music-eval creative-preflight': S({ usage: 'music-eval creative-preflight --input-file <{dossier_path,style,lyrics,...}>', effect: 'local_write',
+    description: '共享创作准入（本机Python校验）：强制43维设计、歌词与风格格式等结构完整，不判断听感；返修档案先按父档案展开，局部改谱校验会更新本地评测report；不通过时拒绝并列出原因' }),
+  'music-eval revision-preflight': S({ usage: 'music-eval revision-preflight --input-file <返修请求.json>', effect: 'local_write',
+    description: '改谱返修的本机预检：核对返修档案引用的父计划包、edited.abc与问题清单，更新本地评测report，不渲染' }),
+  'music-eval song-map': S({ usage: 'music-eval song-map --input-file <{plan_bundle|abc,lyrics?,vocal_audio?}>', effect: 'read',
+    description: '谱面与歌词的逐句映射（本机只读，不写文件；只接受 plan_bundle、abc、lyrics、vocal_audio，其他字段拒绝）；给 vocal_audio 时按人声分轨校准每句的时间窗' }),
+  'music-eval quality-profile': S({ usage: 'music-eval quality-profile [--input-file <{config_path}>]', effect: 'read',
+    description: '无输入时输出当前冻结的音乐生成品质策略；给 config_path 则审核该生成配置，state 为 needs_review 时退出码 2', exit_codes: ex('审核结果 state 为 needs_review') }),
+  'music-eval rubric': S({ usage: 'music-eval rubric', effect: 'read', description: '输出冻结的音乐三层三档评分量表目录；纯读取' }),
+  'music-eval strategy-check': S({ usage: COMMON_COMMANDS['music-eval strategy-check']!.usage!, description: COMMON_COMMANDS['music-eval strategy-check']!.description!, effect: 'read' }),
+  'music-eval benchmark': S({ usage: 'music-eval benchmark --input-file <{schema:song-benchmark-v1,tasks:[...]}>', effect: 'read',
+    description: '按任务汇总一次通过率、成本与耗时；纯计算，不写文件、不调用模型' }),
+  // ---- music-eval: evaluation batches (all need --run-dir) -------------------------------------------------------------------
+  'music-eval prepare': S({ usage: 'music-eval prepare --input-file <{manifest,output_dir}>', effect: 'local_write',
+    description: '建立新的评测目录并冻结 manifest（输入音频 SHA 须与登记一致）；目录已存在则拒绝覆盖，后续步骤复用它' }),
+  'music-eval rubric-init': S({ usage: 'music-eval rubric-init --run-dir <评测目录> [--input-file <{agent_protocol?:optional|dual_model_consensus_v1,...}>]', effect: 'local_write', flags: { 'run-dir': RUN_DIR },
+    description: '冻结本评测批次的评分量表（quality-plan-v2.json）与 43 项细查目录；新批次默认agent_protocol=optional、agent_roles=[]；双审仅显式请求启用；历史批次保持其冻结协议，不覆盖' }),
+  'music-eval qc': S({ usage: 'music-eval qc --run-dir <评测目录>', effect: 'local_write', flags: { 'run-dir': RUN_DIR }, exit_codes: ex('有轨道质检失败（stdout 仍是完整结果）'),
+    description: '对 manifest 中每条轨道做音频质检（响度、真峰、采样率、时长等测量），写 qc.json；已有 qc.json 则拒绝覆盖' }),
+  'music-eval pack': S({ usage: 'music-eval pack --run-dir <评测目录>', effect: 'local_write', flags: { 'run-dir': RUN_DIR },
+    description: '基于全部通过的质检结果生成匿名试听包（统一响度、随机顺序、README）和 listening-map.private.json；试听包已存在则拒绝' }),
+  'music-eval listen': S({ usage: 'music-eval listen --run-dir <评测目录> --input-file <{model?:gemini|qwen,mode?,recheck_of?,...}>', effect: 'external_model', mode: 'job', flags: { 'run-dir': RUN_DIR },
+    description: '对试听包做模型听审：默认 reviewer-primary 经 OMP；model=qwen 经本机网关用 reviewer-secondary；写 reviews/<review_id>/ 全部证据；结果未知的听审不得重提，先用 reconcile 对账' }),
+  'music-eval reconcile': S({ usage: 'music-eval reconcile --run-dir <评测目录> --input-file <{review_id}|{retire_unobserved:true,review_id,reason}>', effect: 'local_write', flags: { 'run-dir': RUN_DIR },
+    description: '对账一次听审：按原始证据重建或关闭（不重新提交模型）；retire_unobserved=true 退役没有观测的听审并记录原因' }),
+  'music-eval audit': S({ usage: 'music-eval audit --run-dir <评测目录> --input-file <{db_path,materials_root}>', effect: 'local_write', flags: { 'run-dir': RUN_DIR },
+    description: '以只读方式比对评测目录与 Runtime 数据库和素材存储（歌曲、版本、素材字节），写 store-audit.json；目录已有该文件则拒绝覆盖' }),
+  'music-eval compare': S({ usage: 'music-eval compare --run-dir <评测目录>', effect: 'local_write', flags: { 'run-dir': RUN_DIR },
+    description: '比较母带衍生轨与其父轨（要求采样率、声道、帧数一致），写 derivative-comparison.json' }),
+  'music-eval report': S({ usage: 'music-eval report --run-dir <评测目录>', effect: 'local_write', flags: { 'run-dir': RUN_DIR },
+    description: '汇总评测目录的证据报告（重算证据，不给发行结论），写 report.json 与 report.md' }),
+  'music-eval rubric-doc': S({ usage: 'music-eval rubric-doc --run-dir <评测目录>', effect: 'local_write', flags: { 'run-dir': RUN_DIR },
+    description: '把本批次冻结量表导出为 rubric-standards-v2.md（派生视图，不替换冻结的计划）' }),
+  'music-eval quality-report': S({ usage: 'music-eval quality-report --run-dir <评测目录>', effect: 'local_write', flags: { 'run-dir': RUN_DIR },
+    description: '重算音乐质量报告（三层三档量表、模型听审与真人证据），写 quality-report-v2.json' }),
+  'music-eval human-plan': S({ usage: 'music-eval human-plan --run-dir <评测目录> --input-file <{track_id}>', effect: 'local_write', flags: { 'run-dir': RUN_DIR },
+    description: '生成真人试听采样计划 human-sample-*.json 与待用户填写的表单 human-form-*.json；Agent 不得自填真人分数' }),
+  'music-eval human-record': S({ usage: 'music-eval human-record --run-dir <评测目录> --input-file <{review_id,track_id,sampling_plan_sha256,closure_sha256,observed_windows,observation_notes,dimensions}>', effect: 'runtime_write', flags: { 'run-dir': RUN_DIR },
+    description: '记录真人试听结果：须通过既有真人身份认证（环境变量 ACP_SOP_HUMAN_TOKEN 与项目、闭包绑定），写 human-reviews/<review_id>.json；没有真人身份则拒绝，Agent 不得代填' }),
+  'music-eval development': S({ usage: 'music-eval development --run-dir <评测目录> [--input-file <{track_id?}>]', effect: 'local_write', flags: { 'run-dir': RUN_DIR },
+    description: '整曲发展与结构的实测审计，写 development-measurements.json；只提示，不替代听审' }),
+  'music-eval dimensions-audit': S({ usage: 'music-eval dimensions-audit --run-dir <评测目录>', effect: 'local_write', flags: { 'run-dir': RUN_DIR },
+    description: '重核实际传输与原始会话，列出 43 项细项听证、未知、局部与重大问题及待补项（会写出 report.json 与 report.md）' }),
+  'music-eval target-audit': S({ usage: 'music-eval target-audit --run-dir <评测目录> --input-file <{track_id,review_id,required_phrases}>', effect: 'local_write', flags: { 'run-dir': RUN_DIR },
+    description: '对已核验的听审证据做专项乐句机械核验（不新增听审，model_calls:0）；每项乐句须在冻结原词中；仅适用于 v2-v6 歌词听审批次，v7 批次拒绝', exit_codes: ex('passed 不是 true（stdout 仍是完整结果）') }),
+  'music-eval stem-audit': S({ usage: 'music-eval stem-audit --run-dir <评测目录> --input-file <{review_id}>', effect: 'local_write', flags: { 'run-dir': RUN_DIR },
+    description: '重新核验已有的孤立伴奏完整听审原始回复（不调用模型），写 instrumental-stem-listening-audit.json；已存在则拒绝覆盖' }),
+  'music-eval prescreen': S({ usage: 'music-eval prescreen --run-dir <评测目录> --input-file <{track_id,plan_bundle|abc,lyrics,vocal_audio}>', effect: 'local_write', flags: { 'run-dir': RUN_DIR },
+    description: '本机逐句音高与起音的客观测量，写 prescreen/<track_id>.json，提示需要细听的句子；不计分、不阻断，时间窗可能有零点几秒偏差' }),
+  // ---- music-eval: local audio tools -------------------------------------------------------------------------------------------
+  'music-eval separate-stems': S({ usage: 'music-eval separate-stems --input-file <分轨请求.json>', effect: 'external_model', mode: 'job', resumable: true,
+    description: '将原音频按SHA上传到目标Runtime，由既有分轨节点与GraphJob执行；保留四WAV、separation.intent.json及v2/v3收据。output_dir旁置.acp-stems记录原CAS/prepare/job；已有目录拒绝覆盖，提交未知仅查询原任务，不重投', exit_codes: { ...ex('输入、源文件或原任务拒绝'), '24': '已有进程持有此分轨操作锁', '25': '原提交或产物收集未知：保留旁置记录，用相同输入查询原任务' } }),
+  'music-eval mix-master': S({ usage: 'music-eval mix-master --input-file <{original_audio,vocal_wav,instrumental_wav,output_dir,...}>', effect: 'local_write',
+    description: '独立混音母带（本机 ffmpeg，两遍响度实测，目标 -16 LUFS、真峰上限 -1.5 dBTP），写新 output_dir 与可重放回执；新流水线的母带由 finish 的链上节点完成' }),
+  'music-eval production-archive': S({ usage: 'music-eval production-archive --input-file <归档请求.json>', effect: 'local_write',
+    description: '创建制作归档（本机 Python）：在新的 output_dir 复制各版本音频与计划包并写 archive.json；目录已存在则拒绝' }),
+  'music-eval r2t2-cpu': S({ usage: 'music-eval r2t2-cpu --input-file <{project_id,source_material_id,request_id,source:{path,sha256},output_dir,options?}>', effect: 'external_model', mode: 'job',
+    description: '通过目标Runtime原ASR账本和固定CPU绑定转写已登记完整源音频；CLI核CAS与本地SHA并写intent/observation/transcript，不直接启动模型。必须保留原项目、素材和request_id，旧目录/未知结果不重提；ASR输出不等于歌词通过或真人认可。' }),
+  // ---- music-eval: release, distribution --------------------------------------------------------------------------------------
+  'music-eval release-preflight': S({ usage: 'music-eval release-preflight --input-file <{song_slug,releases_dir?,db_path?,materials_root?}>', effect: 'runtime_write',
+    description: '只读发行预检（publish_cli verify），并把结果（release_ready、findings、manifest_sha256，以及逐平台的 platforms 与长期发行资料摘要 release_profile）推送到歌曲流水线页面（推送失败只给 warning）；release_ready 不是 true 时退出码 2', exit_codes: ex('release_ready 不是 true（stdout 仍是完整结果）') }),
+  'music-eval release-import': S({ usage: 'music-eval release-import --input-file <{project_name,songs:[{slug,brief,files:[...]}],state_path}>', effect: 'runtime_write', resumable: true,
+    description: '把已有发行候选登记进 Runtime：文件 SHA 预检后经 SDK 注册素材、创建歌曲与候选版本并选定；写导入状态文件，未知变更禁止重试（须先对账 pending 记录）；不定稿' }),
+  'music-eval distribution-ledger': S({ usage: 'music-eval distribution-ledger', effect: 'local_write',
+    description: '汇总已保存发行回执，并重写本地distribution-ledger.json与.md台账（publish_cli ledger），不向平台提交' }),
+  'music-eval distribution-check': S({ usage: 'music-eval distribution-check --input-file <{song_slug,platform,at?}>', effect: 'read',
+    description: '按发行台账只读检查该歌在该平台能否新建提交（publish_cli distribution-check）；can_create_new_submission 不是 true 时退出码 2', exit_codes: ex('can_create_new_submission 不是 true') }),
+
+};
+
+export const SONG_SPECS: Record<string, CommandSpec> = {
+  'songs regenerate': S({ usage: 'songs regenerate <song_id> --input-file <request.json>', description: '按真实Codex用户对话重生成指令开启新一轮，不需要再点页面不认可；核对thread_id/message_id、当前version_id和expected_revision。只记轮次与原话，不生成、不定稿、不发行；同一消息仅开启一次。然后revise-init、复核冻结、auto，仍走付费闸门和每轮上限。', effect: 'runtime_write', positional: pos('song_id'), input_schema: 'RequestSongRegenerationInput', output_schema: 'SongProductionView', exit_codes: exSdk() }),
+  // ---- songs ----------------------------------------------------------------------------------------------------------------------
+  'songs get': S({ usage: 'songs get <song_id>', description: '读取歌曲当前状态（选定版本、定稿记录、revision）', effect: 'read', positional: pos('song_id'), output_schema: 'Song', exit_codes: exSdk() }),
+  'songs list': S({ usage: 'songs list <project_id>', description: '列出项目里的全部歌曲（只读）', effect: 'read', since: '2026-11-05', positional: pos('project_id'), output_schema: 'SongListResponse', exit_codes: exSdk() }),
+  'songs events': S({ usage: 'songs events <song_id>', description: '读取歌曲的事件记录（建版、选定、定稿、认可等，只读；不含模型明细）', effect: 'read', since: '2026-11-05', positional: pos('song_id'), output_schema: 'SongEventsResponse', exit_codes: exSdk() }),
+  'songs versions': S({ usage: 'songs versions <song_id>', description: '列出歌曲的全部版本', effect: 'read', positional: pos('song_id'), output_schema: 'SongVersionsResponse', exit_codes: exSdk() }),
+  'songs version-get': S({ usage: 'songs version-get <song_id> <version_id>', description: '读取歌曲的一个版本', effect: 'read', positional: pos('song_id', 'version_id'), output_schema: 'SongVersion', exit_codes: exSdk() }),
+  'songs release-history': S({ usage: 'songs release-history <song_id> --input-file <{version_id,platforms:[{platform,state,observed_at,platform_work_id,source_url}],sources:[{path,sha256}],note,user_words}>', effect: 'runtime_write', since: '2026-11-07', positional: pos('song_id'),
+    description: '登记在 ACP 之外已经发出去的歌（产品规则 2.5）：按平台自己的读回（已提交、审核中、审核通过、已上线）登记到用户已确认定稿的最新版本上；读回文件要放在发行目录里，路径相对发行目录并附 sha256，Runtime 逐个核对字节。只用于显示：登记后歌曲页面各阶段读作已结束，看板读作「已交付」；它不是授权发行，不提交、不改定稿。同一份登记重跑返回 already_recorded',
+    input_schema: 'RecordSongReleaseHistoryInput', output_schema: 'SongReleaseHistoryRecord', exit_codes: ex('版本没有经用户确认定稿、读回文件不在发行目录或 SHA 不符、平台重复') }),
+  'songs acceptance-check': S({ usage: 'songs acceptance-check <song_id> [--version <version_id>] [--material <material_id> --sha256 <sha256>] [--audio-role audio|master]', effect: 'read', since: '2026-11-05', positional: pos('song_id'),
+    description: '只读：问 Runtime 这首歌当前的定稿有没有有效的用户页面确认。通过要同时满足：定稿是 kind=human 并引用该候选最新的一条认可（不是否决）、确认的角色/歌曲/版本/项目与定稿一致、确认记录与它的素材字节完好、对话授权类确认可核验。problems 逐条列出不通过的原因，ok 为 true 才算通过（problems 为空）；发行门禁读的就是这个结论，规则只在 Runtime 里写一份。--version/--material/--sha256/--audio-role 写明你以为的定稿版本、候选、角色，与实际定稿不一致也算问题。不通过时退出码 2',
+    flags: { version: str('你以为的定稿版本 version_id（与实际定稿不同则报问题）'), material: str('你以为的定稿候选 material_id（必须同时给 --sha256）'), sha256: str('你以为的定稿候选 sha256（必须同时给 --material）'), 'audio-role': str('你以为的定稿角色：audio 或 master') },
+    output_schema: 'SongHumanAcceptanceCheck', exit_codes: ex('ok=false：定稿的真人确认没有通过核验，problems 逐条列出原因（不是命令出错）') }),
+  'songs version-create': S({ usage: 'songs version-create <song_id> --input-file <version.json>', description: '为歌曲创建新版本（写 Runtime；输入为 CreateSongVersionInput）', effect: 'runtime_write', positional: pos('song_id'),
+    input_schema: 'CreateSongVersionInput', output_schema: 'SongVersion', exit_codes: exSdk() }),
+  // ---- songs: version packages, imports, fresh observations, the YuE2 license (docs/product-spec.md 1.13; none of these selects or finalizes) ---------------------------
+  'songs package': S({ usage: 'songs package <song_id> <version_id> --out <file.zip> [--force]', effect: 'local_write', since: '2026-11-05', positional: pos('song_id', 'version_id'),
+    description: '把歌曲的一个版本导出为版本包（zip）存到本机文件；只读 Runtime，不选版、不定稿。写本机文件，已存在时拒绝，--force 才覆盖',
+    flags: { out: { ...str('保存版本包的本机路径', true), aliases: ['output'] }, force: bool('文件已存在时覆盖') }, exit_codes: exSdk() }),
+  'songs import': S({ usage: 'songs import --input-file <{package_material_id,package_sha256,idempotency_key}>', effect: 'runtime_write', since: '2026-11-05', resumable: true,
+    description: '导入版本包：包须先登记为素材（acp materials-v2 register）；导入后版本只作历史，须 revalidate 通过后才能被页面选定（导入的版本由 Runtime 自动选为当前版，不定稿）。同一 idempotency_key 重试不重复导入',
+    input_schema: 'SongVersionImportInput', output_schema: 'SongVersionImportReceipt', exit_codes: ex('包 SHA 不符、包内容未通过核验、状态为 failed') }),
+  'songs import-get': S({ usage: 'songs import-get <import_id>', effect: 'read', since: '2026-11-05', positional: pos('import_id'),
+    description: '读取一次导入的回执：导入状态、素材/记录数、完整性与歌词复核结果、自动选版结果', output_schema: 'SongVersionImportReceipt', exit_codes: exSdk() }),
+  'songs import-status': S({ usage: 'songs import-status <song_id> <version_id>', effect: 'read', since: '2026-11-05', positional: pos('song_id', 'version_id'),
+    description: '读取一个版本是不是导入来的，以及它还能做什么：能否选定、能否定稿、能否做新观察、是否需要复核', output_schema: 'SongVersionImportStatus', exit_codes: exSdk() }),
+  'songs revalidate': S({ usage: 'songs revalidate <import_id> [--version <version_id>]', effect: 'runtime_write', since: '2026-11-05', positional: pos('import_id'),
+    description: '复核导入的版本：只重算完整性和歌词核对，永不调用识别或模型服务（allow_provider 固定为 false）；结果写回导入回执', flags: { version: str('只复核这个版本（默认导入的那个版本）') },
+    input_schema: 'SongVersionRevalidateInput', output_schema: 'SongVersionRevalidation', exit_codes: exSdk() }),
+  'songs revalidation': S({ usage: 'songs revalidation <import_id> <version_id>', effect: 'read', since: '2026-11-05', positional: pos('import_id', 'version_id'),
+    description: '读取一个导入版本最近一次复核结果', output_schema: 'SongVersionRevalidation', exit_codes: exSdk() }),
+  'songs observe': S({ usage: 'songs observe <import_id> --method r2t2|native_audio --idempotency-key <key> --confirm-provider [--version <version_id>] [--model <m>]', effect: 'external_model', mode: 'job', resumable: true, since: '2026-11-05',
+    positional: pos('import_id'), description: '对导入版本做一次新的听感观察：r2t2 是本机识别，native_audio 调模型听音频，两者都要显式 --confirm-provider。同一版本同一方式有未决观察时拒绝换键重提；submitting 用同一个 key 读回，submission_unknown 只读对账',
+    flags: { method: str('r2t2 或 native_audio', true), 'idempotency-key': str('这次观察的幂等键；重试始终用同一个', true), 'confirm-provider': bool('确认会调用识别/模型服务（必须给）'), version: str('只观察这个版本（默认导入的那个版本）'), model: str('native_audio 才可用；只接受 Gemini 固定模型') },
+    input_schema: 'SongVersionFreshObservationInput', output_schema: 'SongVersionFreshObservation',
+    exit_codes: { ...ex('没有 --confirm-provider、同版本同方式仍有未决观察、观察失败（status=failed，原尝试保留）'), '24': 'submitting：观察仍在进行，用同一个 key 再读回，不要换键重提', '25': 'submission_unknown：不知道服务有没有收到，用同一个 key 只读对账（songs observation --idempotency-key），不重新提交' } }),
+  'songs observations': S({ usage: 'songs observations <import_id> <version_id>', effect: 'read', since: '2026-11-05', positional: pos('import_id', 'version_id'),
+    description: '列出一个导入版本的全部新观察及状态', output_schema: 'SongVersionFreshObservations', exit_codes: exSdk() }),
+  'songs observation': S({ usage: 'songs observation <import_id> [<observation_id>] [--idempotency-key <key>]', effect: 'read', since: '2026-11-05', positional: { min: 1, max: 2, names: ['import_id', 'observation_id'] },
+    description: '读取一次新观察：按 observation_id，或按提交时的 idempotency_key 找回（二选一）。退出码随状态：completed 0、failed 2、submitting 24、submission_unknown 25', flags: { 'idempotency-key': str('提交观察时用的幂等键（与 observation_id 二选一）') },
+    output_schema: 'SongVersionFreshObservation', exit_codes: { ...ex('观察失败（status=failed）'), '24': 'submitting：观察仍在进行', '25': 'submission_unknown：服务可能已收到，不要重新提交' } }),
+  'songs yue2-license': S({ usage: 'songs yue2-license', effect: 'read', since: '2026-11-05', description: '读取最新提交的 YuE2 许可（条款全文、网址、版本、sha256）和用户是否已确认；没有提交时返回空',
+    output_schema: 'Yue2LicenseCurrent', exit_codes: exSdk() }),
+  'songs yue2-license-submit': S({ usage: 'songs yue2-license-submit --input-file <{text,url,version,sha256}>', effect: 'runtime_write', since: '2026-11-05',
+    description: '把官方 YuE2 许可条款（全文、网址、版本、sha256）交给 Runtime；提交不等于许可：用户要在歌曲页面看过并确认一次，YuE2 才允许使用', input_schema: 'CreateYue2LicenseInput', output_schema: 'Yue2License', exit_codes: exSdk() }),
+  'songs yue2-license-confirm': S({ usage: 'songs yue2-license-confirm <license_id>', effect: 'human_only', since: '2026-11-05', positional: pos('license_id'),
+    description: '确认 YuE2 许可：只有用户能在歌曲流水线页面点，CLI 一律拒绝执行（退出码 22，不发出任何请求）', input_schema: 'ConfirmYue2LicenseInput', output_schema: 'Yue2License',
+    exit_codes: { '22': 'AGENT_POLICY_VIOLATION：human_only 命令，CLI 一律拒绝（不发出任何请求）；用 acp songs yue2-license 读许可和是否已确认' } }),
+  'songs select': S({ usage: 'songs select <song_id> --input-file <select.json>', description: '选定歌曲版本；会清空该歌已有的定稿。定稿/选版只能由用户在歌曲流水线页面操作，CLI 一律拒绝',
+    effect: 'human_only', positional: pos('song_id'), input_schema: 'SelectSongVersionInput', output_schema: 'Song',
+    exit_codes: { '22': 'AGENT_POLICY_VIOLATION：human_only 命令，CLI 一律拒绝（不发出任何请求）；用 acp songs get 读选定版本和定稿记录' } }),
+
+};
+
+// ---- music-library: the creative library (genre buckets, listening preferences, platform audience records) ----------------------------------------------------
+// Every command talks to the Runtime over HTTP through createMusicLibraryApi; the body of tag / audience is {song_id, ...fields}. tag / audience / genre-add keep reading a piped body (stdin_mode legacy).
+export const MUSIC_LIBRARY_SPECS: Record<string, CommandSpec> = {
+  'music-library list': S({ usage: 'music-library list', effect: 'read', output_schema: 'MusicLibrarySnapshot', exit_codes: exSdk(),
+    description: '读取创作曲库快照：全部原创歌曲（流派、子流派、标签、听感偏好、是否有音频与母带、revision）、流派桶和汇总计数；只读，不改标注' }),
+  'music-library view': S({ usage: 'music-library view', effect: 'read', exit_codes: exSdk(),
+    description: '给出本地曲库页面的地址（{url}，即 <Runtime>/music-library/view）；不请求 Runtime，不打开浏览器' }),
+  'music-library validate': S({ usage: 'music-library validate', effect: 'read', exit_codes: exSdk('存在未分桶歌曲，或某首歌的试听／下载入口核验未通过'),
+    description: '核验曲库：每首歌都有明确的主流派桶；每个有音频的作品，对母带／原音／音频入口以 Range 请求取前 64 字节，核对状态 206、ETag 等于素材 sha256、content-type、attachment 头和字节数；通过返回汇总与逐条核验记录，任一不符失败。不调用模型' }),
+  'music-library tag': S({ usage: 'music-library tag --input-file <{song_id,expected_revision,genre_id?,subgenre?,tags?,preference?,rated_version_id?,notes?}>', effect: 'runtime_write', stdin_mode: 'legacy', exit_codes: exSdk('缺 song_id、没有任何修改字段、流派桶未定义、revision 不是当前值（别处已更新）'),
+    description: '标注一首歌的流派、子流派、标签、听感偏好和备注。expected_revision 必须等于当前 revision（并发保护，不会覆盖另一窗口的修改）；听感偏好（like/ok/dislike）须绑定当时实际试听的 active_version_id（rated_version_id），无音频的歌不能登记偏好。返回更新后的曲库条目' }),
+  'music-library audience': S({ usage: 'music-library audience --input-file <{song_id,idempotency_key,platform,period,observed_at,source_note,plays?,listeners?,likes?,saves?,source_url?}>', effect: 'runtime_write', stdin_mode: 'legacy', exit_codes: exSdk('缺 song_id、没有任何统计数值、统计时间在未来、幂等键已绑定另一组数据、这首歌没有音频'),
+    description: '登记一首歌在某个平台的表现统计（用户自填，source_kind=user_entered，不是平台核实）：period 为 lifetime 或 YYYY-MM；plays/listeners/likes/saves 至少给一个，未知用 null、0 表示明确观测到 0；同一幂等键重复提交相同内容返回原记录' }),
+  'music-library genre-add': S({ usage: 'music-library genre-add --input-file <{genre_id,label,description?}>', effect: 'runtime_write', stdin_mode: 'legacy', input_schema: 'MusicLibraryGenre', output_schema: 'MusicLibraryGenre', exit_codes: exSdk('流派桶 ID 或名称已存在'),
+    description: '新增一个流派桶（genre_id 小写字母数字连字符；label 展示名；description 可空）；ID 或名称重复时拒绝' }),
+  'music-library export': S({ usage: 'music-library export --out <新清单.json>', effect: 'local_write', output_schema: undefined, exit_codes: exSdk('输出文件已存在（只建不覆盖）'),
+    flags: { out: str('输出的 JSON 文件路径；文件必须尚不存在（只建不覆盖）', true) },
+    description: '把曲库快照（同 music-library list）写成一个新的 JSON 文件；返回 {path, song_count}。文件已存在时拒绝，不覆盖' }),
+};
+
+export function musicWorkbenchSpecs(WORKBENCH_EXITS: Record<string, string>): Record<string, CommandSpec> {
+  return {
+  'music-workspace mv-propose': S({ usage: 'music-workspace mv-propose <song_id> --input-file <request.json>', description: '由Runtime核对确切歌曲版本、CAS媒体、原装配与judge运行证据，推导MV提议；不接受客户端自签QC或审核结论。未确认退出21，用户拒绝退出2，confirmed或dry_run退出0；不代替人工确认或发行', effect: 'runtime_write', stdin_mode: 'explicit', positional: pos('song_id'), input_schema: 'SongMVProposalInput', output_schema: 'SongMVProposalResponse', exit_codes: { ...WORKBENCH_EXITS, '0': 'confirmed：原提议已有对应确认；dry_run：只完成预检', '2': 'VALIDATION_FAILED：输入或来源校验失败，或user_rejected', '21': 'awaiting_human_confirmation：提议已准备，等待真实用户决定' } }),
+  'music-workspace lyrics-resolve': S({ usage: 'music-workspace lyrics-resolve --input-file <request.json>', description: '由Runtime的HumanIdentityProvider核验真实人工时码裁决，并核对原attempt、PCM、manifest和resolution SHA；凭据仅ACP_SOP_HUMAN_TOKEN传Bearer，MCP不继承，不接受自报身份。副本未完成只对账同一请求，不表示无写入', effect: 'runtime_write', stdin_mode: 'explicit', input_schema: 'ResolveMusicLyricsRequest', output_schema: 'ResolveMusicLyricsResponse', exit_codes: { ...WORKBENCH_EXITS, '0': 'recorded且result.verified：人工裁决已记录', '2': 'VALIDATION_FAILED：身份/来源拒绝，或result.needs_review/refused', '25': 'recorded_copy_pending：权威事件已记录，本地副本或manifest仍待原键恢复' } }),
+  'music-workspace stems-prepare': S({ usage: 'music-workspace stems-prepare --input-file <request.json>', description: '核对CAS音频SHA、归属及48k双声道，按原键冻结分轨源和节点；返回原project/node/job身份，不执行生成。后续由graph job-submit执行，同键恢复保留原任务', effect: 'runtime_write', stdin_mode: 'explicit', input_schema: 'PrepareMusicStemsInput', output_schema: 'PreparedMusicStems', exit_codes: WORKBENCH_EXITS }),
+  'music-workspace human-record': S({ usage: 'music-workspace human-record --input-file <request.json>', description: '由目标Runtime核验真实HumanIdentityProvider、冻结试听计划及来源后记录本人观察；凭据仅从ACP_SOP_HUMAN_TOKEN传Bearer，MCP不继承人工凭据，不接受JSON身份或凭据；观察事件不代表选版、定稿或发行批准', effect: 'runtime_write', stdin_mode: 'explicit', input_schema: 'RecordMusicHumanReviewInput', output_schema: 'MusicHumanReviewResult', exit_codes: { ...WORKBENCH_EXITS, '0': '原人工观察已持久记录；recorded_copy_pending需核对本地副本，不代表任何批准', '2': 'VALIDATION_FAILED：输入、真实人工鉴权或来源校验未通过' } }),
+  'music-workspace cloud-history': S({ usage: 'music-workspace cloud-history --input-file <query.json>', description: '按cn或international站点读取目标Runtime原云渲染回执中的费用和耗时样本；仅只读投影，不查询provider或发起模型调用', effect: 'read', stdin_mode: 'explicit', input_schema: 'MusicCloudRenderHistoryQuery', output_schema: 'MusicCloudRenderHistory', exit_codes: WORKBENCH_EXITS }),
+  'music-workspace mv-attach': S({ usage: 'music-workspace mv-attach <song_id> --input-file <request.json>', description: '由目标Runtime核对原MV提议、歌曲版本及真实用户确认，再向已配置同根发行目录附加；expected_releases_dir仅同根断言，不能指定任意目标。保留完整回包，未确认退出21、用户拒绝退出2，done或dry_run退出0；不代写确认或公开发布', effect: 'runtime_write', stdin_mode: 'explicit', positional: pos('song_id'), input_schema: 'SongMVAttachmentInput', output_schema: 'SongMVAttachmentResponse', exit_codes: { ...WORKBENCH_EXITS, '0': 'done：附加完成；dry_run：只完成预检', '2': 'VALIDATION_FAILED：输入或来源校验失败，或用户拒绝user_rejected', '21': 'awaiting_human_confirmation：等待真实用户确认原提议' } }),
+  'music-workspace compare': S({ usage: 'music-workspace compare <song_id> --input-file <query.json>', description: '只读比较指定歌曲的一至两个不同version_ids，保留版本、母带与歌词对齐身份，不变更工作版或定稿', effect: 'read', stdin_mode: 'explicit', positional: pos('song_id'), input_schema: 'SongVersionComparisonQuery', output_schema: 'SongVersionComparisonResult', exit_codes: WORKBENCH_EXITS }),
+  'music-workspace listen': S({ usage: 'music-workspace listen --input-file <request.json>', description: '由目标Runtime核验data_root、评测文件SHA、原review_id和授权后调用指定听审模型；保留请求素材及观察原文，未知请求仅对账原回执，不重发或代表人工认可', effect: 'external_model', mode: 'job', stdin_mode: 'explicit', input_schema: 'MusicListeningReviewRequest', output_schema: 'MusicListeningReviewResult', exit_codes: { ...WORKBENCH_EXITS, '0': '取得原听审观察；不等于内容通过或用户认可', '26': 'RUNTIME_MAINTENANCE：Runtime 在维护排空，没有提交；稍后重跑同一条命令' } }),
+  'music-workspace lyrics-align': S({ usage: 'music-workspace lyrics-align --input-file <request.json>', description: '由目标Runtime核验冻结音源和原attempt后执行ASR时码草稿，默认needs_review且不调用审核模型；仅显式args.modelReview:true启用旧双模型逐句复核。保留请求素材和完整结果；待复核或拒绝退出2，未知请求不重提，不公开发布', effect: 'external_model', mode: 'job', stdin_mode: 'explicit', input_schema: 'MusicLyricsAlignmentRequest', output_schema: 'MusicLyricsAlignmentResponse', exit_codes: { ...WORKBENCH_EXITS, '0': '歌词对齐结果verified', '26': 'RUNTIME_MAINTENANCE：Runtime 在维护排空，没有提交；稍后重跑同一条命令', '2': 'VALIDATION_FAILED：输入无效，或对齐结果needs_review/refused' } }),
+  'music-workspace creative-omp': S({ usage: 'music-workspace creative-omp --input-file <request.json>', description: '由目标Runtime核验原创作目录、设计/prompt/policy SHA及原label后调用固定OMP主创；保留请求素材与run，进行中/未知退出24/25，不自动换label重试，不生成媒体或记录用户批准', effect: 'external_model', mode: 'job', stdin_mode: 'explicit', input_schema: 'MusicCreativeOmpRequest', output_schema: 'MusicCreativeOmpResponse', exit_codes: { ...WORKBENCH_EXITS, '0': '原OMP进程成功完成且响应校验未失败；不等于用户批准', '26': 'RUNTIME_MAINTENANCE：Runtime 在维护排空，没有提交；稍后重跑同一条命令', '2': 'VALIDATION_FAILED：输入无效，或原OMP失败/响应校验失败', '24': 'in_progress：原OMP仍在进行，保留原label与回执', '25': 'unknown：原OMP结果未知，只对账原回执，不重新提交' } }),
+  'music-workspace bindings': S({ usage: 'music-workspace bindings', description: '读取音乐执行绑定、固定库修订和不可用原因，不提交生成', effect: 'read', output_schema: 'MusicWorkbenchBindings', exit_codes: WORKBENCH_EXITS }),
+  'music-workspace qualify': S({ usage: 'music-workspace qualify <project_id> --input-file <request.json>',
+    description: '为尚无成功证据的原生 YuE2 绑定准备一次明确的资格验证候选；输入固定 binding_id、song_id、已冻结的 brief/lyrics、seed 和原 idempotency_key。只准备标准 music_simple_ 节点，不生成、不把绑定标为已验收；仍核对最新创作冻结和每轮3次上限。随后用 graph job-submit <project_id> <node_id> 取得报价并按提示确认付费，查询原 Job，成功后 music-workspace complete <project_id> <node_id> --input-file <含job_id的JSON> 登记并重验原来源，再读 music-workspace bindings 的 simple_candidate_ready；未知结果只对账，不换键重提。',
+    effect: 'runtime_write', resumable: true, stdin_mode: 'explicit', positional: pos('project_id'), input_schema: 'PrepareSimpleMusicCandidateInput', output_schema: 'PreparedSimpleMusicCandidate', exit_codes: WORKBENCH_EXITS }),
+  'music-workspace complete': S({ usage: 'music-workspace complete <project_id> <node_id> --input-file <request.json>',
+    description: '登记原生候选已成功的原 Job（输入仅 job_id）：重验原请求、提供方回执、固定模板、三份 CAS 产物和完整原音后，幂等登记同一歌曲版本。不创建生成任务，不选版、定稿或授权发行；资格是否生效仍读 music-workspace bindings 的 simple_candidate_ready，不能提交 qualified 布尔值。失败时保留原 Job 与材料，不重新生成。',
+    effect: 'runtime_write', resumable: true, stdin_mode: 'explicit', positional: pos('project_id', 'node_id'), input_schema: 'CompleteSimpleMusicCandidateInput', output_schema: 'SongVersion', exit_codes: WORKBENCH_EXITS }),
+  'music-workspace list': S({ usage: 'music-workspace list <project_id>', description: '读取音乐候选与来源审核制作计划，恢复原任务身份，不重新生成', effect: 'read', positional: pos('project_id'), output_schema: 'MusicWorkbenchCandidates', exit_codes: WORKBENCH_EXITS }),
+  'music-workspace source-proof': S({ usage: 'music-workspace source-proof <song_id> --input-file <request.json>', description: '只读复核原生Comfy音乐的原Job、事后归档和完整音频字节，返回可登记的资产及歌词；不生成、不创建版本，不代表听审、许可或用户接受', effect: 'read', positional: pos('song_id'), input_schema: 'AdmitNativeComfySource', output_schema: 'NativeComfySourceAdmission', exit_codes: WORKBENCH_EXITS }),
+  'music-workspace working-get': S({ usage: 'music-workspace working-get <song_id>', description: '读取独立歌曲工作版；没有工作版时身份、版本号和设置时间均为空，旧Runtime可能不支持此入口', effect: 'read', positional: pos('song_id'), output_schema: 'SongWorkingVersion', exit_codes: WORKBENCH_EXITS }),
+  'music-workspace creative-freeze': S({ usage: 'music-workspace creative-freeze <song_id>', description: '读取这首歌最新的创作冻结（冻结的 brief、歌词和 freeze_sha256；还没冻结时 404）。music-workspace run 渲染的就是这一份', effect: 'read', since: '2026-11-05', positional: pos('song_id'), output_schema: 'SongCreativeFreeze', exit_codes: WORKBENCH_EXITS }),
+  'music-workspace pronunciation': S({ usage: 'music-workspace pronunciation <song_id> <version_id>', description: '读取一个版本的本机发音检查结果（只读；检查由 music-workspace auto 启动，免费，不调用模型）', effect: 'read', since: '2026-11-05', positional: pos('song_id', 'version_id'), output_schema: 'SongPronunciationCheck', exit_codes: WORKBENCH_EXITS }),
+  'music-workspace working-set': S({ usage: 'music-workspace working-set <song_id> --input-file <request.json>', description: '按expected_version_id比较并设置工作版，同值重放不新增修订；不改变选版、定稿、人工认可、发行或MV锁源', effect: 'runtime_write', positional: pos('song_id'), input_schema: 'SetSongWorkingVersionInput', output_schema: 'SongWorkingVersion', exit_codes: WORKBENCH_EXITS }),
+  'music-workspace run': S({ usage: 'music-workspace run <project_id> [--input-file <request.json>] [--resume <task_id>] [--max-minutes <minutes>] [--confirm <token>] [--freeze <freeze_sha256>]',
+    description: '普通歌曲候选一条命令准备、报价/提交、核原任务来源并登记歌曲版本；kind=instrumental 使用仅含曲式标签的冻结输入，按写谱（付费）、声部转换（CPU免费）、音频（付费）三个原任务顺序执行及续跑，保留原谱/转换证据/无损音频；成功写谱不占3个音频版本额度。沿用项目唯一Song，不默认完整创作档案或审稿；只渲染这首歌最新创作冻结的 brief 和歌词（命令读出最新冻结并随请求带上 freeze_sha256；内容不一致 CREATIVE_MISMATCH、还没冻结 CREATIVE_NOT_FROZEN，都是退出码2并带修法）；站点：国际站就绪的绑定优先，国内站只作后备——只有确定的拒绝（准备阶段/提交被拒且还没有云端任务、云端因余额不足拒绝）才改用国内站，结果未知从不换站，结果的 site 写明实际站点和原因（国际站不可用（原因），改用国内站 / 国际站原生链路未启用，使用国内站）；Runtime 重启或维护排空时等待并重试（ACP_RUNTIME_RETRY_MAX_MIN，默认10分钟），续跑沿用原任务与提交键（提交结果未知而读不到Job时同键重提，Runtime按提交键去重，不会重复生成），不自动选版、定稿或发行；回执默认写在本机用户目录 ~/.acp/run-receipts（ACP_RUN_RECEIPTS_DIR 可改；ACP_DATA_DIR/run-receipts 和检出目录 .workbench 里的旧回执仍可续跑）',
+    effect: 'paid', mode: 'job', resumable: true, stdin_mode: 'explicit', positional: pos('project_id'),
+    input_schema: 'RunMusicWorkspaceInput', output_schema: 'MusicWorkspaceRunResult', flags: {
+      resume: str('原输出task_id；仍提供原project_id，不传新输入'), 'max-minutes': { type: 'int', description: '生成等待分钟数，默认5；0只提交并返回原任务' }, confirm: str('enforce域报价confirm_token；使用原任务续跑'),
+      freeze: str('这首歌创作冻结的 freeze_sha256；省略则读 Runtime 里最新冻结；给了但不是最新的，CREATIVE_MISMATCH 退出码2') },
+    exit_codes: { '0': '原来源已核验，歌曲候选版本已登记，未自动定稿', '2': '输入/流程拒绝或明确生成失败，保留原任务；含 CREATIVE_NOT_FROZEN（先完成写词评审并 music-create freeze）、CREATIVE_MISMATCH（brief 或歌词与冻结不一致，结果写明哪一部分）', '21': 'SONG_ROUND_RENDER_CAP / SONG_ROUND_HANDED_OVER：本轮已渲染满3次或已有版本交给用户，等用户在页面决定（确认定稿或不认可），Agent 不要再渲染', '22': 'HUMAN_ONLY：这是只有用户能在页面上做的决定，Agent 不能代做', '24': '原任务仍在执行（含 reconciling 且有云端任务号：Runtime 重启后自己在接回）；或读取任务暂时失败（4xx 非 409、5xx、超时）而任务上次看到仍在进行', '25': '提供方或登记结果未知，只查原任务不重投：PROVIDER_SUBMISSION_UNKNOWN，或云端查询用尽（PROVIDER_OBSERVATION_EXHAUSTED，next 备注“云端任务查询中断，已停止自动查询；只读对账（reconcile-cloud），不要重新生成”）；next.command 是 acp graph provider-tasks <job_id>，再用 acp graph reconcile-cloud 收回', '26': 'retry_later：Runtime 在维护排空（RUNTIME_MAINTENANCE），next.command 续跑', '27': 'awaiting_confirmation：需确认原报价', '28': 'blocked_by_paid_gate：付费额度不足', '29': 'blocked_by_paid_gate：付费安全门禁暂停', '4': '原任务回执不存在', '6': 'ADAPTER_UNAVAILABLE：绑定不可用，或 Runtime 不可达/等待重启超过 ACP_RUNTIME_RETRY_MAX_MIN（state=retry_later，next.command 续跑）', '10': 'INTERNAL_ERROR：未预期的内部异常' } }),
+  'music-workspace auto': S({ usage: 'music-workspace auto <project_id> --song <song_id> [--max-minutes <minutes>] [--confirm <token>] [--work-dir <dir>]',
+    description: '一首歌从创作冻结到交用户试听的自动流程：读 Runtime 的生产视图，按状态做下一步——ready_to_render/needs_rework 渲染冻结的内容一次（站点国际优先；同冻结、新随机 seed；沿用 run 的回执和付费闸门）；rendering 续跑本机回执里的同一个渲染，不会再付费渲染一次；checking 发起并等待免费的本机检查（歌曲发音匹配率；纯音乐只查疑似歌词，匹配率为空，哼唱仍需试听）；post_production 对交接版本做后期（分轨、混音母带 -16 LUFS、MP3、技术质检，不做模型审核）；awaiting_user 退出21并给出摘要（版本、站点、匹配率、弱句数、渲染 k/3、金币），请用户在歌曲页面试听后点确认定稿或不认可；finalized 退出0。渲染次数和交接由 Runtime 裁决（每轮最多3次），超限一律 SONG_ROUND_* → 退出21；从不替用户点确认定稿/不认可。重启安全：重跑同一条命令从 Runtime 状态接着做；每首歌一份回执（~/.acp/run-receipts/music-runs），acp workbench tasks 列出；进度行写 stderr。--max-minutes 默认30，用完仍在进行退出24',
+    effect: 'paid', mode: 'job', resumable: true, stdin_mode: 'explicit', positional: pos('project_id'),
+    flags: { song: str('song_id（acp music-create freeze 的输出里有；或 acp music-workspace production 可读）', true), 'max-minutes': { type: 'int', description: '总时间预算（分钟），默认30；用完流程仍在进行则退出24，重跑同一条命令继续' },
+      confirm: str('enforce 域报价 confirm_token（退出27时由 next.command 给出）；用于续跑原渲染'), 'work-dir': str('后期目录的根（默认 runtime-data/music-production；其下 <song_id>/<version_id>）') },
+    exit_codes: { '0': 'finalized：用户已定稿', '2': '要处理的问题：还没有创作冻结（先 music-create freeze）、渲染明确失败、后期被阻断（看 finish.json 的 blocking_gaps）、本机发音检查反复失败；error.fix 写明做法',
+      '21': '等用户：awaiting_user，请在歌曲页面试听后点确认定稿或不认可（含 SONG_ROUND_RENDER_CAP / SONG_ROUND_HANDED_OVER）', '22': 'HUMAN_ONLY：这是只有用户能在页面上做的决定',
+      '24': '时间预算用完或后期/渲染仍在进行：重跑同一条命令继续（不重复渲染）', '25': '渲染或后期的结果未知：先读 next.command（acp graph provider-tasks …）对账，不要重新渲染',
+      '26': 'retry_later：Runtime 在维护排空，恢复后重跑同一条命令', '6': 'ADAPTER_UNAVAILABLE：Runtime 不可达或等待重启超过 ACP_RUNTIME_RETRY_MAX_MIN，恢复后重跑同一条命令（不会重复渲染）',
+      '27': 'awaiting_confirmation：enforce 域需用户确认报价，next.command 带 --confirm', '28': 'blocked_by_paid_gate：付费额度不足', '29': 'blocked_by_paid_gate：付费安全门禁暂停', '10': 'INTERNAL_ERROR：未预期的内部异常' } }),
+  'music-workspace production': S({ usage: 'music-workspace production <song_id>',
+    description: '只读：这首歌的生产视图（创作冻结、轮次、已渲染 k/3、在途渲染、金币、每个版本的站点/seed/发音检查、交接版本、状态和下一步），另附 summary（匹配率、弱句数、MP3 位置）和 latest_reject（用户最近一次不认可的原因，供返修使用）。不渲染、不改任何东西',
+    effect: 'read', positional: pos('song_id'), output_schema: 'SongProductionView', exit_codes: WORKBENCH_EXITS }),
+  'music-workspace prepare': S({ usage: 'music-workspace prepare <project_id> --input-file <request.json>', description: '校验Brief、歌词、创作档案SHA与音乐绑定，幂等准备歌曲和制作计划；返回plan_id，后续走既有来源审核和预算门禁，不直接提交推理', effect: 'runtime_write', positional: pos('project_id'), input_schema: 'PrepareMusicCandidateInput', output_schema: 'PreparedMusicCandidate', exit_codes: WORKBENCH_EXITS }),
+  };
+}

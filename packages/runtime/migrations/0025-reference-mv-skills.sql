@@ -1,0 +1,7 @@
+-- Planning-only skills. Preserve customized/deleted entries on subsequent opens.
+INSERT OR IGNORE INTO skills (skill_id,slash_cmd,slash_aliases_json,name,category,blurb,description,prompt_template,task_types_json,edit_scenes_json,default_workflow_ids_json,applicable_roles_json,applicable_nodes_json,capability_ids_json,routing_rules_json,routing_status,source_ref,is_builtin,enabled,updated_at)
+SELECT 'reference-video-remix','参考拆解','["视频拆解","参考改编"]','参考视频拆解与改编','video','逐层拆解真实参考片，明确保留与替换策略','逐层拆解真实参考片，明确保留与替换策略','按当前材料和用户要求交付结构化策划，不自动生成媒体。','[]','[]','{}','["director","writer","judge"]','["agent.director","agent.writer"]','["agent.direction"]','[]','draft','.agents/skills/reference-video-remix/SKILL.md',1,1,'2026-10-07T00:00:00.000Z'
+WHERE EXISTS (SELECT 1 FROM skills);
+INSERT OR IGNORE INTO skills (skill_id,slash_cmd,slash_aliases_json,name,category,blurb,description,prompt_template,task_types_json,edit_scenes_json,default_workflow_ids_json,applicable_roles_json,applicable_nodes_json,capability_ids_json,routing_rules_json,routing_status,source_ref,is_builtin,enabled,updated_at)
+SELECT 'mv-storyboard-director','MV导演','["MV分镜","音乐视频策划"]','MV 导演与分镜','video','歌曲驱动的声画关系、创作段落与生产分镜','歌曲驱动的声画关系、创作段落与生产分镜','按当前材料和用户要求交付结构化策划，不自动生成媒体。','[]','[]','{}','["director","writer","judge"]','["agent.director","agent.writer"]','["agent.direction"]','[]','draft','.agents/skills/mv-storyboard-director/SKILL.md',1,1,'2026-10-07T00:00:00.000Z'
+WHERE EXISTS (SELECT 1 FROM skills);

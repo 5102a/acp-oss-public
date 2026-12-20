@@ -1,0 +1,16 @@
+{
+    "name":  "@acp/mcp",
+    "version": "0.6.0",
+    "license": "MIT",
+    "type":  "module",
+    "description":  "ACP MCP server: exposes the CLI machine-protocol as MCP tools (never talks to SDK/runtime directly)",
+    "scripts":  {
+                    "start":  "tsx src/index.ts"
+                },
+    "dependencies":  {
+                         "@acp/contract":  "workspace:*",
+                         "@acp/sdk":  "workspace:*",
+                         "zod":  "4.6.7",
+                         "@modelcontextprotocol/sdk":  "1.32.3"
+                     }
+}

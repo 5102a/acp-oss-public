@@ -1,0 +1,29 @@
+name: Feature request
+description: Propose a focused improvement to ACP.
+title: "feature: "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Do not include credentials, personal data, private media, or production logs. Use synthetic examples.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What user need is not currently met?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: Describe the smallest useful change and alternatives considered.
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Compatibility and validation
+      description: Note compatibility impact and how the change could be verified.
+    validations:
+      required: true

@@ -1,0 +1,220 @@
+{
+  "inputs": [
+    {
+      "port": "first_frame",
+      "label": "first_frame",
+      "type": "material.image",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 50,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "picture_1",
+      "label": "picture_1",
+      "type": "material.image",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 30,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "picture_2",
+      "label": "picture_2",
+      "type": "material.image",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 31,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "picture_3",
+      "label": "picture_3",
+      "type": "material.image",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 32,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "picture_4",
+      "label": "picture_4",
+      "type": "material.image",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 33,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "audio_1",
+      "label": "audio_1",
+      "type": "material.audio",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 40,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "audio_2",
+      "label": "audio_2",
+      "type": "material.audio",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 41,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "prompt",
+      "label": "prompt",
+      "type": "scalar.text",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 5,
+        "widget_index": 3
+      }
+    },
+    {
+      "port": "width",
+      "label": "width",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 5,
+        "widget_index": 2
+      },
+      "default": 576
+    },
+    {
+      "port": "height",
+      "label": "height",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 5,
+        "widget_index": 4
+      },
+      "default": 1024
+    },
+    {
+      "port": "length",
+      "label": "length",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 5,
+        "widget_index": 0
+      },
+      "default": 243
+    },
+    {
+      "port": "delivery_frames",
+      "label": "delivery_frames",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 16,
+        "widget_index": 0
+      },
+      "default": 243
+    },
+    {
+      "port": "delivery_duration_seconds",
+      "label": "delivery_duration_seconds",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 17,
+        "widget_index": 0
+      },
+      "default": 10.125
+    },
+    {
+      "port": "fps",
+      "label": "fps",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 14,
+        "widget_index": 1
+      },
+      "default": 24
+    },
+    {
+      "port": "seed",
+      "label": "seed",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 7,
+        "widget_index": 0
+      },
+      "default": 2026100822
+    }
+  ],
+  "outputs": [
+    {
+      "port": "video",
+      "label": "video",
+      "type": "material.video",
+      "direction": "out",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "artifact",
+        "node_id": 15
+      }
+    }
+  ]
+}

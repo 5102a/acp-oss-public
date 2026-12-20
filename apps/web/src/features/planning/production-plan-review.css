@@ -1,0 +1,12 @@
+/* Layout of the review cards (production plan and drama SOP). Looks come from the ds-* components and the --c-* tokens. */
+.plan-review-card + .plan-review-card { margin-top: var(--c-gap-card); }
+.plan-review-card { display: grid; gap: var(--c-s-6); }
+.plan-review-card header h3 { margin: var(--c-s-0); }
+.plan-review-card .ds-section { margin-top: var(--c-s-0); }
+.plan-review-materials { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--c-s-28) * 4)), 1fr)); gap: var(--c-s-7); }
+.plan-review-material { display: grid; align-content: start; gap: var(--c-s-4); min-width: 0; margin: var(--c-s-0); }
+.plan-review-material .ds-frame-art > img, .plan-review-material .ds-frame-art > video { object-fit: contain; }
+.plan-review-material audio { width: 100%; }
+.sop-run-review { margin-top: var(--c-gap-card); }
+.sop-review-evidence { display: grid; align-content: start; gap: var(--c-s-4); min-width: 0; }
+.plan-review-card p, .sop-run-review p, .plan-review-card h3, .plan-review-card h4 { margin: var(--c-s-0); }

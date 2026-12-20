@@ -1,0 +1,18 @@
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.sqlite binary
+*.safetensors binary
+# Preserve upstream license bytes pinned by the subtitle-font source manifest.
+packages/runtime/resources/subtitle-fonts/*-OFL.txt -text whitespace=-blank-at-eol
+# Provenance SHA covers the original CRLF bytes.
+tests/fixtures/native-comfy-yue2/s06-real-frozen.json -text whitespace=cr-at-eol
+# RUNTIME_CPU_LAUNCHER_SHA256 (bootstrap/runtime-cpu-profile.ts) pins the CRLF bytes the production checkout has always had.
+packages/runtime/resources/native/owned_runtime_cpu_launcher.py -text whitespace=cr-at-eol
+# CLI release pins are the exact bytes named by their SHA: v1 `.acp-release-<sha>.ts` next to the sources, v2 whole trees under `packages/cli/.acp-release-tree-<sha>/`.
+packages/cli/src/.acp-release-*.ts -text whitespace=cr-at-eol
+packages/cli/.acp-release-tree-*/** -text whitespace=cr-at-eol

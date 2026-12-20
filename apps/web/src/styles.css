@@ -1,0 +1,46 @@
+/*
+ * Global base for every surface, in the "唱片" design system (docs/design-system/acp-design-system.md).
+ * Values come from design-system/tokens.css only. The canvas surface (<html data-surface="studio">) fills the viewport and does not scroll;
+ * the home surface lifts that lock in home-surface.css. Component and page rules live in their own files: layout.css (canvas shell),
+ * toolbar.css (rail, menus, node library), canvas-theme.css (graph, nodes, context menus), node-ops.css (node operations panel).
+ */
+
+*, *::before, *::after { box-sizing: border-box; }
+#root { isolation: isolate; }
+
+html, body {
+  margin: var(--c-s-0);
+  padding: var(--c-s-0);
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--c-surface-0);
+  color: var(--c-text);
+  font: var(--c-fw-normal) var(--c-fs-body)/var(--c-lh-compact) var(--c-font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
+
+/* Thin scrollbars in the ink of the borders. */
+* { scrollbar-width: thin; scrollbar-color: var(--c-border) transparent; }
+::-webkit-scrollbar { width: var(--c-s-3); height: var(--c-s-3); }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--c-border); border-radius: var(--c-r-pill); }
+::-webkit-scrollbar-thumb:hover { background: var(--c-groove); }
+
+/* The canvas surface: one visible keyboard ring for everything interactive (spec 4.1), no motion when the user asks for none. */
+html[data-surface="studio"] :focus-visible { outline: var(--c-focus-ring); outline-offset: var(--c-focus-offset); }
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-surface="studio"] *,
+  html[data-surface="studio"] *::before,
+  html[data-surface="studio"] *::after {
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}
+/* Shared list layout; visual values live in the design tokens. */

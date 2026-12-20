@@ -1,0 +1,614 @@
+{
+  "last_node_id": 7,
+  "last_link_id": 7,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LoadAudio",
+      "pos": [
+        0,
+        0
+      ],
+      "size": [
+        320,
+        180
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "audio",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "audio"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "links": [
+            1
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoadAudio"
+      },
+      "widgets_values_named": {
+        "audio": ""
+      },
+      "widgets_values": [
+        ""
+      ]
+    },
+    {
+      "id": 2,
+      "type": "R2T2GGUFLoader",
+      "pos": [
+        0,
+        240
+      ],
+      "size": [
+        320,
+        180
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "n_ctx",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "n_ctx"
+          }
+        },
+        {
+          "name": "n_batch",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "n_batch"
+          }
+        },
+        {
+          "name": "n_threads",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "n_threads"
+          }
+        },
+        {
+          "name": "gpu_layers",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "gpu_layers"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "model",
+          "type": "R2T2_MODEL",
+          "links": [
+            2,
+            6
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "status",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "R2T2GGUFLoader"
+      },
+      "widgets_values_named": {
+        "n_ctx": 8192,
+        "n_batch": 1024,
+        "n_threads": 8,
+        "gpu_layers": -1
+      },
+      "widgets_values": [
+        8192,
+        1024,
+        8,
+        -1
+      ]
+    },
+    {
+      "id": 3,
+      "type": "R2T2Transcribe",
+      "pos": [
+        400,
+        0
+      ],
+      "size": [
+        320,
+        180
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "R2T2_MODEL",
+          "link": 2
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": 1
+        },
+        {
+          "name": "mode",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "mode"
+          }
+        },
+        {
+          "name": "language",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "language"
+          }
+        },
+        {
+          "name": "context",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "context"
+          }
+        },
+        {
+          "name": "hotwords",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "hotwords"
+          }
+        },
+        {
+          "name": "channel",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "channel"
+          }
+        },
+        {
+          "name": "auto_gain",
+          "type": "BOOLEAN",
+          "link": null,
+          "widget": {
+            "name": "auto_gain"
+          }
+        },
+        {
+          "name": "stream_chunk_ms",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "stream_chunk_ms"
+          }
+        },
+        {
+          "name": "subtitle_timings",
+          "type": "BOOLEAN",
+          "link": null,
+          "widget": {
+            "name": "subtitle_timings"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "text",
+          "type": "STRING",
+          "links": []
+        },
+        {
+          "name": "language",
+          "type": "STRING",
+          "links": []
+        },
+        {
+          "name": "result_json",
+          "type": "STRING",
+          "links": [
+            3,
+            4,
+            5
+          ]
+        },
+        {
+          "name": "srt",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "R2T2Transcribe"
+      },
+      "widgets_values_named": {
+        "mode": "offline",
+        "language": "Auto",
+        "context": "",
+        "hotwords": "",
+        "channel": "mean",
+        "auto_gain": true,
+        "stream_chunk_ms": 160,
+        "subtitle_timings": true
+      },
+      "widgets_values": [
+        "offline",
+        "Auto",
+        "",
+        "",
+        "mean",
+        true,
+        160,
+        true
+      ]
+    },
+    {
+      "id": 4,
+      "type": "R2T2SaveTranscript",
+      "pos": [
+        850,
+        0
+      ],
+      "size": [
+        320,
+        180
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "result_json",
+          "type": "STRING",
+          "link": 3
+        },
+        {
+          "name": "format",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "format"
+          }
+        },
+        {
+          "name": "prefix",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "prefix"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "saved_path",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "R2T2SaveTranscript"
+      },
+      "widgets_values_named": {
+        "format": "json",
+        "prefix": "r2t2_transcript"
+      },
+      "widgets_values": [
+        "json",
+        "r2t2_transcript"
+      ]
+    },
+    {
+      "id": 5,
+      "type": "R2T2SaveTranscript",
+      "pos": [
+        850,
+        220
+      ],
+      "size": [
+        320,
+        180
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "result_json",
+          "type": "STRING",
+          "link": 4
+        },
+        {
+          "name": "format",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "format"
+          }
+        },
+        {
+          "name": "prefix",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "prefix"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "saved_path",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "R2T2SaveTranscript"
+      },
+      "widgets_values_named": {
+        "format": "txt",
+        "prefix": "r2t2_text"
+      },
+      "widgets_values": [
+        "txt",
+        "r2t2_text"
+      ]
+    },
+    {
+      "id": 6,
+      "type": "R2T2Subtitle",
+      "pos": [
+        850,
+        440
+      ],
+      "size": [
+        320,
+        180
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "result_json",
+          "type": "STRING",
+          "link": 5
+        },
+        {
+          "name": "format",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "format"
+          }
+        },
+        {
+          "name": "prefix",
+          "type": "STRING",
+          "link": null,
+          "widget": {
+            "name": "prefix"
+          }
+        },
+        {
+          "name": "offset_ms",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "offset_ms"
+          }
+        },
+        {
+          "name": "chinese_chars",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "chinese_chars"
+          }
+        },
+        {
+          "name": "english_chars",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "english_chars"
+          }
+        },
+        {
+          "name": "allow_partial",
+          "type": "BOOLEAN",
+          "link": null,
+          "widget": {
+            "name": "allow_partial"
+          }
+        },
+        {
+          "name": "whole_audio_draft",
+          "type": "BOOLEAN",
+          "link": null,
+          "widget": {
+            "name": "whole_audio_draft"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "saved_path",
+          "type": "STRING",
+          "links": [
+            7
+          ]
+        },
+        {
+          "name": "subtitle_text",
+          "type": "STRING",
+          "links": []
+        },
+        {
+          "name": "subtitle_json",
+          "type": "STRING",
+          "links": []
+        },
+        {
+          "name": "cue_count",
+          "type": "INT",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "R2T2Subtitle"
+      },
+      "widgets_values_named": {
+        "format": "srt",
+        "prefix": "r2t2_subtitle",
+        "offset_ms": 0,
+        "chinese_chars": 16,
+        "english_chars": 42,
+        "allow_partial": false,
+        "whole_audio_draft": false
+      },
+      "widgets_values": [
+        "srt",
+        "r2t2_subtitle",
+        0,
+        16,
+        42,
+        false,
+        false
+      ]
+    },
+    {
+      "id": 7,
+      "type": "R2T2Unload",
+      "pos": [
+        1200,
+        440
+      ],
+      "size": [
+        320,
+        180
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "R2T2_MODEL",
+          "link": 6
+        },
+        {
+          "name": "after",
+          "type": "STRING",
+          "link": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "status",
+          "type": "STRING",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "R2T2Unload"
+      },
+      "widgets_values_named": {},
+      "widgets_values": []
+    }
+  ],
+  "links": [
+    [
+      1,
+      1,
+      0,
+      3,
+      1,
+      "AUDIO"
+    ],
+    [
+      2,
+      2,
+      0,
+      3,
+      0,
+      "R2T2_MODEL"
+    ],
+    [
+      3,
+      3,
+      2,
+      4,
+      0,
+      "STRING"
+    ],
+    [
+      4,
+      3,
+      2,
+      5,
+      0,
+      "STRING"
+    ],
+    [
+      5,
+      3,
+      2,
+      6,
+      0,
+      "STRING"
+    ],
+    [
+      6,
+      2,
+      0,
+      7,
+      0,
+      "R2T2_MODEL"
+    ],
+    [
+      7,
+      6,
+      0,
+      7,
+      1,
+      "STRING"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "version": 0.4,
+  "extra": {
+    "acp": {
+      "builtin_workflow_id": "r2t2_subtitle_audio",
+      "logical_workflow_id": "r2t2_subtitle_srt",
+      "template_version": 2,
+      "source": "https://github.com/T8mars/comfyui-confucius-r2t2-t8",
+      "timing_precision": "vad_segment"
+    }
+  }
+}

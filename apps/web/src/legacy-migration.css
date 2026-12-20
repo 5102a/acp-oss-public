@@ -1,0 +1,41 @@
+/* Legacy canvas migration preview: the dialog, table, chips and alerts are ds components; this is the body layout only. */
+
+.lm-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--c-s-6);
+}
+
+.lm-body p {
+  margin: 0;
+}
+
+.lm-summary {
+  color: var(--c-text);
+  font-size: var(--c-fs-body-sm);
+}
+
+.lm-table-wrap {
+  max-height: 40vh;
+  overflow: auto;
+  border: var(--c-bw) solid var(--c-border-soft);
+  border-radius: var(--c-r-well);
+}
+
+.lm-node {
+  max-width: 24ch;
+  overflow-wrap: anywhere;
+}
+
+.lm-note {
+  display: block;
+  margin-top: var(--c-s-2);
+  color: var(--c-text-3);
+  font-size: var(--c-fs-small);
+  line-height: var(--c-lh-compact);
+}
+
+.lm-warnings {
+  margin: var(--c-s-2) 0 0;
+  padding-left: var(--c-s-9);
+}

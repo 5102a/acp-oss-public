@@ -1,0 +1,44 @@
+{
+  "1": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "INPUT_IMAGE.png"
+    }
+  },
+  "4": {
+    "class_type": "RTXVideoSuperResolution",
+    "inputs": {
+      "images": [
+        "1",
+        0
+      ],
+      "resize_type": "target dimensions",
+      "resize_type.width": 1152,
+      "resize_type.height": 2064,
+      "quality": "HIGH"
+    }
+  },
+  "5": {
+    "class_type": "ImageScale",
+    "inputs": {
+      "image": [
+        "4",
+        0
+      ],
+      "upscale_method": "lanczos",
+      "width": 1080,
+      "height": 1935,
+      "crop": "disabled"
+    }
+  },
+  "7": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "5",
+        0
+      ],
+      "filename_prefix": "upscale/rtx/image"
+    }
+  }
+}

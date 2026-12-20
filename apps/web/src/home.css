@@ -1,0 +1,98 @@
+/*
+ * Legacy shared classes of the home pages, re-skinned on the 唱片 tokens (docs/design-system/acp-design-system.md).
+ * The shell itself (rail, top bar, balance, search) is in home-theme.css; the work board and project cards in
+ * features/board/work-board.css. What is left here are the old component classes that pages which have not moved to the
+ * design-system components (apps/web/src/design-system) still use: home-btn, home-pill-btn, home-card, home-modal*, home-drawer*,
+ * home-form-*, home-empty-*, home-section-* and home-tab-content. They look like their
+ * ds-* counterparts (ds-btn, ds-tab, ds-card, ds-dialog, ds-drawer, ds-input, ds-empty) and are deleted page by page.
+ * Only var(--c-*) values; no colour literals.
+ */
+
+/* ===== Page wrapper: what <Page> is, for pages that still use the class ===== */
+.home-tab-content { width: 100%; min-width: 0; max-width: var(--c-wrap-max); margin: 0 auto; padding: var(--c-pad-page); }
+
+/* ===== Section header ===== */
+.home-section-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--c-s-7); margin-bottom: var(--c-s-10); }
+.home-section-title-wrap { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--c-s-2) var(--c-s-6); }
+.home-section-title { margin: 0; font: var(--c-fw-normal) var(--c-fs-h2)/var(--c-lh-tight) var(--c-font-kai); color: var(--c-text); }
+.home-section-count { color: var(--c-text-3); font-size: var(--c-fs-small); }
+.home-section-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--c-s-5); }
+
+/* ===== Button (looks like ds-btn) ===== */
+.home-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--c-s-4);
+  min-height: var(--c-ctl-h); padding: var(--c-s-3) var(--c-pad-ctl);
+  border: var(--c-bw) solid var(--c-border); border-radius: var(--c-r-pill); background: transparent; color: var(--c-text);
+  font: var(--c-fw-strong) var(--c-fs-body)/var(--c-lh-compact) var(--c-font-sans); text-decoration: none; white-space: nowrap; cursor: pointer; user-select: none;
+  transition: background-color var(--c-dur-fast) var(--c-ease), border-color var(--c-dur-fast) var(--c-ease), color var(--c-dur-fast) var(--c-ease), box-shadow var(--c-dur-fast) var(--c-ease);
+}
+.home-btn:hover:not(:disabled) { border-color: var(--c-text-2); color: var(--c-text); }
+.home-btn:active:not(:disabled) { box-shadow: var(--c-press-fill); }
+.home-btn.is-primary { background: var(--c-accent); border-color: var(--c-accent); color: var(--c-on-accent); box-shadow: var(--c-glow-primary); }
+.home-btn.is-primary:hover:not(:disabled) { background: var(--c-accent-hover); border-color: var(--c-accent-hover); color: var(--c-on-accent); }
+.home-btn.is-danger { border-color: var(--c-state-fail); color: var(--c-state-fail-text); }
+.home-btn.is-danger:hover:not(:disabled) { background: var(--c-state-fail); border-color: var(--c-state-fail); color: var(--c-on-fail); }
+.home-btn:disabled { opacity: var(--c-op-disabled); cursor: not-allowed; }
+
+/* ===== Pill button: filters and view switches (looks like ds-tab) ===== */
+.home-pill-btn {
+  display: inline-flex; align-items: center; gap: var(--c-s-3); min-height: var(--c-ctl-h-sm); padding: 0 var(--c-s-8);
+  border: var(--c-bw) solid var(--c-border); border-radius: var(--c-r-pill); background: transparent; color: var(--c-text-2);
+  font: var(--c-fw-normal) var(--c-fs-body)/1 var(--c-font-sans); white-space: nowrap; cursor: pointer;
+  transition: background-color var(--c-dur-fast) var(--c-ease), border-color var(--c-dur-fast) var(--c-ease), color var(--c-dur-fast) var(--c-ease);
+}
+.home-pill-btn:hover:not(:disabled) { border-color: var(--c-text-2); }
+.home-pill-btn.is-active, .home-pill-btn[aria-pressed="true"], .home-pill-btn[aria-selected="true"] { background: var(--c-text); border-color: var(--c-text); color: var(--c-on-ivory); font-weight: var(--c-fw-bold); }
+.home-pill-btn:disabled { opacity: var(--c-op-disabled); cursor: not-allowed; }
+
+/* ===== Empty state (looks like ds-empty) ===== */
+.home-empty-state { display: grid; justify-items: center; gap: var(--c-s-4); padding: var(--c-s-16) var(--c-s-8); text-align: center; color: var(--c-text-3); }
+.home-empty-icon { display: grid; place-items: center; color: var(--c-border); }
+.home-empty-icon svg { width: var(--c-s-24); height: var(--c-s-24); } /* the icon size the legacy 20px guard used to override */
+.home-empty-title { font: var(--c-fw-normal) var(--c-fs-h3)/var(--c-lh-tight) var(--c-font-kai); color: var(--c-text); }
+.home-empty-desc { max-width: 32em; font-size: var(--c-fs-small); line-height: var(--c-lh-body); color: var(--c-text-3); }
+
+/* ===== Card (looks like ds-card is-sleeve) ===== */
+.home-card {
+  display: flex; flex-direction: column; min-width: 0; overflow: hidden;
+  border: var(--c-bw) solid var(--c-border-soft); border-radius: var(--c-r-sleeve); background: var(--c-card-background);
+  transition: background-color var(--c-dur-fast) var(--c-ease), border-color var(--c-dur-fast) var(--c-ease);
+}
+.home-card { padding: var(--c-pad-card); }
+.home-card:hover { border-color: var(--c-text-2); }
+
+/* ===== Modal (looks like ds-dialog) ===== */
+.home-modal-overlay { position: fixed; inset: 0; z-index: var(--c-z-dialog); display: flex; align-items: center; justify-content: center; padding: var(--c-s-8); background: var(--c-overlay-veil); animation: ds-fade-in var(--c-dur-slow) var(--c-ease) both; }
+.home-modal-box { width: min(var(--c-dialog-w), 100%); max-height: 100%; overflow: auto; padding: var(--c-pad-page); border: var(--c-bw) solid var(--c-border); border-radius: var(--c-r-drawer); background: var(--c-surface-1); color: var(--c-text); box-shadow: var(--c-shadow-drawer); }
+.home-modal-header { display: flex; align-items: center; justify-content: space-between; gap: var(--c-s-6); margin-bottom: var(--c-s-9); }
+.home-modal-title { margin: 0; font: var(--c-fw-normal) var(--c-fs-h3)/var(--c-lh-tight) var(--c-font-kai); letter-spacing: var(--c-ls-title); }
+.home-modal-close { display: inline-grid; place-items: center; width: var(--c-icon-btn-sm); height: var(--c-icon-btn-sm); padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--c-text-2); cursor: pointer; }
+.home-modal-close:hover { box-shadow: var(--c-hover-fill); color: var(--c-text); }
+
+/* ===== Drawer (looks like ds-drawer): head, scrolling body, dark foot ===== */
+.home-drawer-backdrop { position: fixed; inset: 0; z-index: var(--c-z-drawer); display: flex; align-items: flex-start; justify-content: flex-end; padding: var(--c-pad-page); background: var(--c-overlay-veil); animation: ds-fade-in var(--c-dur-slow) var(--c-ease) both; }
+.home-drawer { display: flex; flex-direction: column; width: min(var(--c-drawer-w), 100%); height: auto; max-height: 100%; overflow: hidden; border: var(--c-bw) solid var(--c-border); border-radius: var(--c-r-drawer); background: var(--c-surface-1); color: var(--c-text); box-shadow: var(--c-shadow-drawer); animation: ds-slide-in var(--c-dur-slow) var(--c-ease) both; }
+.home-drawer-header { display: flex; align-items: center; justify-content: space-between; gap: var(--c-s-6); flex: none; padding: var(--c-pad-page); border-bottom: var(--c-bw) solid var(--c-border-soft); }
+.home-drawer-title { margin: 0; font: var(--c-fw-normal) var(--c-fs-h3)/var(--c-lh-tight) var(--c-font-kai); color: var(--c-text); letter-spacing: var(--c-ls-title); }
+.home-drawer-body { display: flex; flex-direction: column; flex: 1; gap: var(--c-s-8); min-height: 0; overflow-y: auto; padding: var(--c-pad-page); }
+.home-drawer-footer { display: flex; align-items: center; justify-content: flex-end; gap: var(--c-s-6); flex: none; padding: var(--c-pad-page); border-top: var(--c-bw) solid var(--c-border); background: var(--c-foot); box-shadow: var(--c-shadow-foot); }
+.home-drawer-field, .home-form-group { display: flex; flex-direction: column; gap: var(--c-s-3); }
+.home-drawer-label, .home-form-label { color: var(--c-text-2); font: var(--c-fw-strong) var(--c-fs-small)/var(--c-lh-compact) var(--c-font-sans); }
+
+/* ===== Form controls (look like ds-input / ds-textarea / ds-select) ===== */
+.home-form-input, .home-form-textarea, .home-form-select, .home-drawer-input, .home-drawer-textarea, .home-drawer-select {
+  display: block; width: 100%; min-width: 0; margin: 0;
+  border: var(--c-bw) solid var(--c-border); background: var(--c-surface-sunk); color: var(--c-text);
+  font: var(--c-fw-normal) var(--c-fs-body)/var(--c-lh-compact) var(--c-font-sans);
+  transition: border-color var(--c-dur-fast) var(--c-ease);
+}
+.home-form-input, .home-form-select, .home-drawer-input, .home-drawer-select { height: var(--c-input-h); padding: 0 var(--c-pad-ctl-sm); border-radius: var(--c-r-pill); }
+.home-form-textarea, .home-drawer-textarea { min-height: calc(var(--c-s-28) * 2); padding: var(--c-s-5) var(--c-pad-ctl-sm); border-radius: var(--c-r-block); line-height: var(--c-lh-body); resize: vertical; }
+.home-form-input:hover, .home-form-textarea:hover, .home-form-select:hover, .home-drawer-input:hover, .home-drawer-textarea:hover, .home-drawer-select:hover { border-color: var(--c-text-2); }
+.home-form-input:focus-visible, .home-form-textarea:focus-visible, .home-form-select:focus-visible, .home-drawer-input:focus-visible, .home-drawer-textarea:focus-visible, .home-drawer-select:focus-visible { border-color: var(--c-accent); }
+
+@media (max-width: 640px) {
+  .home-tab-content { padding: var(--c-pad-page-narrow); }
+  .home-drawer-backdrop { padding: var(--c-pad-page-narrow); }
+  .home-modal-box, .home-drawer-header, .home-drawer-body, .home-drawer-footer { padding: var(--c-pad-page-narrow); }
+}

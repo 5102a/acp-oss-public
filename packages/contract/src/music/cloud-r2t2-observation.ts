@@ -1,0 +1,15 @@
+import { z } from 'zod';
+import { SongMaterialIdentity } from './song.ts';
+import { NativeAudioSource, RETIRED_MUSIC_SOURCE_KINDS } from './native-audio-review.ts';
+const id=z.string().min(1).max(160), sha=z.string().regex(/^[a-f0-9]{64}$/);
+export const CloudR2T2PartReference=z.object({job_id:id,node_run_id:id,start_sample:z.number().int().nonnegative(),end_sample:z.number().int().positive(),provider_prompt_material:SongMaterialIdentity}).strict();
+export const AdmitCloudR2T2Observation=z.object({idempotency_key:id,job_id:id,production_plan_id:id.nullable().default(null),parts:z.array(CloudR2T2PartReference).min(1).max(16)}).strict();
+export type AdmitCloudR2T2Observation=z.infer<typeof AdmitCloudR2T2Observation>;
+export const CloudR2T2PartReceipt=CloudR2T2PartReference.extend({project_id:id,source:SongMaterialIdentity,source_pcm_sha256:sha,site:z.enum(['cn','international']),site_origin:z.string().url(),upload_origin:z.string().url(),external_task_id:id,workflow_id:id,workflow_revision:z.number().int().positive(),runninghub_workflow_id:id,provider_request_sha256:sha,provider_prompt_sha256:sha,closure_sha256:sha,transcript:SongMaterialIdentity,raw_transcript:SongMaterialIdentity,loader_status:SongMaterialIdentity,text:z.string(),reported_language:z.string(),uncertainty_reasons:z.array(z.string())}).strict();
+export const CloudR2T2ObservationReceipt=z.object({schema_version:z.literal(1),method:z.literal('runtime_cloud_r2t2_composite_v1'),observation_id:id,project_id:id,song_id:id,version_id:id,version_sha256:sha,lyrics_sha256:sha,job_id:id,production_plan_id:id.nullable(),source:NativeAudioSource.optional(),audio:SongMaterialIdentity,sample_rate:z.number().int().positive(),channels:z.number().int().positive(),total_samples:z.number().int().positive(),source_pcm_sha256:sha,coverage:z.literal('complete_original_input_span_union'),implementation:z.literal('split_implementation_adapted'),site_scope:z.enum(['same_site_composite','cross_site_composite']),native_single_task_whole_verified:z.literal(false),word_timestamps_available:z.literal(false),srt_passed:z.literal(false),actual_cloud_weight_sha256:z.null(),parts:z.array(CloudR2T2PartReceipt).min(1).max(16),text:z.string(),uncertainty_reasons:z.array(z.string()),input_sha256:sha,observation_material:SongMaterialIdentity,created_at:z.string().datetime()}).strict().superRefine((value,ctx)=>{
+ // Only the deleted music routes (2026-11-07) produced sources this receipt accepts; stored receipts stay readable, new ones cannot be admitted.
+ const strongRetired=(RETIRED_MUSIC_SOURCE_KINDS as readonly string[]).filter(kind=>kind!=='demo_production_plan');
+ if(value.production_plan_id===null&&!strongRetired.includes(value.source?.kind??''))ctx.addIssue({code:'custom',message:'Null plan requires verified native source'});
+});
+export type CloudR2T2ObservationReceipt=z.infer<typeof CloudR2T2ObservationReceipt>;
+export const CloudR2T2Observations=z.object({observations:z.array(CloudR2T2ObservationReceipt)}).strict();

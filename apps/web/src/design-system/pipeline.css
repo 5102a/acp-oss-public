@@ -1,0 +1,76 @@
+/* ===== PipelineView: CI-style stages → jobs (docs/design-system/pipeline-ci.md). Tokens only. ===== */
+.ds-pipe { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--c-action-gap); min-width: 0; }
+.ds-pipe-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--c-s-3) var(--c-s-6); color: var(--c-text-2); font-size: var(--c-fs-body-sm); line-height: var(--c-lh-compact); }
+.ds-pipe-tally { color: var(--c-text); font-weight: var(--c-fw-strong); font-variant-numeric: tabular-nums; }
+.ds-pipe-next { color: var(--c-text-2); }
+.ds-tabs-root { min-width: 0; }
+
+.ds-tabs.ds-pipe-stages { display: flex; flex-wrap: nowrap; align-items: stretch; gap: var(--c-s-3); margin: 0; padding: 0; overflow-x: auto; padding: var(--c-focus-offset); }
+.ds-pipe-stage { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto; column-gap: var(--c-s-3); align-items: center; width: 100%; }
+.ds-pipe-stages > .ds-tab {
+  --ds-tone: var(--c-text-3);
+  flex: 1 1 0; min-width: calc(var(--c-s-24) * 4); height: auto;
+  padding: var(--c-s-3) var(--c-s-4); border: var(--c-bw) solid var(--c-border-soft); border-radius: var(--c-r-nav); background: var(--c-surface-1);
+  color: var(--c-text-2); font: inherit; font-size: var(--c-fs-small); text-align: left; cursor: pointer;
+  transition: background var(--c-dur-fast) var(--c-ease), border-color var(--c-dur-fast) var(--c-ease);
+}
+.ds-pipe-stages > .ds-tab:hover { background: var(--c-hover-fill); }
+.ds-pipe-stages > .ds-tab:focus-visible { outline: var(--c-focus-ring); outline-offset: var(--c-focus-offset); }
+.ds-pipe-stage > .ds-glyph { grid-row: 1 / span 2; color: var(--ds-tone); font-size: var(--c-fs-body); }
+.ds-pipe-stage-label { color: var(--c-text); font-weight: var(--c-fw-strong); white-space: normal; overflow-wrap: anywhere; }
+.ds-pipe-stage-count { color: var(--c-text-3); font-variant-numeric: tabular-nums; }
+.ds-pipe-stages > .ds-tab:has([data-tone="done"]) { --ds-tone: var(--c-state-done); }
+.ds-pipe-stages > .ds-tab:has([data-tone="run"]) { --ds-tone: var(--c-state-run); border-color: var(--c-state-run); }
+.ds-pipe-stages > .ds-tab:has([data-tone="decide"]) { --ds-tone: var(--c-state-decide); border-color: var(--c-state-decide); background: var(--c-state-decide-soft); }
+.ds-pipe-stages > .ds-tab:has([data-tone="fail"]) { --ds-tone: var(--c-state-fail-text); border-color: var(--c-state-fail); background: var(--c-state-fail-soft); }
+.ds-pipe-stages > .ds-tab:has([data-tone="stall"]) { --ds-tone: var(--c-state-stall); border: var(--c-bw-strong) dashed var(--c-state-stall); }
+.ds-pipe-stages > .ds-tab:has([data-tone="skipped"], [data-tone="queued"]) { border-style: dashed; }
+.ds-pipe-stages > .ds-tab[aria-selected="true"] { box-shadow: inset 0 -3px 0 var(--ds-tone); background: var(--c-surface-2); }
+
+.ds-pipe-panel { display: grid; gap: var(--c-s-4); padding: var(--c-pad-card); border: var(--c-bw) solid var(--c-border-soft); border-radius: var(--c-r-block); background: var(--c-panel-background); }
+.ds-pipe-panel-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--c-s-2) var(--c-s-4); color: var(--c-text-2); font-size: var(--c-fs-body-sm); }
+.ds-pipe-panel-head > strong { color: var(--c-text); font-size: var(--c-fs-h4); }
+.ds-pipe-panel-detail { flex-basis: 100%; color: var(--c-text-2); }
+.ds-pipe-jobs { display: grid; gap: var(--c-s-4); margin: 0; padding: 0; list-style: none; }
+.ds-pipe-job { --ds-tone: var(--c-text-3); display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--c-s-2) var(--c-s-4); padding: var(--c-s-3) var(--c-s-4); border-radius: var(--c-r-well); background: var(--c-surface-0); }
+.ds-pipe-job.is-done { --ds-tone: var(--c-state-done); }
+.ds-pipe-job.is-run { --ds-tone: var(--c-state-run); }
+.ds-pipe-job.is-decide { --ds-tone: var(--c-state-decide); box-shadow: inset 3px 0 0 var(--c-state-decide); }
+.ds-pipe-job.is-fail { --ds-tone: var(--c-state-fail-text); box-shadow: inset 3px 0 0 var(--c-state-fail); background: var(--c-state-fail-soft); }
+.ds-pipe-job.is-skipped, .ds-pipe-job.is-queued { color: var(--c-text-3); }
+.ds-pipe-job > details > summary { list-style: none; cursor: pointer; }
+.ds-pipe-job > details > summary::-webkit-details-marker { display: none; }
+.ds-pipe-job > details > summary:focus-visible { outline: var(--c-focus-ring); outline-offset: var(--c-focus-offset); }
+.ds-pipe-job-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--c-s-1) var(--c-s-3); min-width: 0; font-size: var(--c-fs-body-sm); line-height: var(--c-lh-compact); }
+.ds-pipe-job-head > .ds-glyph { align-self: center; color: var(--ds-tone); }
+.ds-pipe-job-label { color: var(--c-text); font-weight: var(--c-fw-strong); }
+.ds-pipe-job-state { display: inline-flex; align-items: center; flex: none; gap: var(--c-s-3); color: var(--ds-tone); font-size: var(--c-fs-small); font-weight: var(--c-fw-strong); }
+.ds-pipe-job-owner { color: var(--c-text-3); font-size: var(--c-fs-small); }
+.ds-pipe-job-detail { margin: 0; min-width: 0; color: var(--c-text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ds-pipe-job-time { margin-left: auto; color: var(--c-text-3); font-family: var(--c-font-mono); font-size: var(--c-fs-small); font-variant-numeric: tabular-nums; }
+.ds-pipe-badge { padding: 0 var(--c-s-2); border: var(--c-bw) solid var(--c-border); border-radius: var(--c-r-control); color: var(--c-text-2); font-size: var(--c-fs-micro); font-variant-numeric: tabular-nums; }
+.ds-pipe-badge.is-retry { border-color: var(--c-state-run); color: var(--c-state-run); }
+.ds-pipe-badge.is-resume { border-color: var(--c-state-done); color: var(--c-state-done); }
+.ds-pipe-job-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--c-s-3); }
+.ds-pipe-action-label { color: var(--c-text-2); font-size: var(--c-fs-small); }
+.ds-pipe-cmd { max-width: 360px; }
+.ds-pipe-log { margin: var(--c-s-3) 0 0; max-height: 240px; overflow: auto; padding: var(--c-s-3) var(--c-s-4); border-radius: var(--c-r-art); background: var(--c-surface-sunk); color: var(--c-text-2); font: var(--c-fs-small)/var(--c-lh-body) var(--c-font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ds-pipe-evidence { display: flex; flex-wrap: wrap; gap: var(--c-s-2) var(--c-s-4); margin: var(--c-s-3) 0 0; padding: 0; list-style: none; font-size: var(--c-fs-small); }
+.ds-pipe-evidence a { color: var(--c-accent); }
+.ds-pipe-empty { margin: 0; color: var(--c-text-3); font-size: var(--c-fs-body-sm); }
+
+@media (max-width: 640px) {
+  .ds-pipe-job { grid-template-columns: 1fr; }
+  .ds-pipe-job-action { justify-content: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) { .ds-pipe-stages > .ds-tab { transition: none; } }
+.ds-pipe-list { display: grid; gap: var(--c-s-3); min-width: 0; }
+.ds-pipe-list > details > summary { cursor: pointer; color: var(--c-text-2); font-size: var(--c-fs-small); }
+.ds-pipe-list > details > .ds-pipe-jobs { margin-top: var(--c-s-3); }
+
+.ds-pipe-job-main { display: grid; gap: var(--c-s-3); min-width: 0; }
+.ds-pipe-job-more { min-width: 0; color: var(--c-text-2); }
+.ds-pipe-job-more > summary, .ds-pipe-command > summary { width: fit-content; cursor: pointer; color: var(--c-text-2); font-size: var(--c-fs-small); }
+.ds-pipe-job-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--c-s-4); color: var(--c-text-3); font-size: var(--c-fs-small); }
+.ds-pipe-reason { margin: var(--c-s-4) 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ds-pipe-job.is-fail .ds-pipe-job-head { color: var(--c-state-fail-text); }

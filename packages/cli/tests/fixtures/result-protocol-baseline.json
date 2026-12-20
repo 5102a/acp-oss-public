@@ -1,0 +1,848 @@
+{
+ "note": "Exit codes and top-level keys of representative acp commands, recorded BEFORE the result protocol (WP2A) on the same offline setup the test builds (dead Runtime, empty run root). The protocol only adds fields: every key and scalar here must still be there. The music-eval status and reconcile-round cases were removed on 2026-11-07: both commands went with the old music routes (RETIRED_COMMAND).",
+ "cases": [
+  {
+   "name": "whoami",
+   "family": "generic",
+   "args": [
+    "whoami"
+   ],
+   "exit": 0,
+   "keys": [
+    "api_protocol",
+    "catalog_revision",
+    "credentials",
+    "data_dir",
+    "data_dir_source",
+    "entry",
+    "expect_role",
+    "node",
+    "note",
+    "protocol_version",
+    "role",
+    "schema",
+    "target_source",
+    "target_url"
+   ],
+   "scalars": {
+    "schema": "acp-whoami-v1"
+   }
+  },
+  {
+   "name": "unknown-command",
+   "family": "generic",
+   "args": [
+    "nosuchcmd"
+   ],
+   "exit": 2,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "VALIDATION_FAILED"
+   }
+  },
+  {
+   "name": "unknown-flag",
+   "family": "generic",
+   "args": [
+    "projects",
+    "list",
+    "--bogus"
+   ],
+   "exit": 2,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "VALIDATION_FAILED"
+   }
+  },
+  {
+   "name": "missing-positional",
+   "family": "generic",
+   "args": [
+    "projects",
+    "get"
+   ],
+   "exit": 2,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "VALIDATION_FAILED"
+   }
+  },
+  {
+   "name": "human-only-songs-select",
+   "family": "generic",
+   "args": [
+    "songs",
+    "select",
+    "S1"
+   ],
+   "exit": 22,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "AGENT_POLICY_VIOLATION"
+   }
+  },
+  {
+   "name": "human-only-mv-approve",
+   "family": "mv",
+   "args": [
+    "mv",
+    "approve",
+    "--run-root",
+    "$RUN_ROOT"
+   ],
+   "exit": 22,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "AGENT_POLICY_VIOLATION"
+   }
+  },
+  {
+   "name": "runtime-unreachable-read",
+   "family": "generic",
+   "args": [
+    "projects",
+    "list"
+   ],
+   "exit": 6,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "ADAPTER_UNAVAILABLE"
+   }
+  },
+  {
+   "name": "runtime-unreachable-write",
+   "family": "generic",
+   "args": [
+    "projects",
+    "create",
+    "--input-file",
+    "$BODY"
+   ],
+   "exit": 2,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "VALIDATION_FAILED"
+   }
+  },
+  {
+   "name": "input-file-missing",
+   "family": "generic",
+   "args": [
+    "music-workspace",
+    "run",
+    "P1",
+    "--input-file",
+    "$MISSING"
+   ],
+   "exit": 2,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "VALIDATION_FAILED"
+   }
+  },
+  {
+   "name": "music-run-unreachable",
+   "family": "run-auto",
+   "args": [
+    "music-workspace",
+    "run",
+    "P1",
+    "--input-file",
+    "$BODY"
+   ],
+   "exit": 2,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "VALIDATION_FAILED"
+   }
+  },
+  {
+   "name": "music-auto-unreachable",
+   "family": "run-auto",
+   "args": [
+    "music-workspace",
+    "auto",
+    "P1",
+    "--song",
+    "S1"
+   ],
+   "exit": 25,
+   "keys": [
+    "elapsed_seconds",
+    "error",
+    "exit_code",
+    "next",
+    "production_state",
+    "project_id",
+    "receipt_path",
+    "schema",
+    "song_id",
+    "state",
+    "steps",
+    "summary",
+    "task_id"
+   ],
+   "scalars": {
+    "state": "unknown",
+    "schema": "acp-music-auto-v1"
+   }
+  },
+  {
+   "name": "music-run-valid",
+   "family": "run-auto",
+   "args": [
+    "music-workspace",
+    "run",
+    "P1",
+    "--input-file",
+    "$MUSIC_BODY"
+   ],
+   "exit": 6,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "ADAPTER_UNAVAILABLE"
+   }
+  },
+  {
+   "name": "music-production-unreachable",
+   "family": "run-auto",
+   "args": [
+    "music-workspace",
+    "production",
+    "S1"
+   ],
+   "exit": 6,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "ADAPTER_UNAVAILABLE"
+   }
+  },
+  {
+   "name": "image-run-no-input",
+   "family": "run-auto",
+   "args": [
+    "image-workspace",
+    "run",
+    "P1"
+   ],
+   "exit": 2,
+   "keys": [
+    "candidate",
+    "error",
+    "exit_code",
+    "job_id",
+    "next",
+    "output_url",
+    "project_id",
+    "receipt_path",
+    "site",
+    "stage",
+    "state",
+    "task_id"
+   ],
+   "scalars": {
+    "state": "failed",
+    "stage": "prepare"
+   }
+  },
+  {
+   "name": "image-run-body",
+   "family": "run-auto",
+   "args": [
+    "image-workspace",
+    "run",
+    "P1",
+    "--input-file",
+    "$BODY"
+   ],
+   "exit": 2,
+   "keys": [
+    "candidate",
+    "error",
+    "exit_code",
+    "job_id",
+    "next",
+    "output_url",
+    "project_id",
+    "receipt_path",
+    "site",
+    "stage",
+    "state",
+    "task_id"
+   ],
+   "scalars": {
+    "state": "failed",
+    "stage": "prepare"
+   }
+  },
+  {
+   "name": "video-run-body",
+   "family": "run-auto",
+   "args": [
+    "video-workspace",
+    "run",
+    "P1",
+    "--input-file",
+    "$BODY"
+   ],
+   "exit": 2,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "VALIDATION_FAILED"
+   }
+  },
+  {
+   "name": "mv-doctor",
+   "family": "mv",
+   "args": [
+    "mv",
+    "doctor",
+    "--run-root",
+    "$RUN_ROOT"
+   ],
+   "exit": 2,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "VALIDATION_FAILED"
+   }
+  },
+  {
+   "name": "mv-status-empty",
+   "family": "mv",
+   "args": [
+    "mv",
+    "status",
+    "--run-root",
+    "$RUN_ROOT"
+   ],
+   "exit": 2,
+   "keys": [
+    "code",
+    "exit_code",
+    "fix",
+    "message",
+    "next",
+    "ok",
+    "schema",
+    "state"
+   ],
+   "scalars": {
+    "code": "MV_NO_RUN",
+    "state": "init",
+    "schema": "mv-status-result-v1",
+    "ok": false
+   }
+  },
+  {
+   "name": "mv-auto-noflags",
+   "family": "mv",
+   "args": [
+    "mv",
+    "auto"
+   ],
+   "exit": 2,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "VALIDATION_FAILED"
+   }
+  },
+  {
+   "name": "mv-auto-aspect-missing",
+   "family": "mv",
+   "args": [
+    "mv",
+    "auto",
+    "--run-root",
+    "$RUN_ROOT",
+    "--song",
+    "S1"
+   ],
+   "exit": 2,
+   "keys": [
+    "code",
+    "exit_code",
+    "fix",
+    "message",
+    "next",
+    "ok",
+    "schema",
+    "state"
+   ],
+   "scalars": {
+    "code": "MV_ASPECT_MISSING",
+    "state": "aspect_missing",
+    "schema": "mv-auto-result-v1",
+    "ok": false
+   }
+  },
+  {
+   "name": "mv-plan-missing",
+   "family": "mv",
+   "args": [
+    "mv",
+    "plan",
+    "--run-root",
+    "$RUN_ROOT"
+   ],
+   "exit": 2,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "VALIDATION_FAILED"
+   }
+  },
+  {
+   "name": "music-create-status",
+   "family": "music-create",
+   "args": [
+    "music-create",
+    "review-status",
+    "--run-root",
+    "$RUN_ROOT"
+   ],
+   "exit": 0,
+   "keys": [
+    "creative_dir",
+    "layout",
+    "next",
+    "ok",
+    "problems",
+    "revision",
+    "run_root",
+    "schema",
+    "state",
+    "warnings"
+   ],
+   "scalars": {
+    "state": "foreign",
+    "schema": "music-create-review-status-v1",
+    "ok": true
+   }
+  },
+  {
+   "name": "music-create-init-noidea",
+   "family": "music-create",
+   "args": [
+    "music-create",
+    "init"
+   ],
+   "exit": 2,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "VALIDATION_FAILED"
+   }
+  },
+  {
+   "name": "music-eval-release-run-noslug",
+   "family": "release",
+   "args": [
+    "music-eval",
+    "release-run"
+   ],
+   "exit": 2,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "VALIDATION_FAILED"
+   }
+  },
+  {
+   "name": "music-eval-release-guard",
+   "family": "release",
+   "args": [
+    "music-eval",
+    "release-guard",
+    "--slug",
+    "nope"
+   ],
+   "exit": 2,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "VALIDATION_FAILED"
+   }
+  },
+  {
+   "name": "music-eval-release-verify",
+   "family": "release",
+   "args": [
+    "music-eval",
+    "release-verify",
+    "--slug",
+    "nope"
+   ],
+   "exit": 2,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "VALIDATION_FAILED"
+   }
+  },
+  {
+   "name": "music-eval-cover-prov",
+   "family": "music-eval",
+   "args": [
+    "music-eval",
+    "cover-provenance",
+    "--run-root",
+    "$RUN_ROOT"
+   ],
+   "exit": 2,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "VALIDATION_FAILED"
+   }
+  },
+  {
+   "name": "sop-list-unreachable",
+   "family": "generic",
+   "args": [
+    "sop",
+    "list",
+    "P1"
+   ],
+   "exit": 6,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "ADAPTER_UNAVAILABLE"
+   }
+  },
+  {
+   "name": "paid-caps",
+   "family": "generic",
+   "args": [
+    "paid",
+    "caps"
+   ],
+   "exit": 2,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "VALIDATION_FAILED"
+   }
+  },
+  {
+   "name": "workbench-tasks",
+   "family": "generic",
+   "args": [
+    "workbench",
+    "tasks"
+   ],
+   "exit": 6,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "ADAPTER_UNAVAILABLE"
+   }
+  },
+  {
+   "name": "service-maint",
+   "family": "generic",
+   "args": [
+    "service",
+    "maintenance-status"
+   ],
+   "exit": 6,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "ADAPTER_UNAVAILABLE"
+   }
+  },
+  {
+   "name": "media-review-rubric",
+   "family": "generic",
+   "args": [
+    "media-review",
+    "rubric"
+   ],
+   "exit": 0,
+   "keys": [
+    "acceptance",
+    "aggregation",
+    "anchors",
+    "dimensions",
+    "formula",
+    "version"
+   ],
+   "scalars": {}
+  },
+  {
+   "name": "batch-get-missing",
+   "family": "generic",
+   "args": [
+    "batch",
+    "get",
+    "--state-file",
+    "$MISSING_STATE"
+   ],
+   "exit": 10,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "INTERNAL_ERROR"
+   }
+  },
+  {
+   "name": "schema-get-bad",
+   "family": "generic",
+   "args": [
+    "schema",
+    "get",
+    "NoSuchSchemaX"
+   ],
+   "exit": 2,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "VALIDATION_FAILED"
+   }
+  },
+  {
+   "name": "h3-check-prompt",
+   "family": "generic",
+   "args": [
+    "h3",
+    "check-prompt",
+    "--input-file",
+    "$BODY"
+   ],
+   "exit": 2,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "VALIDATION_FAILED"
+   }
+  },
+  {
+   "name": "production-media-bad",
+   "family": "generic",
+   "args": [
+    "production-media",
+    "verify-package"
+   ],
+   "exit": 2,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "VALIDATION_FAILED"
+   }
+  },
+  {
+   "name": "ops-dry-run",
+   "family": "generic",
+   "args": [
+    "ops",
+    "sop-operator",
+    "--dry-run",
+    "--input-file",
+    "$BODY"
+   ],
+   "exit": 2,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "VALIDATION_FAILED"
+   }
+  },
+  {
+   "name": "mv-singer-noaction",
+   "family": "mv",
+   "args": [
+    "mv",
+    "singer"
+   ],
+   "exit": 2,
+   "keys": [
+    "code",
+    "exit_code",
+    "fix",
+    "message",
+    "next",
+    "ok",
+    "schema",
+    "state"
+   ],
+   "scalars": {
+    "code": "MV_RUNTIME_UNREACHABLE",
+    "state": "runtime_unreachable",
+    "schema": "mv-singer-result-v1",
+    "ok": false
+   }
+  },
+  {
+   "name": "mv-drafts-noroot",
+   "family": "mv",
+   "args": [
+    "mv",
+    "drafts"
+   ],
+   "exit": 2,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "VALIDATION_FAILED"
+   }
+  },
+  {
+   "name": "skills-route",
+   "family": "generic",
+   "args": [
+    "skills",
+    "route",
+    "audio-voice"
+   ],
+   "exit": 2,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "VALIDATION_FAILED"
+   }
+  },
+  {
+   "name": "graph-get-unreachable",
+   "family": "generic",
+   "args": [
+    "graph",
+    "get",
+    "P1"
+   ],
+   "exit": 6,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "ADAPTER_UNAVAILABLE"
+   }
+  },
+  {
+   "name": "describe-unreachable",
+   "family": "generic",
+   "args": [
+    "describe",
+    "x"
+   ],
+   "exit": 6,
+   "keys": [
+    "code",
+    "fix",
+    "message"
+   ],
+   "scalars": {
+    "code": "ADAPTER_UNAVAILABLE"
+   }
+  }
+ ]
+}

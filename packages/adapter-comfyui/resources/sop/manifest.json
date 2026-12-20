@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "stages": {
+    "sop-a1-t2i": {
+      "file": "sop_a1_t2i",
+      "stage": "A1",
+      "title": "Drama A1 asset text-to-image (Qwen Image 2.1)",
+      "resource_kind": "synthetic-placeholder",
+      "source": "Synthetic/neutralized public snapshot; production graph provenance intentionally omitted.",
+      "changes_from_source": []
+    },
+    "sop-a1-krea2-t2i": {
+      "file": "sop_a1_krea2_t2i",
+      "stage": "A1",
+      "title": "Drama A1 asset text-to-image (Krea 2 Turbo)",
+      "resource_kind": "synthetic-placeholder",
+      "source": "Synthetic/neutralized public snapshot; production graph provenance intentionally omitted.",
+      "changes_from_source": []
+    },
+    "sop-a1-voice": {
+      "file": "sop_a1_voice",
+      "stage": "A1",
+      "title": "Drama A1 voice (H3 text-to-audio)",
+      "resource_kind": "synthetic-placeholder",
+      "source": "Synthetic/neutralized public snapshot; production graph provenance intentionally omitted.",
+      "changes_from_source": []
+    },
+    "sop-s1-five-ref": {
+      "file": "sop_s1_five_ref",
+      "stage": "S1",
+      "title": "Drama S1 keyframe (five references)",
+      "resource_kind": "synthetic-placeholder",
+      "source": "Synthetic/neutralized public snapshot; production graph provenance intentionally omitted.",
+      "changes_from_source": []
+    },
+    "sop-s1-targeted-edit": {
+      "file": "sop_s1_targeted_edit",
+      "stage": "S1",
+      "title": "Drama S1 targeted composition edit",
+      "resource_kind": "synthetic-placeholder",
+      "source": "Synthetic/neutralized public snapshot; production graph provenance intentionally omitted.",
+      "changes_from_source": []
+    },
+    "sop-s1-masked-edit": {
+      "file": "sop_s1_masked_edit",
+      "stage": "S1",
+      "title": "Drama S1 masked local edit",
+      "resource_kind": "synthetic-placeholder",
+      "source": "Synthetic/neutralized public snapshot; production graph provenance intentionally omitted.",
+      "changes_from_source": []
+    },
+    "sop-s1-three-ref": {
+      "file": "sop_s1_three_ref",
+      "stage": "S1",
+      "title": "Drama S1 keyframe (three references)",
+      "resource_kind": "synthetic-placeholder",
+      "source": "Synthetic/neutralized public snapshot; production graph provenance intentionally omitted.",
+      "changes_from_source": []
+    },
+    "sop-s1-four-ref": {
+      "file": "sop_s1_four_ref",
+      "stage": "S1",
+      "title": "Drama S1 keyframe (four references)",
+      "resource_kind": "synthetic-placeholder",
+      "source": "Synthetic/neutralized public snapshot; production graph provenance intentionally omitted.",
+      "changes_from_source": []
+    },
+    "sop-v1-h3-3pic-2audio": {
+      "file": "sop_v1_h3_3pic_2audio",
+      "stage": "V1",
+      "title": "Drama V1 H3 (3 images, 2 audio)",
+      "resource_kind": "synthetic-placeholder",
+      "source": "Synthetic/neutralized public snapshot; production graph provenance intentionally omitted.",
+      "changes_from_source": []
+    },
+    "sop-v1-h3-4pic-2audio": {
+      "file": "sop_v1_h3_4pic_2audio",
+      "stage": "V1",
+      "title": "Drama V1 H3 (4 images, 2 audio)",
+      "resource_kind": "synthetic-placeholder",
+      "source": "Synthetic/neutralized public snapshot; production graph provenance intentionally omitted.",
+      "changes_from_source": []
+    },
+    "sop-v1-h3-4pic-1audio": {
+      "file": "sop_v1_h3_4pic_1audio",
+      "stage": "V1",
+      "title": "Drama V1 H3 (4 images, 1 audio)",
+      "resource_kind": "synthetic-placeholder",
+      "source": "Synthetic/neutralized public snapshot; production graph provenance intentionally omitted.",
+      "changes_from_source": []
+    }
+  }
+}

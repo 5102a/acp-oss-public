@@ -1,0 +1,21 @@
+{
+  "rtx_logical_workflow_ids": [
+    "rtx_image",
+    "rtx_video"
+  ],
+  "vosr2_resources": [
+    "vosr2_image",
+    "vosr2_video"
+  ],
+  "vosr2_dialect": "cloud_native_VOSR2ModelLoader_VOSR2Upscale",
+  "existing_tespeed_templates": "resources/vosr2 remain unchanged",
+  "default_short_edge_minimum": 1080,
+  "default_rtx_quality": "HIGH",
+  "passes": 1,
+  "video_source_fps_and_audio": "GetVideoComponents -> CreateVideo (fps output 2, audio output 1)",
+  "backend_state": "configuration_required",
+  "runninghub_execution_entry": "account-visible verified workflow ID with /task/openapi/create full workflow API graph, instanceType plus for historical native cloud graphs",
+  "runninghub_workflow_id": null,
+  "validation": "static import/IO contracts and compiler tests; no inference run in this integration",
+  "import_policy": "A backend graph dialect is an execution variant, not an additional functional category. Do not rewrite existing TESpeedVOSR2 templates."
+}

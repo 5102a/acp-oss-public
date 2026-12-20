@@ -1,0 +1,58 @@
+{
+  "1": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "INPUT_IMAGE.png"
+    }
+  },
+  "3": {
+    "class_type": "VOSR2ModelLoader",
+    "inputs": {
+      "model": "VOSR2",
+      "dtype": "default"
+    }
+  },
+  "4": {
+    "class_type": "VOSR2Upscale",
+    "inputs": {
+      "model": [
+        "3",
+        0
+      ],
+      "image": [
+        "1",
+        0
+      ],
+      "upscale": 2,
+      "seed": 677342435127753,
+      "color_alignment": "wavelet",
+      "tile_size": 512,
+      "tile_overlap": 64,
+      "vae_tile_size": 1024,
+      "vae_tile_overlap": 128
+    }
+  },
+  "5": {
+    "class_type": "ImageScale",
+    "inputs": {
+      "image": [
+        "4",
+        0
+      ],
+      "upscale_method": "lanczos",
+      "width": 1080,
+      "height": 1935,
+      "crop": "disabled"
+    }
+  },
+  "7": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "images": [
+        "5",
+        0
+      ],
+      "filename_prefix": "upscale/vosr2/image"
+    }
+  }
+}

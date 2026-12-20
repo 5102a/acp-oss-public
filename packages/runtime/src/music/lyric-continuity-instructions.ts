@@ -1,0 +1,8 @@
+export const lyricContinuityInstructions=`
+lyric_continuity必须与音色和宏观情绪分开检查。整首听后再回听主歌、副歌、桥段/转折各一句，听完整语义，不因旋律悦耳自动认定歌词连贯。
+先不看原词，用实际听到的词组转述这一句意思；听不清写不确定。若提供原词也不能照抄充当听证。逐个区分可辨吸气、表达性休止、辅音闭塞、无功能碎断及不明断点；人声能量下降或有伴奏的无唱声不等于呼吸。听不到吸气不能断言没有换气；连续唱数秒不是缺陷，也不设置通用最大一口气时长。判断频繁断点是否切开紧密词组，使语义需要听者事后拼接。不要强制每句快慢变化、每几个字一次停顿或处处连音。
+每个track须另外添加phrase_audit数组，至少覆盖verse、chorus、bridge_or_turn各一代表句（无桥段时选实际转折）。全部为粗时间窗观察，不能冒称字级声学对齐；判断不足时lyric_continuity为cannot_judge。每条start/end必须包住本条全部continuous_groups和breaks的时间窗；提交前核对每个事件不早于条目start、不晚于条目end，不能以裁掉观察来修格式。每条格式为：
+{"section":"verse或chorus或bridge_or_turn","start":0,"end":10,"heard_text":"实际听到的话，不照抄原词","continuous_groups":[{"start":0,"end":4,"text":"实际连续唱出的词组，不推断是否一口气"},{"start":5,"end":10,"text":"后续连续词组"}],"breaks":[{"start":4,"end":5,"kind":"audible_inhale或expressive_rest或consonant_closure或unexplained_break或uncertain","observation":"断开了哪些词，有无可辨吸气证据，音乐/语义作用及不确定性"}],"breath_evidence":"audible_inhale或not_identified或uncertain","understood_meaning":"不靠原词能理解的意思；不明就明确写不明","effect":"coherent或local_disruption或meaning_disrupted或uncertain","timing_precision":"coarse_audio_observation"}。
+连续词组需有顺序且不重叠；无断点则breaks为空，不为填表虚构停顿。只有breaks中确实存在kind=audible_inhale且给出时间窗和所闻吸气声的观察，breath_evidence才能填audible_inhale；仅有表达性休止或辅音闭塞时不可这样填。没有可辨吸气证据填not_identified或uncertain，这不等于歌手未换气，也不因此扣音乐分。小的局部碎断可记2；反复碎断导致多个关键句意思难懂须记1，不能以“整体有情绪”或“用户允许小偏音”豁免。3分不得伴有未解决的语义破坏或未知。不同流派的有意断奏/切分可以成立，但必须给实际音乐功能证据。
+除三处代表句外，单独核查末次副歌或最后一段人声，在phrase_audit补一条chorus或bridge_or_turn记录；不要只抽首副歌就判结尾通过。检查heard_lyrics里是否连续复唱同一残句、是否唱到完整结语，记录具体秒数与真实词组。若前半段自然而末段陷入碎句循环，content_density、structure、lyric_continuity和whole_song_listening必须据末段实际问题评分，不以“编曲高潮饱满”掩盖。没有原词的盲审亦应识别无功能残句循环；不需要猜测原本应唱什么。
+`;

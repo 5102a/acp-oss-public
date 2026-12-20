@@ -1,0 +1,68 @@
+{
+  "100": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": "example"
+    },
+    "_meta": {
+      "title": "Example baseline_style"
+    }
+  },
+  "101": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": "example"
+    },
+    "_meta": {
+      "title": "Example asset_scope"
+    }
+  },
+  "102": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example width"
+    }
+  },
+  "103": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example height"
+    }
+  },
+  "104": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example seed"
+    }
+  },
+  "105": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example steps"
+    }
+  },
+  "106": {
+    "class_type": "PreviewImage",
+    "inputs": {
+      "images": [
+        "100",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Example sink (replace with your validated graph)"
+    }
+  }
+}

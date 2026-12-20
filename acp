@@ -1,0 +1,13 @@
+#!/bin/sh
+# acp entry for POSIX shells (Linux, macOS, Git Bash): run `./acp <args>` from the repo root, or put a symlink to this file on PATH.
+# Arguments are handed to bin/acp.mjs unchanged. ACP_NODE=<path to node> picks the Node to use (default: node on PATH).
+source=$0
+while [ -h "$source" ]; do
+  directory=$(cd "$(dirname "$source")" && pwd)
+  source=$(readlink "$source")
+  case $source in /*) ;; *) source=$directory/$source ;; esac
+done
+root=$(cd "$(dirname "$source")" && pwd)
+ACP_ENTRY=./acp
+export ACP_ENTRY
+exec "${ACP_NODE:-node}" "$root/bin/acp.mjs" "$@"

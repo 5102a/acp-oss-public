@@ -1,0 +1,7 @@
+/* Toolbar placement only; pills, states, tooltip and dialog use the shared design system. */
+.execution-status-bar { min-width: 0; margin-right: auto; }
+.ds-btn.execution-trigger { height: auto; min-height: var(--c-s-16); max-width: 100%; flex-wrap: wrap; gap: var(--c-s-3); padding: var(--c-s-2) 0; justify-content: flex-start; }
+.execution-segment { display: inline-flex; align-items: center; gap: var(--c-s-3); white-space: nowrap; }
+.execution-clock { font-variant-numeric: tabular-nums; min-width: 5ch; }
+.execution-tip { display: grid; gap: var(--c-s-3); max-width: calc(var(--c-s-28) * 7); overflow-wrap: anywhere; }
+@media (max-width: 640px) { .execution-status-bar { width: 100%; } .ds-btn.execution-trigger { width: 100%; } }

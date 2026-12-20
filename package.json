@@ -1,0 +1,32 @@
+{
+    "name": "ai-creative-platform",
+    "private": true,
+    "version": "0.6.0",
+    "license": "MIT",
+    "type": "module",
+    "description": "A local-first TypeScript platform for AI-assisted creative workflows",
+    "scripts": {
+        "check:ci-workflow": "node scripts/check-ci-workflow.mjs",
+        "check:oss-hygiene": "node scripts/check-oss-hygiene.mjs",
+        "verify": "node scripts/verify.mjs",
+        "test:packages": "node scripts/test-packages.mjs",
+        "typecheck": "node scripts/typecheck.mjs",
+        "build:web": "pnpm --filter @acp/web build",
+        "cli": "node bin/acp.mjs",
+        "mcp": "pnpm --filter @acp/mcp start",
+        "dev:runtime": "pnpm --filter @acp/runtime start",
+        "dev:web": "pnpm --filter @acp/web dev"
+    },
+    "devDependencies": {
+        "@types/node": "^22.10.2",
+        "playwright-core": "^1.63.0",
+        "puppeteer-core": "^25.13.0",
+        "tsx": "^4.19.2",
+        "typescript": "^5.6.3"
+    },
+    "packageManager": "pnpm@11.22.0",
+    "engines": {
+        "node": ">=24",
+        "pnpm": ">=11"
+    }
+}

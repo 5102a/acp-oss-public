@@ -1,0 +1,977 @@
+{
+  "id": "f02763d0-76c5-4bee-86e9-8907be16117d",
+  "revision": 0,
+  "last_node_id": 31,
+  "last_link_id": 29,
+  "nodes": [
+    {
+      "id": 5,
+      "type": "TESpeedVOSR2Video",
+      "pos": [
+        0,
+        0
+      ],
+      "size": [
+        300,
+        243.26361757124823
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "TE_SPEED_VOSR2_MODEL",
+          "link": 2
+        },
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 27
+        },
+        {
+          "localized_name": "settings",
+          "name": "settings",
+          "shape": 7,
+          "type": "TE_SPEED_VOSR2_SETTINGS",
+          "link": 4
+        },
+        {
+          "localized_name": "scale",
+          "name": "scale",
+          "type": "INT",
+          "widget": {
+            "name": "scale"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "seed",
+          "name": "seed",
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "frame_batch",
+          "name": "frame_batch",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "frame_batch"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "temporal_cache",
+          "name": "temporal_cache",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "temporal_cache"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "cache_threshold",
+          "name": "cache_threshold",
+          "shape": 7,
+          "type": "FLOAT",
+          "widget": {
+            "name": "cache_threshold"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "cache_refresh",
+          "name": "cache_refresh",
+          "shape": 7,
+          "type": "INT",
+          "widget": {
+            "name": "cache_refresh"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "image",
+          "name": "image",
+          "type": "IMAGE",
+          "links": [
+            15
+          ]
+        }
+      ],
+      "properties": {
+        "aux_id": "tl2012tl/TE-Speed-VOSR2",
+        "ver": "c56469eee9b78ecd272a48469a0a7bf22cb64e38",
+        "Node name for S&R": "TESpeedVOSR2Video"
+      },
+      "widgets_values": [
+        2,
+        666,
+        "fixed",
+        0,
+        false,
+        0.003,
+        4
+      ],
+      "widgets_values_named": {
+        "scale": 2,
+        "seed": 666,
+        "control_after_generate": "fixed",
+        "frame_batch": 0,
+        "temporal_cache": false,
+        "cache_threshold": 0.003,
+        "cache_refresh": 4
+      }
+    },
+    {
+      "id": 6,
+      "type": "VHS_LoadVideo",
+      "pos": [
+        360,
+        0
+      ],
+      "size": [
+        300,
+        390
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "label": "批次管理",
+          "localized_name": "批次管理",
+          "name": "meta_batch",
+          "shape": 7,
+          "type": "VHS_BatchManager",
+          "link": null
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "shape": 7,
+          "type": "VAE",
+          "link": null
+        },
+        {
+          "label": "视频",
+          "localized_name": "视频",
+          "name": "video",
+          "type": "COMBO",
+          "widget": {
+            "name": "video"
+          },
+          "link": null
+        },
+        {
+          "label": "强制帧率",
+          "localized_name": "强制帧率",
+          "name": "force_rate",
+          "type": "FLOAT",
+          "widget": {
+            "name": "force_rate"
+          },
+          "link": null
+        },
+        {
+          "label": "自定义宽度",
+          "localized_name": "自定义宽度",
+          "name": "custom_width",
+          "type": "INT",
+          "widget": {
+            "name": "custom_width"
+          },
+          "link": null
+        },
+        {
+          "label": "自定义高度",
+          "localized_name": "自定义高度",
+          "name": "custom_height",
+          "type": "INT",
+          "widget": {
+            "name": "custom_height"
+          },
+          "link": null
+        },
+        {
+          "label": "帧数读取上限",
+          "localized_name": "帧数读取上限",
+          "name": "frame_load_cap",
+          "type": "INT",
+          "widget": {
+            "name": "frame_load_cap"
+          },
+          "link": null
+        },
+        {
+          "label": "跳过前X帧",
+          "localized_name": "跳过前X帧",
+          "name": "skip_first_frames",
+          "type": "INT",
+          "widget": {
+            "name": "skip_first_frames"
+          },
+          "link": null
+        },
+        {
+          "label": "间隔",
+          "localized_name": "间隔",
+          "name": "select_every_nth",
+          "type": "INT",
+          "widget": {
+            "name": "select_every_nth"
+          },
+          "link": null
+        },
+        {
+          "label": "格式",
+          "localized_name": "格式",
+          "name": "format",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "format"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "label": "图像",
+          "localized_name": "图像",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            27
+          ]
+        },
+        {
+          "label": "帧计数",
+          "localized_name": "帧计数",
+          "name": "frame_count",
+          "type": "INT",
+          "links": []
+        },
+        {
+          "label": "音频",
+          "localized_name": "音频",
+          "name": "audio",
+          "type": "AUDIO",
+          "links": [
+            16
+          ]
+        },
+        {
+          "label": "视频信息",
+          "localized_name": "视频信息",
+          "name": "video_info",
+          "type": "VHS_VIDEOINFO",
+          "links": [
+            28
+          ]
+        }
+      ],
+      "title": "加载视频",
+      "properties": {
+        "aux_id": "Kosinkadink/ComfyUI-VideoHelperSuite",
+        "ver": "4d907bee61e92c2e65af3bd6383a4e4d356126d1",
+        "Node name for S&R": "VHS_LoadVideo"
+      },
+      "widgets_values": {
+        "video": "example_video.mp4",
+        "force_rate": 0,
+        "custom_width": 0,
+        "custom_height": 0,
+        "frame_load_cap": 0,
+        "skip_first_frames": 0,
+        "select_every_nth": 1,
+        "format": "AnimateDiff",
+        "choose video to upload": "image"
+      },
+      "widgets_values_named": {
+        "video": "example_video.mp4",
+        "force_rate": 0,
+        "custom_width": 0,
+        "custom_height": 0,
+        "frame_load_cap": 0,
+        "skip_first_frames": 0,
+        "select_every_nth": 1,
+        "format": "AnimateDiff",
+        "choose video to upload": "image"
+      }
+    },
+    {
+      "id": 8,
+      "type": "TESpeedVOSR2Settings",
+      "pos": [
+        720,
+        0
+      ],
+      "size": [
+        300,
+        370
+      ],
+      "flags": {
+        "collapsed": false
+      },
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "quality_profile",
+          "name": "quality_profile",
+          "type": "COMBO",
+          "widget": {
+            "name": "quality_profile"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "tile_strategy",
+          "name": "tile_strategy",
+          "type": "COMBO",
+          "widget": {
+            "name": "tile_strategy"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "tile_size",
+          "name": "tile_size",
+          "type": "INT",
+          "widget": {
+            "name": "tile_size"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "tile_overlap",
+          "name": "tile_overlap",
+          "type": "INT",
+          "widget": {
+            "name": "tile_overlap"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "vae_tile_size",
+          "name": "vae_tile_size",
+          "type": "INT",
+          "widget": {
+            "name": "vae_tile_size"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "vae_tile_overlap",
+          "name": "vae_tile_overlap",
+          "type": "INT",
+          "widget": {
+            "name": "vae_tile_overlap"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "image_batch",
+          "name": "image_batch",
+          "type": "INT",
+          "widget": {
+            "name": "image_batch"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "frame_batch",
+          "name": "frame_batch",
+          "type": "INT",
+          "widget": {
+            "name": "frame_batch"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "dino_batch",
+          "name": "dino_batch",
+          "type": "INT",
+          "widget": {
+            "name": "dino_batch"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "temporal_cache",
+          "name": "temporal_cache",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "temporal_cache"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "cache_threshold",
+          "name": "cache_threshold",
+          "type": "FLOAT",
+          "widget": {
+            "name": "cache_threshold"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "cache_refresh",
+          "name": "cache_refresh",
+          "type": "INT",
+          "widget": {
+            "name": "cache_refresh"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "memory_policy",
+          "name": "memory_policy",
+          "type": "COMBO",
+          "widget": {
+            "name": "memory_policy"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "color_alignment",
+          "name": "color_alignment",
+          "type": "COMBO",
+          "widget": {
+            "name": "color_alignment"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "settings",
+          "name": "settings",
+          "type": "TE_SPEED_VOSR2_SETTINGS",
+          "links": [
+            4
+          ]
+        }
+      ],
+      "properties": {
+        "aux_id": "tl2012tl/TE-Speed-VOSR2",
+        "ver": "c56469eee9b78ecd272a48469a0a7bf22cb64e38",
+        "Node name for S&R": "TESpeedVOSR2Settings"
+      },
+      "widgets_values": [
+        "speed",
+        "auto",
+        512,
+        32,
+        1024,
+        32,
+        1,
+        2,
+        2,
+        false,
+        0.003,
+        4,
+        "auto",
+        "wavelet"
+      ],
+      "widgets_values_named": {
+        "quality_profile": "speed",
+        "tile_strategy": "auto",
+        "tile_size": 512,
+        "tile_overlap": 32,
+        "vae_tile_size": 1024,
+        "vae_tile_overlap": 32,
+        "image_batch": 1,
+        "frame_batch": 2,
+        "dino_batch": 2,
+        "temporal_cache": false,
+        "cache_threshold": 0.003,
+        "cache_refresh": 4,
+        "memory_policy": "auto",
+        "color_alignment": "wavelet"
+      },
+      "color": "#233",
+      "bgcolor": "#355"
+    },
+    {
+      "id": 9,
+      "type": "TESpeedVOSR2Loader",
+      "pos": [
+        0,
+        440
+      ],
+      "size": [
+        300,
+        154
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model_bundle",
+          "name": "model_bundle",
+          "type": "COMBO",
+          "widget": {
+            "name": "model_bundle"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "precision",
+          "name": "precision",
+          "type": "COMBO",
+          "widget": {
+            "name": "precision"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "memory_policy",
+          "name": "memory_policy",
+          "type": "COMBO",
+          "widget": {
+            "name": "memory_policy"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "torch_compile",
+          "name": "torch_compile",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "torch_compile"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "vae_encode_amp",
+          "name": "vae_encode_amp",
+          "shape": 7,
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "vae_encode_amp"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "TE_SPEED_VOSR2_MODEL",
+          "links": [
+            2
+          ]
+        }
+      ],
+      "properties": {
+        "aux_id": "tl2012tl/TE-Speed-VOSR2",
+        "ver": "c56469eee9b78ecd272a48469a0a7bf22cb64e38",
+        "Node name for S&R": "TESpeedVOSR2Loader"
+      },
+      "widgets_values": [
+        "VOSR2",
+        "auto",
+        "auto",
+        false,
+        false
+      ],
+      "widgets_values_named": {
+        "model_bundle": "VOSR2",
+        "precision": "auto",
+        "memory_policy": "auto",
+        "torch_compile": false,
+        "vae_encode_amp": false
+      },
+      "color": "#323",
+      "bgcolor": "#535"
+    },
+    {
+      "id": 21,
+      "type": "CreateVideo",
+      "pos": [
+        360,
+        440
+      ],
+      "size": [
+        300,
+        150
+      ],
+      "flags": {
+        "collapsed": false
+      },
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "图像",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 15
+        },
+        {
+          "localized_name": "音频",
+          "name": "audio",
+          "shape": 7,
+          "type": "AUDIO",
+          "link": 16
+        },
+        {
+          "localized_name": "帧率",
+          "name": "fps",
+          "type": "FLOAT",
+          "widget": {
+            "name": "fps"
+          },
+          "link": 29
+        },
+        {
+          "localized_name": "bit_depth",
+          "name": "bit_depth",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "bit_depth"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "color_space",
+          "name": "color_space",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "color_space"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "codec",
+          "name": "codec",
+          "shape": 7,
+          "type": "COMBO",
+          "widget": {
+            "name": "codec"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "视频",
+          "name": "VIDEO",
+          "type": "VIDEO",
+          "links": [
+            25
+          ]
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.5.1",
+        "Node name for S&R": "CreateVideo",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "version": "7.7",
+          "input_ue_unconnectable": {}
+        },
+        "enableTabs": false,
+        "tabWidth": 65,
+        "tabXOffset": 10,
+        "hasSecondTab": false,
+        "secondTabText": "Send Back",
+        "secondTabOffset": 80,
+        "secondTabWidth": 65
+      },
+      "widgets_values": [
+        24,
+        "8",
+        "sRGB",
+        "none"
+      ],
+      "widgets_values_named": {
+        "fps": 24,
+        "bit_depth": "8",
+        "color_space": "sRGB",
+        "codec": "none"
+      },
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 30,
+      "type": "SaveVideo",
+      "pos": [
+        720,
+        440
+      ],
+      "size": [
+        300,
+        390
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "视频",
+          "name": "video",
+          "type": "VIDEO",
+          "link": 25
+        },
+        {
+          "localized_name": "文件名前缀",
+          "name": "filename_prefix",
+          "type": "STRING",
+          "widget": {
+            "name": "filename_prefix"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "格式",
+          "name": "format",
+          "type": "COMFY_DYNAMICCOMBO_V3",
+          "widget": {
+            "name": "format"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "编解码器",
+          "name": "format.codec",
+          "type": "COMFY_DYNAMICCOMBO_V3",
+          "widget": {
+            "name": "format.codec"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "encoding",
+          "name": "format.codec.encoding",
+          "shape": 7,
+          "type": "COMFY_DYNAMICCOMBO_V3",
+          "widget": {
+            "name": "format.codec.encoding"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "编码器",
+          "name": "codec",
+          "shape": 7,
+          "type": "COMFY_DYNAMICCOMBO_V3",
+          "widget": {
+            "name": "codec"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "video",
+          "name": "video",
+          "type": "VIDEO",
+          "links": []
+        }
+      ],
+      "properties": {
+        "cnr_id": "comfy-core",
+        "ver": "0.20.1",
+        "Node name for S&R": "SaveVideo",
+        "ue_properties": {
+          "widget_ue_connectable": {},
+          "input_ue_unconnectable": {},
+          "version": "7.8"
+        }
+      },
+      "widgets_values": [
+        "VOSR2/video",
+        "mp4",
+        "h264",
+        "auto",
+        "auto"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "VOSR2/video",
+        "format": "mp4",
+        "format.codec": "h264",
+        "format.codec.encoding": "auto",
+        "codec": "auto"
+      }
+    },
+    {
+      "id": 31,
+      "type": "VHS_VideoInfo",
+      "pos": [
+        0,
+        900
+      ],
+      "size": [
+        300,
+        250
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "video_info",
+          "type": "VHS_VIDEOINFO",
+          "link": 28
+        }
+      ],
+      "outputs": [
+        {
+          "name": "source_fps",
+          "type": "FLOAT",
+          "links": []
+        },
+        {
+          "name": "source_frame_count",
+          "type": "INT",
+          "links": []
+        },
+        {
+          "name": "source_duration",
+          "type": "FLOAT",
+          "links": []
+        },
+        {
+          "name": "source_width",
+          "type": "INT",
+          "links": []
+        },
+        {
+          "name": "source_height",
+          "type": "INT",
+          "links": []
+        },
+        {
+          "name": "loaded_fps",
+          "type": "FLOAT",
+          "links": [
+            29
+          ]
+        },
+        {
+          "name": "loaded_frame_count",
+          "type": "INT",
+          "links": []
+        },
+        {
+          "name": "loaded_duration",
+          "type": "FLOAT",
+          "links": []
+        },
+        {
+          "name": "loaded_width",
+          "type": "INT",
+          "links": []
+        },
+        {
+          "name": "loaded_height",
+          "type": "INT",
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "VHS_VideoInfo"
+      },
+      "widgets_values": []
+    }
+  ],
+  "links": [
+    [
+      2,
+      9,
+      0,
+      5,
+      0,
+      "TE_SPEED_VOSR2_MODEL"
+    ],
+    [
+      4,
+      8,
+      0,
+      5,
+      2,
+      "TE_SPEED_VOSR2_SETTINGS"
+    ],
+    [
+      15,
+      5,
+      0,
+      21,
+      0,
+      "IMAGE"
+    ],
+    [
+      16,
+      6,
+      2,
+      21,
+      1,
+      "AUDIO"
+    ],
+    [
+      25,
+      21,
+      0,
+      30,
+      0,
+      "VIDEO"
+    ],
+    [
+      27,
+      6,
+      0,
+      5,
+      1,
+      "IMAGE"
+    ],
+    [
+      28,
+      6,
+      3,
+      31,
+      0,
+      "VHS_VIDEOINFO"
+    ],
+    [
+      29,
+      31,
+      5,
+      21,
+      2,
+      "FLOAT"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.8,
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "acp": {
+      "category": "视频超分",
+      "builtin_workflow_id": "vosr2_video"
+    }
+  },
+  "version": 0.4
+}

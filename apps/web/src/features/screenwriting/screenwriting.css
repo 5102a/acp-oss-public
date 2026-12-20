@@ -1,0 +1,11 @@
+.sw-page { min-width: 0; }
+.sw-columns { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--c-s-12); }
+.sw-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--c-s-8); margin-bottom: var(--c-s-8); }
+.sw-editor { display: grid; grid-template-columns: minmax(0, .65fr) minmax(0, 2fr) minmax(0, 1fr); gap: var(--c-s-8); align-items: start; }
+.sw-documents { display: flex; flex-direction: column; gap: var(--c-s-4); min-width: 0; }
+.sw-documents > button { text-align: start; justify-content: start; white-space: normal; height: auto; min-height: var(--c-ctl-h); padding-block: var(--c-s-4); }
+.sw-editor > *, .sw-columns > *, .sw-form > * { min-width: 0; }
+.sw-manuscript { line-height: var(--c-lh-body); }
+.sw-receipt { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 1180px) { .sw-editor { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); } .sw-editor > aside { grid-column: 1 / -1; } }
+@media (max-width: 640px) { .sw-columns, .sw-form, .sw-editor { grid-template-columns: minmax(0, 1fr); } }

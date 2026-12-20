@@ -1,0 +1,91 @@
+/*
+ * Canvas shell layout ("唱片" design system, spec section 7). Layout only: the controls, menus, drawers and dialogs inside it are ds-* components.
+ * The canvas fills the viewport; the top bar, tool rail, side panels and drawers float over it on the layers of design-system/tokens.css:
+ * sticky (bar, rail, node panel) < dropdown (menus, popovers) < drawer (docked panels) < dialog < toast.
+ */
+
+.studio {
+  --cv-gap: var(--c-s-5);                                                  /* distance of floating chrome from the viewport edge */
+  --cv-top: var(--c-s-24);                                                 /* first line below the top bar */
+  --cv-rail-w: calc(var(--c-icon-btn) + var(--c-s-4) + var(--c-bw) * 2);   /* the tool rail: one icon column in a tray */
+  --cv-left: calc(var(--cv-gap) * 2 + var(--cv-rail-w));                   /* first column to the right of the rail */
+  --cv-panel-w: calc(var(--c-s-28) * 6);                                   /* node library */
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--c-surface-0);
+  color: var(--c-text);
+  user-select: none;
+}
+
+.stage { position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; overflow: hidden; }
+.stage-body { position: relative; display: flex; flex: 1; min-height: var(--c-s-0); width: 100%; overflow: hidden; }
+.canvas-region { position: relative; display: flex; flex-direction: column; flex: 1; min-width: var(--c-s-0); height: 100%; overflow: hidden; background: var(--c-surface-0); }
+
+/* Loading and empty states that take the whole canvas area. */
+.canvas-state { display: grid; place-items: center; width: 100%; height: 100%; padding: var(--c-s-12); }
+.canvas-state .ds-empty { max-width: calc(var(--c-s-28) * 8); }
+.canvas-state-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--c-s-5); }
+
+/* ===== docked panels: node library on the left, queue / history / baseline / assets on the right ===== */
+.side-panel.ds-drawer.is-static,
+.right-drawer.ds-drawer.is-static {
+  position: fixed;
+  top: var(--cv-top);
+  bottom: var(--cv-gap);
+  z-index: var(--c-z-drawer);
+  height: auto;
+  box-shadow: var(--c-shadow-drawer);
+}
+.side-panel.nd-panel.ds-drawer.is-static { left: var(--cv-left); width: min(var(--cv-panel-w), calc(100vw - var(--cv-left) - var(--cv-gap))); }
+.right-drawer.ds-drawer.is-static,
+.side-panel.queue-panel.ds-drawer.is-static,
+.side-panel.history-panel.ds-drawer.is-static { right: var(--cv-gap); width: min(var(--c-drawer-w), calc(100vw - var(--cv-gap) * 2)); }
+.side-panel .ds-drawer-head, .right-drawer .ds-drawer-head { padding: var(--c-pad-page); }
+.side-panel .ds-drawer-body, .right-drawer .ds-drawer-body { display: flex; flex-direction: column; gap: var(--c-s-5); padding: var(--c-pad-page); }
+.side-panel .ds-drawer-body > *, .right-drawer .ds-drawer-body > * { flex: none; }
+.side-panel .ds-drawer-sec, .right-drawer .ds-drawer-sec { padding: var(--c-s-7) 0; }
+
+/* ===== inside the drawers ===== */
+.cv-kv { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: var(--c-s-3) var(--c-s-7); margin: var(--c-s-0); }
+.cv-kv dt { color: var(--c-text-3); font-size: var(--c-fs-small); }
+.cv-kv dd { margin: var(--c-s-0); min-width: var(--c-s-0); overflow-wrap: anywhere; }
+.cv-kv code, .cv-code { font-family: var(--c-font-mono); font-size: var(--c-fs-small); color: var(--c-text-2); overflow-wrap: anywhere; }
+.cv-stack { display: flex; flex-direction: column; gap: var(--c-s-4); min-width: var(--c-s-0); }
+.cv-stack-tight { display: flex; flex-direction: column; gap: var(--c-s-2); min-width: var(--c-s-0); }
+.cv-row { display: flex; align-items: center; justify-content: space-between; gap: var(--c-s-4); min-width: var(--c-s-0); }
+.cv-row-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: var(--c-s-4); min-width: var(--c-s-0); }
+.cv-meta { color: var(--c-text-3); font-size: var(--c-fs-small); line-height: var(--c-lh-compact); }
+.cv-ellipsis { min-width: var(--c-s-0); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-fill { width: 100%; }
+.cv-scroll { max-height: calc(var(--c-s-28) * 3); overflow-y: auto; }
+.cv-list { margin: var(--c-s-0); padding-left: var(--c-s-8); color: var(--c-text-2); font-size: var(--c-fs-small); line-height: var(--c-lh-compact); }
+.cv-item { display: flex; flex-direction: column; gap: var(--c-s-2); padding: var(--c-s-5) var(--c-s-6); }
+.cv-item.is-active { border-color: var(--c-accent); background: var(--c-surface-3); }
+.cv-item > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--c-s-4); cursor: pointer; }
+.cv-item > summary > span:first-child { min-width: var(--c-s-0); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-heading { margin: var(--c-s-3) 0 var(--c-s-1); color: var(--c-text-2); font: var(--c-fw-strong) var(--c-fs-small)/var(--c-lh-compact) var(--c-font-sans); }
+.cv-heading > summary { cursor: pointer; }
+.cv-progress { height: var(--c-s-2); overflow: hidden; border-radius: var(--c-r-pill); background: var(--c-surface-sunk); }
+.cv-progress > span { display: block; height: 100%; background: var(--c-accent); transition: width var(--c-dur) var(--c-ease); }
+.cv-wrap-text { overflow-wrap: anywhere; font-size: var(--c-fs-small); }
+.cv-wrap-text a { color: var(--c-accent); text-decoration: underline; text-underline-offset: var(--c-s-1); }
+
+.cv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--c-s-28) * 3), 1fr)); gap: var(--c-s-4); }
+.cv-fact { display: flex; flex-direction: column; gap: var(--c-s-1); min-width: var(--c-s-0); overflow-wrap: anywhere; }
+.cv-error { margin: var(--c-s-1) var(--c-s-0); color: var(--c-state-fail-text); font-size: var(--c-fs-small); }
+.cv-figure { margin: var(--c-s-6) var(--c-s-0); min-width: var(--c-s-0); }
+.cv-media { display: block; width: 100%; max-height: calc(var(--c-s-28) * 6); object-fit: contain; background: var(--c-preview); }
+.cv-pre { margin: var(--c-s-3) var(--c-s-0) var(--c-s-0); padding: var(--c-s-5); max-height: calc(var(--c-s-28) * 5); overflow: auto; border-radius: var(--c-r-well); background: var(--c-surface-sunk); font: var(--c-fw-normal) var(--c-fs-small)/var(--c-lh-body) var(--c-font-mono); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.cv-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--c-s-5); }
+.cv-actions .ds-lock { margin-right: auto; }
+.cv-details > summary { cursor: pointer; }
+
+/* ===== dialog contents ===== */
+.cv-dialog-pad { display: flex; flex-direction: column; gap: var(--c-s-7); min-width: var(--c-s-0); }
+
+@media (max-width: 640px) {
+  .studio { --cv-top: calc(var(--c-s-28) * 2 + var(--c-s-8)); }   /* the top bar wraps onto three rows */
+  .side-panel.ds-drawer.is-static, .right-drawer.ds-drawer.is-static { border-radius: var(--c-r-sleeve); }
+}

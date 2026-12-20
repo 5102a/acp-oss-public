@@ -1,0 +1,59 @@
+{
+  "inputs": [
+    {
+      "port": "video",
+      "label": "低分辨率视频",
+      "type": "material.video",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 6,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "scale",
+      "label": "放大倍率",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": false,
+      "advanced": true,
+      "bind": {
+        "kind": "widget",
+        "node_id": 5,
+        "widget_index": 0
+      },
+      "default": 2
+    },
+    {
+      "port": "seed",
+      "label": "随机种子",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": false,
+      "advanced": true,
+      "bind": {
+        "kind": "widget",
+        "node_id": 5,
+        "widget_index": 1
+      },
+      "default": 666
+    }
+  ],
+  "outputs": [
+    {
+      "port": "video",
+      "label": "超分视频",
+      "type": "material.video",
+      "direction": "out",
+      "required": false,
+      "advanced": false,
+      "bind": {
+        "kind": "artifact",
+        "node_id": 30
+      }
+    }
+  ]
+}

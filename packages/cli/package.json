@@ -1,0 +1,19 @@
+{
+    "name":  "@acp/cli",
+    "version": "0.6.0",
+    "license": "MIT",
+    "type":  "module",
+    "description":  "ACP machine-protocol CLI client (stdout=pure JSON, stderr=logs, semantic exit codes)",
+    "bin":  {
+                "acp":  "../../bin/acp.mjs"
+            },
+    "scripts":  {
+                    "start":  "tsx src/index.ts"
+                },
+    "dependencies":  {
+                         "@acp/runtime": "workspace:*",
+                         "@acp/contract":  "workspace:*",
+                         "@acp/sdk":  "workspace:*",
+                         "zod":  "4.6.7"
+                     }
+}

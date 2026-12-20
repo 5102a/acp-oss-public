@@ -1,0 +1,9 @@
+// Used only by `node --import tsx` test runs from the repo root (tsx auto-discovers this file).
+// Web .tsx components rely on the automatic JSX runtime (see apps/web/tsconfig.json); without it, tests that import them fail with
+// "React is not defined". Package builds and `pnpm typecheck` keep using the per-package tsconfig files.
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "jsx": "react-jsx"
+  }
+}

@@ -1,0 +1,143 @@
+/* Timeline editor (video node panel). Tracks and clips are ds Cards, buttons and inputs are ds, the source picker and the fullscreen
+   view are ds Dialogs. This file only lays the parts out. */
+
+.timeline-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--c-s-5);
+  min-width: 0;
+  color: var(--c-text);
+  font-size: var(--c-fs-small);
+}
+
+.timeline-clip-title {
+  display: flex;
+  align-items: center;
+  gap: var(--c-s-4);
+}
+
+.timeline-head .ds-btn {
+  margin-left: auto;
+}
+
+.timeline-title {
+  font-weight: var(--c-fw-strong);
+}
+
+.timeline-count {
+  color: var(--c-text-3);
+}
+
+.timeline-tracks {
+  max-height: 40vh;
+  overflow: auto;
+}
+
+.timeline-track {
+  min-width: 0;
+}
+
+.timeline-track-head {
+  margin-bottom: var(--c-s-4);
+}
+
+.timeline-track-head b {
+  margin-right: auto;
+}
+
+.timeline-clips {
+  display: flex;
+  gap: var(--c-s-3);
+  min-width: 0;
+  overflow: auto;
+  padding-bottom: var(--c-s-2);
+}
+
+.timeline-clip {
+  display: flex;
+  flex: 0 0 16rem;
+  flex-direction: column;
+  gap: var(--c-s-3);
+  min-width: 0;
+  background: var(--c-surface-sunk);
+}
+
+.timeline-clip-title span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.timeline-editor .timeline-num {
+  width: 8ch;
+  padding-inline: var(--c-s-3);
+}
+
+.timeline-add-clip {
+  margin-top: var(--c-s-3);
+}
+
+.timeline-source-list {
+  max-height: 40vh;
+  overflow: auto;
+}
+
+.timeline-source-list .ds-btn {
+  justify-content: flex-start;
+  height: auto;
+  min-height: var(--c-ctl-h-sm);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.timeline-preview {
+  width: 100%;
+  max-height: 30vh;
+  object-fit: contain;
+  border-radius: var(--c-r-well);
+  background: var(--c-preview);
+}
+
+/* Fullscreen view: the wide dialog stretches to the page width and the tracks get the room */
+.ds-dialog.timeline-fs {
+  width: min(var(--c-wrap-max), 100%);
+  height: 100%;
+}
+
+.timeline-fs .timeline-tracks {
+  max-height: none;
+  min-height: 40vh;
+}
+
+.timeline-fs .timeline-clip {
+  flex-basis: 20rem;
+}
+
+.timeline-fs .timeline-preview {
+  max-height: 45vh;
+}
+
+.timeline-parameter-fields { min-width: 0; border: 0; margin: 0; padding: 0; }
+
+.ds-dialog.timeline-fs { width:100%; max-width:100%; height:100%; max-height:100%; border-radius:var(--c-r-block); }
+.timeline-fs .ds-dialog-body { padding:0; min-height:0; }
+.timeline-fs .ds-dialog-header { padding:var(--c-s-4) var(--c-s-8); }
+.timeline-editor { gap:var(--c-s-4); }
+
+.timeline-fs .ds-dialog-body { overflow:hidden; display:flex; flex-direction:column; }
+.timeline-fs .timeline-editor,.timeline-fs .editing-timeline { height:100%; min-height:0; }
+.timeline-fs .edit-workbench-head,.timeline-fs .edit-toolbar,.timeline-fs .editing-timeline>p { flex-shrink:0; }
+.timeline-fs .edit-workbench-top { flex:1; height:auto; min-height:0; }
+.timeline-fs .edit-sequence { flex:0 0 auto; max-height:32vh; }
+.timeline-fs .edit-workbench-head { padding-block:var(--c-s-4); }
+
+.timeline-fs .ds-dialog-head { padding:var(--c-s-6) var(--c-s-28) var(--c-s-6) var(--c-s-8); }
+.timeline-fs .ds-dialog-head .edit-workbench-head { padding:0; border:0; flex:1; }
+
+.timeline-fs .edit-sequence { max-height:38vh; }
+
+.timeline-fs .ds-dialog-head.is-deck { display:flex; align-items:center; }
+.timeline-fs .edit-workbench-title { flex:1; white-space:nowrap; }
+.timeline-fs .edit-workbench-title strong { overflow:hidden; text-overflow:ellipsis; }

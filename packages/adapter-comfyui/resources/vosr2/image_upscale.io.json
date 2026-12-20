@@ -1,0 +1,59 @@
+{
+  "inputs": [
+    {
+      "port": "image",
+      "label": "原始图片",
+      "type": "material.image",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 2,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "scale",
+      "label": "放大倍率",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": false,
+      "advanced": true,
+      "bind": {
+        "kind": "widget",
+        "node_id": 11,
+        "widget_index": 0
+      },
+      "default": 3
+    },
+    {
+      "port": "seed",
+      "label": "随机种子",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": false,
+      "advanced": true,
+      "bind": {
+        "kind": "widget",
+        "node_id": 11,
+        "widget_index": 1
+      },
+      "default": 666
+    }
+  ],
+  "outputs": [
+    {
+      "port": "image",
+      "label": "超分图片",
+      "type": "material.image",
+      "direction": "out",
+      "required": false,
+      "advanced": false,
+      "bind": {
+        "kind": "artifact",
+        "node_id": 1
+      }
+    }
+  ]
+}

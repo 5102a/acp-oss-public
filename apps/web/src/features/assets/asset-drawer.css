@@ -1,0 +1,31 @@
+/*
+ * Layout of the asset and subject browsers the canvas rail opens (AssetDrawer.tsx). The frame's position and the veil behind it stay with the
+ * canvas shell (.tb-drawer in toolbar.css / canvas-theme.css, z-index above the shell's own layers); everything inside is ds-* components.
+ * .ad-frame only gives that frame the surface of a ds Dialog until the canvas shell moves it onto ds Dialog (shared_changes_needed).
+ */
+.studio .tb-drawer.ad-frame { border: var(--c-bw) solid var(--c-border); border-radius: var(--c-r-drawer); background: var(--c-surface-1); box-shadow: var(--c-shadow-drawer); color: var(--c-text); font-family: var(--c-font-sans); }
+.studio .tb-drawer.ad-frame { display: flex; flex-direction: column; }
+.ad-head { display: flex; align-items: center; justify-content: space-between; gap: var(--c-s-5); padding-bottom: var(--c-s-5); }
+.ad-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--c-s-5) var(--c-s-6); padding: var(--c-pad-page); }
+.ad-search { position: relative; flex: 1 1 calc(var(--c-s-28) * 3); min-width: calc(var(--c-s-28) * 2); }
+.ad-search .ds-input { padding-right: var(--c-s-16); }
+.ad-search-clear { position: absolute; top: 50%; right: var(--c-s-2); transform: translateY(-50%); }
+.ad-tools { display: flex; align-items: center; gap: var(--c-s-1); }
+.ad-body { flex: 1; min-height: var(--c-s-0); }
+.ad-grid { padding-bottom: var(--c-s-5); }
+.ad-card { display: flex; flex-direction: column; gap: var(--c-s-4); cursor: grab; user-select: none; }
+.ad-thumb { position: relative; }
+.ad-thumb-icon { display: grid; place-items: center; width: 100%; height: 100%; color: var(--c-text-3); }
+.ad-card-select { position: absolute; top: var(--c-s-3); left: var(--c-s-3); background: var(--c-scrim); }
+.ad-card-select.is-primary { background: var(--c-accent); }
+.ad-info { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--c-s-3); min-width: 0; }
+.ad-label { flex: 1; min-width: 0; overflow: hidden; font-size: var(--c-fs-small); text-overflow: ellipsis; white-space: nowrap; }
+.ad-desc { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.ad-traits { display: flex; flex-wrap: wrap; gap: var(--c-s-2); }
+.ad-actions { margin-top: auto; }
+.ad-foot { justify-content: space-between; border-top: var(--c-bw) solid var(--c-border-soft); }
+@media (max-width: 640px) {
+  .ad-controls { padding: var(--c-pad-page-narrow); }
+}
+.studio .tb-browser-backdrop.is-resource-dragging ~ .ad-frame .ad-card { pointer-events: auto; }
+.ad-preview { display: block; width: 100%; height: auto; padding: 0; cursor: zoom-in; }

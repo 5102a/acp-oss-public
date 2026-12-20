@@ -1,0 +1,125 @@
+{
+  "inputs": [
+    {
+      "port": "character_a",
+      "label": "character_a",
+      "type": "material.image",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 470,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "character_b",
+      "label": "character_b",
+      "type": "material.image",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 475,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "character_c",
+      "label": "character_c",
+      "type": "material.image",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 601,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "scene",
+      "label": "scene",
+      "type": "material.image",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 600,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "prompt",
+      "label": "prompt",
+      "type": "scalar.text",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 485,
+        "widget_index": 1
+      }
+    },
+    {
+      "port": "aspect_ratio",
+      "label": "aspect_ratio",
+      "type": "scalar.text",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 13,
+        "widget_index": 0
+      },
+      "default": "1:1 (Square)"
+    },
+    {
+      "port": "megapixels",
+      "label": "megapixels",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 13,
+        "widget_index": 1
+      },
+      "default": 1
+    },
+    {
+      "port": "seed",
+      "label": "seed",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 482,
+        "widget_index": 2
+      },
+      "default": 0
+    }
+  ],
+  "outputs": [
+    {
+      "port": "image",
+      "label": "image",
+      "type": "material.image",
+      "direction": "out",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "artifact",
+        "node_id": 461
+      }
+    }
+  ]
+}

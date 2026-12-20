@@ -1,0 +1,404 @@
+{
+  "foundations": {
+    "design-system/Button.tsx#Button": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/Button.tsx#IconButton": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/Card.tsx#Card": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/Card.tsx#ContentCard": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Chip.tsx#StatusChip": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/Chip.tsx#ToggleTag": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/Composition.tsx#DescriptionList": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Composition.tsx#ActionBar": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Composition.tsx#Stack": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/Composition.tsx#Inline": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/Composition.tsx#Toolbar": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Composition.tsx#FormGrid": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Composition.tsx#CardGrid": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Composition.tsx#CardFooter": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Composition.tsx#FormSection": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/CopyText.tsx#CopyText": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Feedback.tsx#ToneGlyph": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/Feedback.tsx#Alert": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Feedback.tsx#Disc": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/Feedback.tsx#EmptyState": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Feedback.tsx#Loading": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/Feedback.tsx#Skeleton": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/Form.tsx#Field": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Form.tsx#Input": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/Form.tsx#Textarea": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/Form.tsx#Select": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/Form.tsx#Checkbox": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/Form.tsx#RadioGroup": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Form.tsx#Radio": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/Form.tsx#Switch": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/glyphs.tsx#StateGlyph": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/glyphs.tsx#InfoGlyph": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/glyphs.tsx#WarnGlyph": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/glyphs.tsx#LockGlyph": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/Layout.tsx#Page": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Layout.tsx#PageHeader": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Layout.tsx#Section": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Layout.tsx#Tally": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Layout.tsx#TallyRow": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Layout.tsx#Paper": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Layout.tsx#PaperRows": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Layout.tsx#HumanOnly": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/ListPreferences.tsx#ListPreferencesProvider": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/ListPreferences.tsx#ListDisplayMenu": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Media.tsx#Groove": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Media.tsx#MediaFrame": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Media.tsx#Turntable": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/MediaInfo.tsx#MediaInfoLine": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/MediaPlayer.tsx#AudioPlayer": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/MediaPlayer.tsx#VideoPlayer": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Menu.tsx#Menu": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Overlays.tsx#Drawer": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Overlays.tsx#DrawerSection": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Overlays.tsx#Dialog": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Overlays.tsx#DetailDisclosure": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Overlays.tsx#ConfirmProvider": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Pagination.tsx#Pagination": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/PipelineView.tsx#JobGlyph": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/PipelineView.tsx#PipelineView": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/PipelineView.tsx#PipelineJobs": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Rail.tsx#Rail": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Rail.tsx#RailGroup": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Rail.tsx#RailItem": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/ScoreMeter.tsx#ScoreMeter": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Skin.tsx#SkinMenu": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/StatusIllustration.tsx#StatusIllustration": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/Steps.tsx#Steps": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Table.tsx#Table": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Table.tsx#Th": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/Table.tsx#Td": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/Tabs.tsx#Tabs": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Timeline.tsx#Timeline": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Timeline.tsx#TimelineTrack": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Timeline.tsx#TimelineRange": {
+      "layer": "atomic",
+      "reason": "单一控件、视觉元素或最小布局能力，不理解业务数据和流程。"
+    },
+    "design-system/Timeline.tsx#TimelineRuler": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Toast.tsx#ToastProvider": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Toast.tsx#DesignSystemProvider": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "design-system/Tooltip.tsx#Tooltip": {
+      "layer": "common",
+      "reason": "组合原子控件、布局与交互，使用内容插槽或展示数据，不执行业务请求。"
+    },
+    "UiIcon.tsx#UiIcon": {
+      "layer": "atomic",
+      "reason": "全站唯一图标入口，封装已有 Lucide 图标与统一尺寸、描边和可访问属性。"
+    },
+    "lazy-recovery.tsx#LazyErrorBoundary": {
+      "layer": "common",
+      "reason": "全站懒加载与错误恢复的公共边界；只处理载入失败和重试提示，不理解业务实体或执行规则。"
+    },
+    "lazy-recovery.tsx#LazySuspense": {
+      "layer": "common",
+      "reason": "全站懒加载与错误恢复的公共边界；只处理载入失败和重试提示，不理解业务实体或执行规则。"
+    },
+    "design-system/QuickSelect.tsx#QuickSelect": {
+      "layer": "common",
+      "reason": "统一紧凑选择器，由共享Select消费标签、选项与受控值；没有模型或节点业务语义。"
+    },
+    "design-system/FormPopover.tsx#FormPopover": {
+      "layer": "common",
+      "reason": "统一锚定表单的定位、表面、焦点与关闭策略；外部点击保留草稿，内容和提交回调由业务提供。"
+    }
+  },
+  "businessModules": {
+    "shared-business": "工作台装配、媒体元数据、素材引用、模板和编辑器控制；通用外观消费设计系统，工作区服务和资源身份保留业务侧。",
+    "assets": "素材分类、保留期限、素材包、候选、资产引用与风格规则由素材模块组装。",
+    "board": "待办种类、跳转来源及不完整证据判断由总览模块负责。",
+    "canvas": "节点坐标、端口、连线、缩放、命中区和事件传播属于画布几何；外壳控件复用公共组件。",
+    "chat": "技能路由和能力选择属于业务配置，表单和反馈使用公共组件。",
+    "distribution": "内容与发行入口两轴、冻结版本、评审证据和准出门禁属于发行业务。",
+    "image": "来源核验、候选选版、蒙版、像素比较、冻结输入与生成幂等属于图片业务。",
+    "music": "歌曲版本、听审、渲染、发行与人工决定由音乐模块持有。",
+    "mv": "画幅、分镜、费用、返修及人工确认由 MV 业务组装。",
+    "navigation": "菜单路径、模块装配和导航可用性属于工作台业务，导航外观使用公共组件。",
+    "node-ops": "节点端口、能力、连线覆盖、生成参数与执行资格由节点业务处理。",
+    "planning": "策划产物、冻结摘要、审核资格、批准后果和恢复属于策划业务。",
+    "projects": "项目生命周期、保护引用、归档与删除权限属于项目业务。",
+    "prompts": "提示词来源、资产保存、反推模型资格和图片创建属于提示词业务。",
+    "singers": "歌手身份、声音、形象确认与复用规则由歌手模块组装。",
+    "skills": "技能定义、启停、内置副本与命令口令属于技能业务。",
+    "sop-wizard": "分步状态、MV 帧率、人声、歌词、口型、费用和人工门禁留在制作向导。",
+    "system": "模型配置、连接测试、后端资格、余额与绑定证据属于系统业务。",
+    "tasks": "任务订阅、分页、时间、费用来源、取消及恢复权限属于任务业务。",
+    "video": "镜头、剪辑、字幕、音轨、导出和两阶段确认属于视频业务。",
+    "workbench": "跨创作工作区的资源与运行上下文由业务层装配。",
+    "workflows": "工作流版本、IO schema、端口校验、绑定、修订和串行保存属于工作流业务。",
+    "timeline": "跨业务复用的剪辑、帧时间、源片预览与另存版本；复用现有图保存和本地导出，不推进人工门禁。",
+    "screenwriting": "编剧项目、导入来源、分阶段写作、文档版本、类型评测与固定版本引用属于编剧业务；外观与表单使用共享设计组件。"
+  },
+  "nativeTemplates": [
+    {
+      "file": "scripts/showcase_navigation.py",
+      "name": "native_skin_head",
+      "anchor": "def native_skin_head(",
+      "module": "design-system",
+      "layer": "common",
+      "responsibility": "原生页面共用的皮肤资源与模式控制注入；遵循同一令牌和偏好协议。"
+    },
+    {
+      "file": "packages/runtime/resources/music-library/index.html",
+      "name": "MusicLibraryPage",
+      "anchor": "<html",
+      "module": "music",
+      "layer": "business",
+      "responsibility": "原生创作曲库装配筛选、歌曲表、表单和试听详情；业务请求与消息来源校验保留原模板。"
+    },
+    {
+      "file": "packages/runtime/resources/music-library/index.html",
+      "name": "MusicLibraryPlayer",
+      "anchor": "function mediaPlayer(",
+      "module": "music",
+      "layer": "business",
+      "responsibility": "原生曲库音频控件组合；保留已有媒体对象、队列和播放状态，不因皮肤重建。"
+    },
+    {
+      "file": "scripts/build_artist_homepage.py",
+      "name": "generate_artist_homepage",
+      "anchor": "def generate_artist_homepage(",
+      "module": "singers",
+      "layer": "business",
+      "responsibility": "歌手作品和品牌资产页面的业务组装；公共卡片、按钮和布局类来自同一设计系统。"
+    },
+    {
+      "file": "scripts/build_showcase_html.py",
+      "name": "generate_html",
+      "anchor": "def generate_html(",
+      "module": "music",
+      "layer": "business",
+      "responsibility": "播放展示页的作品记录、导航、播放器和只读资料弹层组装；保留播放队列与媒体对象。"
+    }
+  ]
+}

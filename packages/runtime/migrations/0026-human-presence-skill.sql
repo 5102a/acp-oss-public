@@ -1,0 +1,4 @@
+-- Register the text-only companion once; never overwrite customized entries.
+INSERT OR IGNORE INTO skills (skill_id,slash_cmd,slash_aliases_json,name,category,blurb,description,prompt_template,task_types_json,edit_scenes_json,default_workflow_ids_json,applicable_roles_json,applicable_nodes_json,capability_ids_json,routing_rules_json,routing_status,source_ref,is_builtin,enabled,updated_at)
+SELECT 'human-presence','活人感','["人物自然化","human-presence"]','人物活人感提示词','style','人物视觉提示词自然化、范围保护与冲突审查','辅助图像与视频人物的外貌、着装、表情、视线和动作提示词；文章文风使用 humanizer','在允许范围内优化人物视觉描述；保留身份、风格、场景与动作约束，检查最终文本；不自动生成媒体。','[]','[]','{}','["stylist","director","writer","judge"]','["agent.stylist","agent.director","agent.writer","material.text"]','["agent.style","agent.direction"]','[]','draft','.agents/skills/human-presence/SKILL.md',1,1,'2026-10-07T00:00:00.000Z'
+WHERE EXISTS (SELECT 1 FROM skills);

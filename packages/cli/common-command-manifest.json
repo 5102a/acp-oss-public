@@ -1,0 +1,776 @@
+[
+  {
+    "command": "screenwriting list",
+    "usage": "screenwriting list",
+    "description": "列出可持续维护的编剧项目；产物默认长期进入素材库",
+    "effect": "read"
+  },
+  {
+    "command": "screenwriting create",
+    "usage": "screenwriting create --input-file <request.json>",
+    "description": "创建编剧项目，支持MV、短片、长篇影视、短视频、短剧、漫剧、小说；按idempotency_key恢复",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "screenwriting get",
+    "usage": "screenwriting get <project_id>",
+    "description": "读取编剧项目、大纲正文版本、评测及跨模块引用",
+    "effect": "read"
+  },
+  {
+    "command": "screenwriting read",
+    "usage": "screenwriting read <project_id> <document_id> [--version <n>]",
+    "description": "读取指定编剧文档版本原文；省略version读取最新版本",
+    "effect": "read"
+  },
+  {
+    "command": "screenwriting calls",
+    "usage": "screenwriting calls <project_id>",
+    "description": "核对编剧原请求、模型回复、失败原因和素材；失败不盲目重投",
+    "effect": "read"
+  },
+  {
+    "command": "screenwriting save",
+    "usage": "screenwriting save <project_id> --input-file <request.json>",
+    "description": "保存正文为新版本，核对expected_revision并保留旧稿；默认长期素材",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "screenwriting import",
+    "usage": "screenwriting import <project_id> --input-file <request.json>",
+    "description": "解析已登记的TXT、Markdown、DOCX或PDF资料并保留原文件；跨项目须使用资产",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "screenwriting generate",
+    "usage": "screenwriting generate <project_id> --input-file <request.json>",
+    "description": "按工业化阶段生成、定向改稿或续写；复用文本队列与费用准入，保留原调用；不代确认制作",
+    "effect": "external_model"
+  },
+  {
+    "command": "screenwriting review",
+    "usage": "screenwriting review <project_id> --input-file <request.json>",
+    "description": "发展编辑与独立连续性复核按类型多维评测；核验逐字原文证据，绑定当前版本，不能代替人工确认",
+    "effect": "external_model"
+  },
+  {
+    "command": "screenwriting reuse",
+    "usage": "screenwriting reuse <project_id> --input-file <request.json>",
+    "description": "引用已选入资产库的固定剧本版本；正式制作须当前评测通过，目标模块仍需用户确认",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "music-workspace run",
+    "usage": "music-workspace run <project_id> [--input-file <request.json>] [--resume <task_id>] [--max-minutes <minutes>] [--confirm <token>] [--freeze <freeze_sha256>]",
+    "description": "普通歌曲候选一条命令准备、报价/提交、核原任务来源并登记歌曲版本；kind=instrumental 使用仅含曲式标签的冻结输入，按写谱（付费）、声部转换（CPU免费）、音频（付费）三个原任务顺序执行及续跑，保留原谱/转换证据/无损音频；成功写谱不占3个音频版本额度。沿用项目唯一Song，不默认完整创作档案或审稿；只渲染这首歌最新创作冻结的 brief 和歌词（命令读出最新冻结并随请求带上 freeze_sha256；内容不一致 CREATIVE_MISMATCH、还没冻结 CREATIVE_NOT_FROZEN，都是退出码2并带修法）；站点：国际站就绪的绑定优先，国内站只作后备——只有确定的拒绝（准备阶段/提交被拒且还没有云端任务、云端因余额不足拒绝）才改用国内站，结果未知从不换站，结果的 site 写明实际站点和原因（国际站不可用（原因），改用国内站 / 国际站原生链路未启用，使用国内站）；Runtime 重启或维护排空时等待并重试（ACP_RUNTIME_RETRY_MAX_MIN，默认10分钟），续跑沿用原任务与提交键（提交结果未知而读不到Job时同键重提，Runtime按提交键去重，不会重复生成），不自动选版、定稿或发行；回执默认写在本机用户目录 ~/.acp/run-receipts（ACP_RUN_RECEIPTS_DIR 可改；ACP_DATA_DIR/run-receipts 和检出目录 .workbench 里的旧回执仍可续跑）",
+    "effect": "paid"
+  },
+  {
+    "command": "video-workspace run",
+    "usage": "video-workspace run [project_id] [--input-file <request.json>] [--resume <task_id>] [--max-minutes <minutes>] [--confirm <token>]",
+    "description": "一条命令准备、报价/提交并读取单镜视频候选；reference_video模式固定source图片与reference_video视频的素材ID和SHA；绑定prompt_mode=auto_reference时prompt必须留空，captioner先在云端改写用户文字，direct直接使用文字；reference_video且direct（提示词端口直送H3，没有自动描述节点）的动作迁移路线必须带智能体自己按h3-prompt-writing六段模板写好的prompt（prompt_format=standard，参考位Picture 1源图片、Video 1参考视频、Audio 1参考视频原音），平台不代写、不调用模型，缺prompt会在付费前被拒绝。省略项目时创建作品，自动补镜头名和seed并回传。Runtime 重启或维护排空时等待并重试（ACP_RUNTIME_RETRY_MAX_MIN，默认10分钟）。续跑保持原请求（回执默认写在本机用户目录 ~/.acp/run-receipts，ACP_RUN_RECEIPTS_DIR 可改，ACP_DATA_DIR/run-receipts 和检出目录 .workbench 里的旧回执仍可续跑）；提交结果未知而读不到Job时用同一提交键重提（Runtime按提交键去重，不会重复生成）；不自动选版",
+    "effect": "paid"
+  },
+  {
+    "command": "image-workspace run",
+    "usage": "image-workspace run [project_id] [--input-file <request.json>] [--resume <task_id>] [--max-minutes <minutes>] [--confirm <token>]",
+    "description": "一条命令准备、报价/提交、等待并返回图片候选；调试生成带 output_purpose=debug（作品不进任何列表，按ID读取，产物保留7天）；局部编辑带 source_material_id 和 mask_material_id（同尺寸黑白 PNG，白色为编辑区域），放大显式选 mode=upscale 的 binding_id 并带源图；公开局部编辑输出须试看，不保证区域外像素完全不变；输入必须带 aspect（9:16 / 16:9 / 1:1，先问用户），缺少时不创建作品、不生成（退出码2，next.actor=agent）；同模式绑定按 Runtime 返回的可用积分从多到少选择，单站欠费自动跳过，明确拒绝且未创建任务时才尝试下一站、本机 ComfyUI（region 为 local，免费）是最后的后备，输入 region:\"local\" 或本机 binding_id 只用本机、不回退云端（结果的 site 记录区域与原因），同一站点有两个就绪绑定则拒绝并要求指定 binding_id；每个作品最多成功生成12张（IMAGE_WORK_CAP，退出码28）。不提供project_id时创建作品，每次新调用独立生成。Runtime 重启或维护排空时等待并重试（ACP_RUNTIME_RETRY_MAX_MIN，默认10分钟）。--resume读取本地原请求（回执默认写在本机用户目录 ~/.acp/run-receipts，ACP_RUN_RECEIPTS_DIR 可改，ACP_DATA_DIR/run-receipts 和检出目录 .workbench 里的旧回执仍可续跑）并向Runtime查原任务；提交结果未知而读不到Job时用同一提交键重提（Runtime按提交键去重，不会重复生成）；不自动选版",
+    "effect": "paid"
+  },
+  {
+    "command": "workflows sources",
+    "usage": "workflows sources --input-file <source-query.json>",
+    "description": "按 workflow_id 和固定 revision 查找各项目中的来源及文档 SHA；只查询，不复制",
+    "effect": "read"
+  },
+  {
+    "command": "workflows import-library",
+    "usage": "workflows import-library <project_id> --input-file <import.json>",
+    "description": "把来源项目的固定工作流修订导入目标项目；核验 expected_doc_sha256，保留工作流 ID 和修订，已有相同内容返回 already_present",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "distribution list",
+    "usage": "distribution list [--delivery-id <delivery_id>]",
+    "description": "读取已持久化的跨次分发历史，可按交付 ID 过滤，不重新分发",
+    "effect": "read"
+  },
+  {
+    "command": "release-eval standards",
+    "usage": "release-eval standards",
+    "description": "读取五类内容和三类入口的独立准出固定条件",
+    "effect": "read"
+  },
+  {
+    "command": "release-eval start",
+    "usage": "release-eval start --input-file <delivery.json>",
+    "description": "生产完成后冻结成品和发布版本，完整解码并生成独立评审任务；幂等键相同只续跑，无上传/发布/云端调用",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "release-eval prepare",
+    "usage": "release-eval prepare <candidate_id>",
+    "description": "续跑冻结版本技术准备，不重新生产、不覆盖报告",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "release-eval get",
+    "usage": "release-eval get <candidate_id>",
+    "description": "读取独立双轴报告、原始结论、证据和来源回执",
+    "effect": "read"
+  },
+  {
+    "command": "release-eval list",
+    "usage": "release-eval list [--work-title <作品名>] [--limit <数量>] [--offset <偏移>]",
+    "description": "分页读取成品准出报告摘要",
+    "effect": "read"
+  },
+  {
+    "command": "release-eval packet",
+    "usage": "release-eval packet <candidate_id> <assignment_id>",
+    "description": "读取无生产提示词、旧评分和偏好的独立评审任务包",
+    "effect": "read"
+  },
+  {
+    "command": "release-eval observations",
+    "usage": "release-eval observations <candidate_id> <assignment_id>",
+    "description": "只读本独立任务原生观察回执，不返回其他Agent结论；未知结果只对账不重发",
+    "effect": "read"
+  },
+  {
+    "command": "release-eval observe",
+    "usage": "release-eval observe <candidate_id> --input-file <observation.json>",
+    "description": "通过已登记Provider直接观察完整成品音画，走付费闸门；默认同任务素材只发一次；用户明确接受重复计费后可用原回执SHA补唯一未知窗，成功窗不重发，不使用OMP",
+    "effect": "external_model"
+  },
+  {
+    "command": "release-eval record",
+    "usage": "release-eval record <candidate_id> --input-file <receipt.json>",
+    "description": "核验原始评审CAS字节与冻结后fork-none独立Codex任务的真实最终回执，生产者不能自评，不可覆盖结论",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "release-eval check",
+    "usage": "release-eval check --input-file <snapshot.json>",
+    "description": "核验同版内容质量及当前平台入口均通过；缺证据/不合格退出2，上传前拦截",
+    "effect": "read"
+  },
+  {
+    "command": "distribution attention-rubric",
+    "usage": "distribution attention-rubric",
+    "description": "读取发布前吸引力评测的固定维度、锚点和试行门槛",
+    "effect": "read"
+  },
+  {
+    "command": "distribution attention-list",
+    "usage": "distribution attention-list [--work-title <作品名>] [--limit <数量>] [--offset <偏移>]",
+    "description": "分页读取每个发布快照的最新评测摘要与封面素材ID",
+    "effect": "read"
+  },
+  {
+    "command": "distribution attention-get",
+    "usage": "distribution attention-get <evaluation_id>",
+    "description": "读取持久评测并按当前规则复核",
+    "effect": "read"
+  },
+  {
+    "command": "materials list",
+    "usage": "materials list",
+    "description": "列出原子任务素材数组，元素为 MaterialView；等价于旧版裸 materials 入口",
+    "effect": "read"
+  },
+  {
+    "command": "music-eval strategy-check",
+    "usage": "music-eval strategy-check [--input-file <JSON>]",
+    "description": "只读核对新歌策略生效范围、汽水唯一发行入口、独家代理全网分发和30秒MV默认；不改变历史作品或接受合同",
+    "effect": "read"
+  },
+  {
+    "command": "production-media mv-excerpt-render",
+    "usage": "production-media mv-excerpt-render --job-root <directory> --input-file <excerpt.json> --out <new-relative-directory>",
+    "description": "用已有镜头片段和正式音轨在本机装配约 30 秒竖屏 MV（9:16）：核验源 SHA 与完整解码，输出 video.mp4、封面、PCM 与仅存草稿的抖音交接包（douyin-draft-handoff.json）；无上传、发布或付费。输出目录须是 job-root 内尚不存在的新目录",
+    "effect": "local_write"
+  },
+  {
+    "command": "tasks list",
+    "usage": "tasks list",
+    "description": "读取全部原子任务，输出 TaskView 数组；不轮询、不提交任务。",
+    "effect": "read"
+  },
+  {
+    "command": "leases list",
+    "usage": "leases list [--scope <scope>] [--all]",
+    "description": "只读：Runtime 里的驱动租约，即现在谁在驱动哪个长流程（一首歌的 music-workspace auto、一次 mv auto、自拟的 <kind>:<id>）。每条有 scope、持有者 holder、租约号 lease_id、acquired_at、heartbeat_at、expires_at 和 state（live 有效 / expired 已过期可被接管）。租约是协作约定：持有者定时心跳，停了就到期，别的驱动才能接手。",
+    "effect": "read"
+  },
+  {
+    "command": "leases get",
+    "usage": "leases get <scope>",
+    "description": "只读：一个 scope 现在是谁在驱动。lease 为 null 表示没人持有（可以放心开始）；state=expired 表示持有者已停止心跳、租约到期，下一个 acquire 会接管。开始长流程前先看它，避免与别的 Agent 或别的机器重复驱动同一首歌/同一次 MV。",
+    "effect": "read"
+  },
+  {
+    "command": "leases acquire",
+    "usage": "leases acquire <scope> [--holder <label>] [--ttl-seconds <seconds>]",
+    "description": "为一个长流程拿驱动租约：scope 空闲或租约已过期就归你（返回 lease_id 与 expires_at）；被别的持有者占着且未过期则不拿，退出 24 并在 current_holder 写明是谁。通常不用手动拿：music-workspace auto 和 mv auto 自己拿、自己心跳、结束时释放；这条给自己编排的长流程（非 auto）用，用完必须 leases release。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "leases heartbeat",
+    "usage": "leases heartbeat <lease_id> [--ttl-seconds <seconds>]",
+    "description": "为自己持有的租约续期（从现在起再有效 ttl 秒）。租约号不存在（已释放，或过期后被别的驱动接管）返回 TASK_NOT_FOUND（退出 4）：这时停止推进这个流程，leases get <scope> 看现在是谁在驱动。过期但没人接管的租约仍可续期。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "leases release",
+    "usage": "leases release <lease_id>",
+    "description": "释放一个租约，让别的驱动立刻能拿。幂等：租约已不存在（已释放，或过期后被接管）也退出 0，released:false。租约号取自 leases acquire 的结果或 leases list；持有者进程已死又等不及到期时，可用 list 里的 lease_id 释放它。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "runs list",
+    "usage": "runs list [--status <status>] [--command <command>] [--subject <id>] [--holder <label>] [--since <time>] [--limit <n>]",
+    "description": "只读：Runtime 记录的操作运行，即哪条长命令（spec 里 mode 为 job 的命令，如 music-workspace auto、mv auto、music-workspace run、media-review run）在跑、怎么结束的，最新的在前。每条有 run_id、command、argv（已隐去 token/secret/credential/cookie 等值）、subject、holder、host、pid、lease_id、status、exit_code、exit_class、error_code、fix_code、next（actor/action/command/detail）、result（小体量摘要）、started_at / heartbeat_at / finished_at。换 Agent、换 shell、换机器接手前先看它：谁在跑、上次怎么结束、下一步是什么。",
+    "effect": "read"
+  },
+  {
+    "command": "runs get",
+    "usage": "runs get <run_id>",
+    "description": "只读：一次操作运行的完整记录。status=running 表示进程还在心跳；abandoned 表示心跳已停（进程被杀、机器断电或失联），这次运行没有结果，按它的 command/argv 重跑或 acp leases get 查谁在驱动；已结束的运行读 exit_class 和 next：next.command 是命令当时给出的下一步（含 token 的参数已隐去为 <redacted>，要续跑用原命令重跑）。run_id 取自 runs list。",
+    "effect": "read"
+  },
+  {
+    "command": "autopilot estimate",
+    "usage": "autopilot estimate --input-file <brief.json>",
+    "description": "只读：一份制作需求（MV 或漫剧的 brief）开工后最多会花多少：模型调用次数上限、MV 关键帧张数上限、漫剧本集预算上限和逐项区间，以及用户点「确认费用并开工」时确认的就是这份上限（digest 绑定需求和费率卡）。估算不是报价：MV 的视频生成报价在用户确认分镜时才单独给出。",
+    "effect": "read"
+  },
+  {
+    "command": "autopilot create",
+    "usage": "autopilot create --input-file <brief.json> [--idempotency-key <key>]",
+    "description": "创建一个制作草稿（MV 或漫剧）：建好就出现在「制作」页的列表里，状态 draft，等用户在页面上看估算后点「确认费用并开工」才会开工；Agent 能建草稿，不能确认。同一个幂等键同一份需求返回已有制作（reused:true），同键不同需求被拒绝；同一首歌同一画幅已有未结束的 MV 制作也被拒绝。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "autopilot list",
+    "usage": "autopilot list [--state <state>] [--kind <mv|drama>] [--limit <n>]",
+    "description": "只读：制作列表，最新的在前。每条有 production_id、种类、标题、状态、它在等什么（waiting_kind / waiting_label）和关联的歌曲、项目、运行。找「需要我」的制作用 --state waiting_user；换 Agent 接手前先看它。",
+    "effect": "read"
+  },
+  {
+    "command": "autopilot get",
+    "usage": "autopilot get <production_id> [--until-change] [--max-minutes <n>] [--interval <秒>]",
+    "description": "只读：一个制作的完整状态：新 MV 为 9 步，历史 MV 和短剧为 8 步，各步含作业行、等待事项、用量和关联来源。退出码按状态：等用户 21、进行中 24、对账中 25，其余 0（已完成、失败、暂停等读 state）。加 --until-change 等到状态一变再返回。",
+    "effect": "read"
+  },
+  {
+    "command": "autopilot events",
+    "usage": "autopilot events <production_id> [--after <seq>] [--limit <n>]",
+    "description": "只读：一个制作的事件流水（只追加）：状态变化、作业开始与结果、重试和下次重试时间、告警。用 next_after 做游标接着读；has_more 为 true 时再读一次。",
+    "effect": "read"
+  },
+  {
+    "command": "autopilot drive",
+    "usage": "autopilot drive <production_id>",
+    "description": "唤醒一个制作的驱动，只此而已：它不会启动规划器本来不会启动的东西，也不替用户确认任何事。制作被环境挡住（blocked）修好后用它续跑；Runtime 每 60 秒也会自己巡检一次。草稿、暂停和已结束的制作不会被驱动（accepted:false）。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "autopilot pause",
+    "usage": "autopilot pause <production_id> [--expected-revision <n>]",
+    "description": "暂停一个制作：不再发新的作业，正在跑的作业照常收尾。用 acp autopilot resume 继续。已完成或失败的制作不能再改（409 AUTOPILOT_PRODUCTION_FINAL）。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "autopilot resume",
+    "usage": "autopilot resume <production_id> [--expected-revision <n>]",
+    "description": "继续一个暂停的制作，驱动按当前事实接着往下做；不会越过用户已经确认的步骤，也不会替用户确认。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "autopilot end",
+    "usage": "autopilot end <production_id> --reason <text> --user-words <text> [--expected-revision <n>]",
+    "description": "结束一个制作，结果记为失败（end_reason=user_ended），不能再改：必须带用户的原话，Agent 不能自己决定放弃。已经花掉的钱和已经生成的素材原样保留。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "autopilot confirm",
+    "usage": "autopilot confirm <production_id>",
+    "description": "确认费用并开工、加预算、再来一轮：只有用户本人能在「制作」页点按钮完成，CLI 一律拒绝执行（退出码 22，不发出任何请求）。先用 acp autopilot get <id> 读出现在等的是什么（waiting.kind、估算和上限），讲给用户，再请用户去页面点。",
+    "effect": "human_only"
+  },
+  {
+    "command": "health backends",
+    "usage": "health backends",
+    "description": "只读探测已配置后端及本地 GPU、云端账户可达性；不启动服务。退出 0 仅表示取得有效健康报告，仍需检查 ok 和各后端状态。",
+    "effect": "read"
+  },
+  {
+    "command": "health balance",
+    "usage": "health balance",
+    "description": "只读查询 RunningHub 国际站和国内站的账户余额（Runtime 服务端缓存 60 秒，同一时刻只查一次）；没有配置密钥的站点 configured:false，查询失败时保留上次成功读数并标 stale:true，余额未知时是 null 而不是 0。退出 0 仅表示取得有效报告，仍需检查各站 ok。",
+    "effect": "read"
+  },
+  {
+    "command": "health rh-usage",
+    "usage": "health rh-usage [--days <n>] [--project <project_id>]",
+    "description": "只读：按 RunningHub 现行计费口径统计 ACP 的 RH 币消耗（按站点、档位、用途、费率时期），核对最新回执是否仍符合费率表（status:drift 表示 RunningHub 可能又调价），给出各档位单价排序和每个工作流的档位优先级（效率优先：只比较跑成功过、运行时长与最快档相差 10% 以内的档位，再选现价最低的）。只读已保存的回执，不访问 RunningHub。",
+    "effect": "read"
+  },
+  {
+    "command": "health gpu",
+    "usage": "health gpu",
+    "description": "只读查询 ComfyUI 的 GPU 状态；有效的 degraded/ok:false 报告也退出 0，不表示 GPU 已就绪。",
+    "effect": "read"
+  },
+  {
+    "command": "graph prepare-copies",
+    "usage": "graph prepare-copies <project_id> <node_id> --input-file <copies.json>",
+    "description": "冻结同一提示词与参考素材，准备1到12份不同种子候选；输入 {count,idempotency_key}，不提交生成、不收费；返回节点分别走 graph job-submit 的报价、授权与队列。原节点与历史保留，同键恢复原批次。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "graph job-list",
+    "usage": "graph job-list <project_id> [--node-id <node_id>]",
+    "description": "列出项目 Graph Job 数组，可精确查询原节点是否已有任务，元素为 GraphJob",
+    "effect": "read"
+  },
+  {
+    "command": "graph queue-load",
+    "usage": "graph queue-load",
+    "description": "只读读取国内和国际 RunningHub 持久队列负载（排队、运行和对账），不提交任务",
+    "effect": "read"
+  },
+  {
+    "command": "graph job-events",
+    "usage": "graph job-events <job_id> [--since <seq>]",
+    "description": "读取 Graph Job 增量事件数组，元素为 GraphJobEvent；默认 since=0",
+    "effect": "read"
+  },
+  {
+    "command": "graph job-cancel",
+    "usage": "graph job-cancel <job_id>",
+    "description": "请求取消 Graph Job 并返回最新任务状态",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "workitems events",
+    "usage": "workitems events <workitem_id> [--since <seq>]",
+    "description": "读取 WorkItem 增量事件数组，元素为 RunEvent；since 是已读非负事件序号",
+    "effect": "read"
+  },
+  {
+    "command": "workitems cancel",
+    "usage": "workitems cancel <workitem_id>",
+    "description": "请求取消指定 WorkItem，返回当前 WorkItem 状态",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "workitems reconcile",
+    "usage": "workitems reconcile <workitem_id>",
+    "description": "使用持久化 provider 任务 ID 对账 unknown/reconciling WorkItem，并取回原结果；不重新提交生成",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "materials-v2 upload",
+    "usage": "materials-v2 upload --file <path> --input-file <metadata.json> [--upload-id <id>] [--chunk-size <bytes>]",
+    "description": "分片上传本地文件并登记素材；metadata 为 RegisterBinaryMaterialQuery 去掉 sha256/size_bytes（由文件计算）；stderr 返回上传 ID 和字节进度，可用原 upload-id 续传",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "uploads get",
+    "usage": "uploads get <upload_id>",
+    "description": "读取指定上传会话的 offset、总字节数、SHA 与完成状态，供原会话续传；不追加数据。",
+    "effect": "read"
+  },
+  {
+    "command": "uploads create",
+    "usage": "uploads create --input-file <metadata-with-sha.json>",
+    "description": "按 type_id、mime_type、sha256、size_bytes 等元数据创建断点上传会话；输出 upload_id，尚未上传文件或登记完成素材。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "uploads append",
+    "usage": "uploads append <upload_id> --offset <bytes> --file <chunk>",
+    "description": "把本地分片追加到原上传会话的指定字节偏移；单片不得超过 8 MiB。续传前用 uploads get 读取 offset，不能凭旧进度重传。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "uploads complete",
+    "usage": "uploads complete <upload_id>",
+    "description": "校验原上传会话的完整字节数和 SHA，完成素材登记并返回 MaterialDescriptor；未收齐或校验不符会拒绝。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "uploads delete",
+    "usage": "uploads delete <upload_id>",
+    "description": "删除指定断点上传会话；输出 CLI 的 {deleted:true,upload_id} 回执，不把服务端无正文响应描述成其他 Schema。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "skills list",
+    "usage": "skills list",
+    "description": "读取 Runtime 持久化的 Skill 配置列表，输出 {skills:[...]}。",
+    "effect": "read"
+  },
+  {
+    "command": "workflows cloud-readback",
+    "usage": "workflows cloud-readback --input-file <request.json>",
+    "description": "由 Runtime 按指定区域核实自有云工作流并返回图 SHA、节点类型及缺失节点；不上传素材、不创建任务，节点存在不证明推理成功。",
+    "effect": "read"
+  },
+  {
+    "command": "workflows inline-capabilities",
+    "usage": "workflows inline-capabilities [--kind <region_edit|mv_shot|singing|sop_stage|music_plan|music_instrumental>] [--site <cn|international|local>] [--binding-id <id>]",
+    "description": "只读列出平台能力在各站和本机的内联路线状态：区域编辑、MV H3 镜头、H3 演唱、漫剧 SOP 阶段、纯音乐写谱及渲染各自的原件图哈希、站点载体、编译预检结果，以及是否已有该站该图的真实成功内联运行（qualified）、仅编译计划变了（drift）、还没跑过（pending）或被拒绝（blocked）；未 qualified 的站点该能力继续走已保存工作流路线。每项带探测运行的准备命令和成本相关参数。会读站点节点目录，不上传素材、不创建任务、不提交生成。",
+    "effect": "read"
+  },
+  {
+    "command": "workflows register-public",
+    "usage": "workflows register-public --region <international|cn> --id <workflow_id> --name <name> --reason <text>",
+    "description": "只读回公开云图并将区域、ID和定义SHA登记到Runtime；不上传素材、不提交生成。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "workflows build-binding",
+    "usage": "workflows build-binding --input-file <mapping.json> [--dry-run]",
+    "description": "按登记云图的实际节点ID和字段构建图片/视频绑定；dry-run只预览，保存须同库成功运行及实际产物资格，不覆盖已有不同绑定。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "workflows inline-binding",
+    "usage": "workflows inline-binding --input-file <request.json> [--dry-run]",
+    "description": "把一个图片/视频绑定的平台原件图克隆到另一站（cn 或 international）或本机 ComfyUI（local）成内联绑定：按目标编译并核对节点目录（local 只读本机节点目录，不要载体，运行免费、不过付费闸门）；原件图不能编译时可在请求里给 replacement_graph（修正后的 API 格式图）代替源图，其中源绑定端口和视频尺寸所绑的节点须保留 ID 与 class_type；replacement_ports 把已有端口改绑到替换图的别的节点，replacement_new_inputs 新增源绑定没有的输入端口（绑定替换图里一个普通文本/数字输入；视频绑定里 role:\"prompt\" 把它设为 prompt_port 并改 prompt_mode 为 direct，例如公开动作迁移去掉自动描述节点后的提示词）；--dry-run 只预览编译计划和将写入的绑定，不保存；保存为待资格绑定，经一次成功的同处运行（proof_node_run_id；local 的证据是本机直连回执）才可用；不提交生成。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "skills get",
+    "usage": "skills get <skill_id>",
+    "description": "读取一个 Skill 的配置、能力与路由规则，输出 {skill:...}；不执行该 Skill。",
+    "effect": "read"
+  },
+  {
+    "command": "skills instructions",
+    "usage": "skills instructions <skill_id> [--input-file <context.json>]",
+    "description": "按能力和创作上下文只读加载当前 Skill 规范、相关引用及来源 SHA；同时返回配置和正文指纹，不代表执行资格，不调用模型。",
+    "effect": "read"
+  },
+  {
+    "command": "skills route",
+    "usage": "skills route <skill_id> --input-file <context.json>",
+    "description": "根据 SkillRouteContext 只读预览候选工作流排序与阻塞原因；不创建任务或执行模型。",
+    "effect": "read"
+  },
+  {
+    "command": "skills create",
+    "usage": "skills create --input-file <skill.json>",
+    "description": "创建 Runtime Skill 配置，输入为 CreativeSkill 去掉 updated_at（由服务端填写）；校验能力/路由引用，已有 skill_id 拒绝。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "skills update",
+    "usage": "skills update <skill_id> --input-file <patch.json>",
+    "description": "更新指定 Runtime Skill，输入为 CreativeSkill 的部分字段；服务端合并后验证路由并刷新 updated_at，不修改磁盘 SKILL.md。内置技能只能启用或停用（用 skills enable / disable），改内容被拒绝，要改先 skills copy 另存副本",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "skills delete",
+    "usage": "skills delete <skill_id>",
+    "description": "删除指定 Runtime Skill 配置并返回 {ok:true}；不删除仓库中的 Skill 文件。内置技能不能删除；删除一个副本只删副本，同一斜杠命令回到原来的内置技能",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "skills copy",
+    "usage": "skills copy <skill_id> [--input-file <copy.json>]",
+    "description": "把一个技能另存为自定义副本（内置技能不能直接改，要改先另存）：副本沿用原定义，copy_of 指向它来自的内置技能；副本启用后，同一斜杠命令由副本回答，内置技能保持原样可随时恢复。可选输入 SkillCopyInput（skill_id、slash_cmd、slash_aliases、name，全可省略；省略 skill_id 时取 custom-<原 id>）；改副本内容用 skills update",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "skills restore-default",
+    "usage": "skills restore-default <skill_id>",
+    "description": "把内置技能恢复为平台自带的默认定义（保留它当前的启用/停用状态）；只对内置技能有效，自定义技能和副本被拒绝（说明改为删除副本）。不影响已另存的副本",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "skills enable",
+    "usage": "skills enable <skill_id>",
+    "description": "启用一个技能（内置技能也可以）并返回 {skill:...}；停用的内置技能不会响应斜杠命令",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "skills disable",
+    "usage": "skills disable <skill_id>",
+    "description": "停用一个技能（内置技能也可以）并返回 {skill:...}；停用后它不再响应斜杠命令，配置保留，随时可用 skills enable 启用",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "capabilities list",
+    "usage": "capabilities list",
+    "description": "读取平台能力分类、逻辑工作流实现和执行绑定目录；目录存在不证明后端当前可执行。",
+    "effect": "read"
+  },
+  {
+    "command": "capabilities bindings",
+    "usage": "capabilities bindings",
+    "description": "只读查看执行绑定的静态目录、列表可准备、节点核对、收录资格与历史推理；来源失败和未映射分别报告，不提交生成。",
+    "effect": "read"
+  },
+  {
+    "command": "capabilities workflows",
+    "usage": "capabilities workflows [--input-file <filters.json>]",
+    "description": "按 task_type、edit_scene、model、capability_id 过滤逻辑工作流；省略文件按空过滤读取，输出 {workflows:[...]}。",
+    "effect": "read"
+  },
+  {
+    "command": "capabilities execution-options",
+    "usage": "capabilities execution-options <workflow_id> [--input-file <context.json>]",
+    "description": "为已选逻辑工作流预览执行绑定及阻塞原因；省略文件使用空上下文，不改变工作流或提交任务。",
+    "effect": "read"
+  },
+  {
+    "command": "speech transcribe",
+    "usage": "speech transcribe <project_id> --input-file <request.json>",
+    "description": "对 source_material_id 执行本地 R2T2 转写并登记文本/转写素材，前台等待结果；可传 request_id 与 options。相同已完成 request_id 复用结果，运行中、未知或失败记录拒绝重提；不支持中断续跑。",
+    "effect": "external_model"
+  },
+  {
+    "command": "speech subtitles",
+    "usage": "speech subtitles <project_id> --input-file <request.json>",
+    "description": "对已有音视频执行本地 R2T2 转写并生成 SRT，前台等待并登记结果素材；强制 generate_srt=true。相同已完成 request_id 复用结果，其余已有状态拒绝重提；VAD 时码仍需审查，不支持中断续跑。",
+    "effect": "external_model"
+  },
+  {
+    "command": "speech cancel",
+    "usage": "speech cancel <project_id> <transcription_id>",
+    "description": "停止当前 Runtime 的原本地转写，等待执行退出；保留原请求和产物，不重新识别。已结束任务保持原结果。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "speech get",
+    "usage": "speech get <project_id> <transcription_id>",
+    "description": "读取本项目已完成转写的结果和输出素材 ID；未完成或失败记录返回 RUNTIME_BUSY，不会发起新的转写。",
+    "effect": "read"
+  },
+  {
+    "command": "speech cpu-binding",
+    "usage": "speech cpu-binding <project_id>",
+    "description": "读取目标Runtime的固定CPU转写工具与模型指纹，不执行识别。缺文件或绑定不可核验时拒绝；响应不是实际转写成功证明。",
+    "effect": "read"
+  },
+  {
+    "command": "speech import-workflow",
+    "usage": "speech import-workflow <project_id> --input-file <request.json>",
+    "description": "按 builtin_workflow_id 导入内置 R2T2 音频/视频转写或字幕工作流到项目库；同文档和 IO 契约已存在时复用，不执行模型。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "subjects list",
+    "usage": "subjects list",
+    "description": "读取全部全局主体，输出 {subjects:[...]}；此 CLI 入口不提供 kind 过滤参数；调试资产档案的主体不列出。",
+    "effect": "read"
+  },
+  {
+    "command": "subjects get",
+    "usage": "subjects get <subject_id>",
+    "description": "读取全局人物、动物或物品主体的当前版本与参考素材绑定。",
+    "effect": "read"
+  },
+  {
+    "command": "subjects create",
+    "usage": "subjects create --input-file <subject.json>",
+    "description": "按 name、kind 和参考素材/特征创建全局主体；创建身份记录不表示生成媒体或确认身份一致。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "subjects update",
+    "usage": "subjects update <subject_id> --input-file <patch.json>",
+    "description": "按 UpdateSubjectInput 修改已有主体并保存新版本，返回当前完整主体。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "subjects versions",
+    "usage": "subjects versions <subject_id>",
+    "description": "读取指定主体的版本号与创建时间，输出 {versions:[...]}。",
+    "effect": "read"
+  },
+  {
+    "command": "subjects version-get",
+    "usage": "subjects version-get <subject_id> <version>",
+    "description": "读取指定主体的历史完整版本；version 必须是安全正整数，不能用 0、负数或小数。",
+    "effect": "read"
+  },
+  {
+    "command": "subjects delete",
+    "usage": "subjects delete <subject_id>",
+    "description": "删除指定主体（软删除：从列表隐藏，能用 subjects restore 恢复），输出 CLI 的 {deleted:true,subject_id} 回执；输出不同于服务端 SubjectDeleteResponse。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "subjects deleted",
+    "usage": "subjects deleted",
+    "description": "读取已删除（软删除）的全局主体，输出 {subjects:[...]}；用 subjects restore 恢复其中一个。此 CLI 入口不提供 kind 过滤参数。",
+    "effect": "read"
+  },
+  {
+    "command": "subjects restore",
+    "usage": "subjects restore <subject_id>",
+    "description": "恢复一个已删除的主体，输出 CLI 的 {restored:true,subject_id} 回执；主体回到 subjects list，版本和参考素材绑定保持删除前的样子。主体没被删除过时被拒绝",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "canvas get",
+    "usage": "canvas get <project_id>",
+    "description": "读取项目画布视图文档，以及执行图 revision 和独立的 view_revision。",
+    "effect": "read"
+  },
+  {
+    "command": "canvas save",
+    "usage": "canvas save <project_id> --input-file <view.json>",
+    "description": "保存画布视图的 positions、collapsed、workflow、layout_mode、edge_style、avoid_nodes 或 workflow_views；仅传 layout_mode 时按该模式重新布局，默认 balanced；可带 expected_view_revision 做版本检查，此版本与执行图修订独立。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "canvas positions-save",
+    "usage": "canvas positions-save <project_id> --input-file <positions.json>",
+    "description": "只保存 {positions:{...},expected_view_revision?:n}；输出 saved 为保存位置数量，版本冲突拒绝。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "canvas workflow-get",
+    "usage": "canvas workflow-get <project_id> [--revision <n>]",
+    "description": "读取可编辑的画布 ComfyUI 工作流；省略 revision 读取当前文档，指定时须为有效正整数；返回 doc、revision 和 document/legacy/empty 来源。",
+    "effect": "read"
+  },
+  {
+    "command": "canvas workflow-save",
+    "usage": "canvas workflow-save <project_id> --input-file <workflow.json>",
+    "description": "按 expected_revision 保存完整画布工作流 doc，返回新修订；与画布视图、执行图分开管理，不提交生成。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "node-runs list",
+    "usage": "node-runs list <project_id> [--node-id <id>]",
+    "description": "无 node-id 时读取项目 GraphRunHistoryResponse；指定 node-id 时读取该节点 GraphNodeRunChoicesResponse。两种结果均保留各自封装，不是单个运行记录。",
+    "effect": "read"
+  },
+  {
+    "command": "distribution specs",
+    "usage": "distribution specs <run_id>",
+    "description": "读取原分发运行保存的逐平台执行参数",
+    "effect": "read"
+  },
+  {
+    "command": "projects trash",
+    "usage": "projects trash <project_id>",
+    "description": "将指定项目移入回收站并返回项目记录",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "projects restore",
+    "usage": "projects restore <project_id>",
+    "description": "恢复回收站或已归档（取消归档）的指定项目为活动项目并返回项目记录；已彻底删除的项目、已是活动状态的项目拒绝（退出码 5）",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "projects purge-plan",
+    "usage": "projects purge-plan [project_id]",
+    "description": "只读：不带 project_id 列出回收站里每个项目的清理计划和自动清理的运行状态；带 project_id 读该项目的计划。计划写明：到期时间（回收站保留天数，默认 30 天）、是否含已发行作品（受保护，永不自动清理也不能手动彻底删除）、会删掉什么、会保留什么。不删除任何东西",
+    "effect": "read"
+  },
+  {
+    "command": "projects purge",
+    "usage": "projects purge <project_id>",
+    "description": "彻底删除回收站里的项目：只有用户能在回收站页面点「彻底删除」完成，CLI 一律拒绝执行（退出码 22，不发出任何请求）；含已发行作品的项目连页面也拒绝。先用 projects purge-plan 读出会删掉什么，讲给用户，再请用户去页面点按钮",
+    "effect": "human_only"
+  },
+  {
+    "command": "agent-bindings get",
+    "usage": "agent-bindings get",
+    "description": "读取 Runtime 的 Agent 角色绑定，输出 {bindings:[...]}；绑定表为空时会持久化默认绑定，不启动 Agent。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "agent-bindings update",
+    "usage": "agent-bindings update --input-file <bindings.json>",
+    "description": "以 {bindings:[...]} 更新 Runtime Agent 角色绑定，返回已保存绑定；不启动 Agent 会话或模型任务。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "graph gate-resolve",
+    "usage": "graph gate-resolve <project_id> <node_id> --input-file <decision.json>",
+    "description": "记录指定图节点的门禁决定；输入 GateResolveInput，必须以真实审核决定为依据",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "graph stylist-apply",
+    "usage": "graph stylist-apply <project_id> <node_id> --input-file <choice.json>",
+    "description": "将已有造型建议中的选择应用到项目图",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "graph writer-preview",
+    "usage": "graph writer-preview <project_id> <node_id> --input-file <target.json>",
+    "description": "预览已有编剧建议对目标的修改；输入 {target:...}，不重新调用编剧模型",
+    "effect": "read"
+  },
+  {
+    "command": "graph writer-apply",
+    "usage": "graph writer-apply <project_id> <node_id> --input-file <proposal.json>",
+    "description": "把已生成的编剧建议按目标与修订约束应用到项目图",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "graph director-preview",
+    "usage": "graph director-preview <project_id> <node_id>",
+    "description": "预览已有导演建议对项目图的修改，不重新调用导演模型",
+    "effect": "read"
+  },
+  {
+    "command": "graph director-apply",
+    "usage": "graph director-apply <project_id> <node_id> --input-file <proposal.json>",
+    "description": "把已生成的导演建议应用到项目图并返回修改结果",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "graph distribution-preflight",
+    "usage": "graph distribution-preflight <project_id> <node_id>",
+    "description": "检查已有交付节点的分发准入和素材状态，不上传或发布",
+    "effect": "read"
+  },
+  {
+    "command": "migration legacy-preview",
+    "usage": "migration legacy-preview <project_id>",
+    "description": "只读预览旧图节点与连线转换，返回 source_revision、preview_token、变更与警告；不创建副本。",
+    "effect": "read"
+  },
+  {
+    "command": "migration legacy-status",
+    "usage": "migration legacy-status <project_id>",
+    "description": "读取项目的 legacy 迁移副本状态；不存在迁移记录时返回 null，退出 0 不代表已经迁移。",
+    "effect": "read"
+  },
+  {
+    "command": "migration legacy-copy",
+    "usage": "migration legacy-copy <project_id> --input-file <request.json>",
+    "description": "按当前 source_revision、preview_token 和 confirmed:true 创建 legacy 图迁移项目副本，同时复制相关素材、绑定和工作流；预览失效拒绝，重复执行不声明幂等。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "migration legacy-rollback",
+    "usage": "migration legacy-rollback <project_id> --input-file <request.json>",
+    "description": "将指定迁移副本的图恢复到 legacy 状态；输入当前 base_revision 与 confirmed，修订或副本身份不符拒绝。",
+    "effect": "runtime_write"
+  },
+  {
+    "command": "migration canonical-preview",
+    "usage": "migration canonical-preview <project_id>",
+    "description": "只读预览 canonical 图迁移，输出端口变化、阻塞问题、source_revision 和 preview_token；此 CLI 入口使用默认后端映射，不接受映射参数。",
+    "effect": "read"
+  },
+  {
+    "command": "migration canonical-copy",
+    "usage": "migration canonical-copy <project_id> --input-file <request.json>",
+    "description": "按预览 revision/token、confirmed:true 和 backend_locations 创建 canonical 图项目副本，复制相关素材与工作流；不在原项目就地迁移或执行生成。",
+    "effect": "runtime_write"
+  }
+]

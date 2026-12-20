@@ -1,0 +1,3 @@
+/* Lifecycle actions of one project card: a note, then the buttons. Looks come from the ds components and ds-hint. */
+.project-lifecycle p { margin: 0; }
+.project-purge-details ul { margin: 0; padding-left: var(--c-s-10); }

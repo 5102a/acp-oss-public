@@ -1,0 +1,3 @@
+html[data-surface="home"] .usage-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--c-s-2) var(--c-s-6); margin: 0 0 var(--c-s-6); padding: var(--c-s-4) var(--c-s-6); border: var(--c-bw) dashed var(--c-border); border-radius: var(--c-r-nav); background: var(--c-surface-sunk); color: var(--c-text); font-size: var(--c-fs-body-sm); line-height: var(--c-lh-compact); }
+html[data-surface="home"] .usage-line-main { color: var(--c-text); font-weight: var(--c-fw-strong); font-variant-numeric: lining-nums tabular-nums; }
+html[data-surface="home"] .usage-line-estimate { color: var(--c-text-3); font-size: var(--c-fs-small); }

@@ -1,0 +1,51 @@
+AI Creative Platform (ACP)
+Copyright (c) 2026 5102a
+
+This project is licensed under the MIT License (see LICENSE), except where
+explicitly noted below for bundled third-party components.
+
+Scope Notice
+------------
+This public repository contains framework and source code only. Personal media
+(music, lyrics, images, video, voice recordings), copyrighted third-party works,
+AI-generated outputs, model weights, and private runtime data are excluded from
+this repository and are not granted under this license.
+
+Included Third-Party Components
+-------------------------------
+
+1. YuE Instrumental Score Utilities
+   Path:    packages/runtime/resources/yue2-instrumental/
+   Source:  https://github.com/multimodal-art-projection/YuE/tree/main/skills/yue2-music/instrumental
+   License: Apache License 2.0 (full text retained in packages/runtime/resources/yue2-instrumental/LICENSE)
+   Lock:    packages/runtime/resources/yue2-instrumental/source-lock.json
+
+2. Lucide SVG Icons
+   Paths:   apps/web/src/assets/chevron-down.svg
+            apps/web/src/assets/more-horizontal.svg
+            apps/web/src/assets/plus.svg
+   Source:  https://lucide.dev / https://github.com/lucide-icons/lucide
+   License: ISC License (and MIT for portions derived from Feather Icons)
+
+3. ComfyUI Workflow Definitions (References / Templates)
+   Path:    packages/adapter-comfyui/resources/
+   Note:    No model weights or binary media assets are redistributed in this
+            repository. Upstream workflow references and verified licenses:
+            - Comfy-Org/workflow_templates (qwen_image_2_1_image_edit.json and
+              model download URL references)
+              Source:  https://github.com/Comfy-Org/workflow_templates
+              License: MIT License (Copyright (c) 2023-present Comfy Org)
+              Verified LICENSE SHA-256: 5dccd61c80c847cd6b22fa98124010163ab8646e573557a16a5cae31122f2056
+            - T8mars/comfyui-confucius-r2t2-t8 (asr/r2t2_*.visual.json)
+              Source:  https://github.com/T8mars/comfyui-confucius-r2t2-t8
+              License: Apache License 2.0
+              Verified LICENSE SHA-256: 14e7c118524c62f53bbbaeacd3a1097f080a0a39e941bd00cfaace9a55fa2d24
+            - Remaining neutralized/project-authored graph JSON definitions
+              (sop/, depth/, beauty/, singing/, upscale-native/, vosr2/,
+              h3-selflift-preview.api.json) are distributed under this
+              repository's MIT License and reference node schemas only.
+
+4. Third-Party Package Dependencies
+   This workspace depends on npm packages locked in pnpm-lock.yaml (including
+   caniuse-lite under CC-BY-4.0 and packages under MIT, ISC, BSD-2-Clause,
+   BSD-3-Clause, and Apache-2.0). See THIRD_PARTY.md for the full inventory.

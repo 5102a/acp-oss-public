@@ -1,0 +1,174 @@
+{
+  "inputs": [
+    {
+      "port": "character_a",
+      "label": "character_a",
+      "type": "material.image",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 470,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "character_b",
+      "label": "character_b",
+      "type": "material.image",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 475,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "scene",
+      "label": "scene",
+      "type": "material.image",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 600,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "redwaxletter",
+      "label": "redwaxletter",
+      "type": "material.image",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 601,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "wantedposter",
+      "label": "wantedposter",
+      "type": "material.image",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 602,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "baseline_style",
+      "label": "baseline_style",
+      "type": "scalar.text",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 610,
+        "widget_index": 2
+      }
+    },
+    {
+      "port": "action",
+      "label": "action",
+      "type": "scalar.text",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 610,
+        "widget_index": 1
+      }
+    },
+    {
+      "port": "camera",
+      "label": "camera",
+      "type": "scalar.text",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 611,
+        "widget_index": 1
+      }
+    },
+    {
+      "port": "width",
+      "label": "width",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 480,
+        "widget_index": 1
+      }
+    },
+    {
+      "port": "height",
+      "label": "height",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 480,
+        "widget_index": 2
+      }
+    },
+    {
+      "port": "seed",
+      "label": "seed",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 482,
+        "widget_index": 2
+      }
+    },
+    {
+      "port": "steps",
+      "label": "steps",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 482,
+        "widget_index": 5
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "port": "image",
+      "label": "image",
+      "type": "material.image",
+      "direction": "out",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "artifact",
+        "node_id": 461
+      }
+    }
+  ]
+}

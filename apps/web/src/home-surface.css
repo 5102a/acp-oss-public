@@ -1,0 +1,50 @@
+/*
+ * The home surface (every page that is not the canvas): page floor, the one noise layer, base type, focus ring, reduced motion.
+ * Loaded by the shell (HomeShell) and by the archived project view, which both run with <html data-surface="home">.
+ * Values come only from design-system/tokens.css. Spec: docs/design-system/acp-design-system.md sections 2, 4 and 6.
+ */
+
+/* The legacy global rule locks html and body to 100vh with overflow hidden for the canvas; home pages scroll as a normal document. */
+html[data-surface="home"],
+html[data-surface="home"] body {
+  width: auto;
+  height: auto;
+  min-height: 100vh;
+  overflow: visible;
+}
+
+html[data-surface="home"] body {
+  background: var(--c-page-bg), var(--c-surface-0);
+  background-attachment: fixed;
+  color: var(--c-text);
+  font: var(--c-fw-normal) var(--c-fs-body)/var(--c-lh-body) var(--c-font-sans);
+}
+
+/* One noise layer for the whole surface; components never add their own (spec 6). */
+html[data-surface="home"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: var(--c-z-noise);
+  pointer-events: none;
+  background-image: var(--c-noise);
+  opacity: var(--c-noise-opacity);
+  mix-blend-mode: screen;
+}
+
+/* Every interactive element has a visible keyboard ring (spec 4.1); the ds-* components carry the same ring themselves. */
+html[data-surface="home"] :focus-visible {
+  outline: var(--c-focus-ring);
+  outline-offset: var(--c-focus-offset);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-surface="home"] *,
+  html[data-surface="home"] *::before,
+  html[data-surface="home"] *::after {
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}

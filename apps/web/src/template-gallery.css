@@ -1,0 +1,150 @@
+/* Template gallery (quick start): layout only. The modal is a ds Dialog, the cards are ds Cards, the badge is a ds StatusChip.
+   The inline mode (empty canvas) is not modal: the shell lets clicks through to the canvas and the prompt bar, only the panel catches them. */
+
+.tg-inline {
+  position: fixed;
+  inset: 0;
+  z-index: var(--c-z-sticky);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--cv-top) var(--c-pad-page) var(--c-pad-page);
+  pointer-events: none;
+}
+
+.tg-inline-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--c-s-8);
+  width: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+  pointer-events: auto;
+}
+
+.tg-inline-title {
+  margin: 0;
+  font: var(--c-fw-normal) var(--c-fs-h3)/var(--c-lh-tight) var(--c-font-kai);
+  letter-spacing: var(--c-ls-title);
+  color: var(--c-text);
+}
+
+.tg-inline-sub {
+  margin: var(--c-s-2) 0 0;
+  color: var(--c-text-2);
+  font-size: var(--c-fs-small);
+}
+
+.tg-inline-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--c-s-4);
+}
+
+.tg-foot-manage {
+  margin-right: auto;
+}
+
+/* Template management dialog (case images per template) */
+.tg-manage-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--c-s-7);
+}
+
+.tg-manage-cases {
+  font-family: var(--c-font-mono);
+  font-size: var(--c-fs-small);
+  resize: vertical;
+}
+
+.tg-grid {
+  margin: 0;
+  padding: 0;
+}
+
+.tg-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--c-s-6);
+  cursor: pointer;
+  user-select: none;
+}
+
+.tg-card:hover {
+  border-color: var(--c-text-2);
+  background: var(--c-surface-3);
+}
+
+.tg-card:active {
+  box-shadow: var(--c-press-fill);
+}
+
+.tg-inline .tg-card {
+  background: var(--c-surface-2);
+  box-shadow: var(--c-shadow-work);
+}
+
+.tg-card-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--c-icon-btn-sm);
+  height: var(--c-icon-btn-sm);
+  border-radius: var(--c-r-well);
+  background: var(--c-surface-sunk);
+  border: var(--c-bw) solid var(--c-border-soft);
+  color: var(--c-text-2);
+}
+
+.tg-card:hover .tg-card-icon {
+  color: var(--c-text);
+  border-color: var(--c-border);
+}
+
+.tg-card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--c-s-2);
+}
+
+.tg-card-title {
+  margin: 0;
+  font-size: var(--c-fs-body-sm);
+  font-weight: var(--c-fw-strong);
+  line-height: var(--c-lh-compact);
+  color: var(--c-text);
+}
+
+.tg-card-blurb {
+  margin: 0;
+  font-size: var(--c-fs-small);
+  line-height: var(--c-lh-compact);
+  color: var(--c-text-2);
+}
+
+.tg-card-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.tg-card-action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--c-s-2);
+  font-size: var(--c-fs-micro);
+  font-weight: var(--c-fw-strong);
+  color: var(--c-text-3);
+}
+
+.tg-card:hover .tg-card-action {
+  color: var(--c-accent);
+}
+
+@media (max-width: 640px) {
+  .tg-inline {
+    padding-inline: var(--c-pad-page-narrow);
+  }
+}

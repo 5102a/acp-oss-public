@@ -1,0 +1,3 @@
+CREATE TABLE drama_sop_checkpoint_policies(project_id TEXT NOT NULL,run_id TEXT NOT NULL,policy_json TEXT NOT NULL,policy_sha256 TEXT NOT NULL,PRIMARY KEY(project_id,run_id));
+CREATE TABLE drama_sop_checkpoint_commands(project_id TEXT NOT NULL,run_id TEXT NOT NULL,command_key TEXT NOT NULL,request_sha256 TEXT NOT NULL,result_json TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(project_id,run_id,command_key));
+CREATE TABLE drama_sop_checkpoint_jobs(job_id TEXT PRIMARY KEY,project_id TEXT NOT NULL,run_id TEXT NOT NULL,stage TEXT NOT NULL,bundle_sha256 TEXT NOT NULL,policy_sha256 TEXT NOT NULL,status TEXT NOT NULL,receipt_json TEXT,error TEXT,created_at TEXT NOT NULL,UNIQUE(project_id,run_id,stage,bundle_sha256,policy_sha256));

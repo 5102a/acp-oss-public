@@ -1,0 +1,15 @@
+/* Layout of the asset library and the subject library. Looks come from the ds-* components and the --c-* tokens. */
+html[data-surface="home"] .subjects-card.is-openable { cursor: pointer; }
+html[data-surface="home"] .assets-placeholder { display: grid; place-items: center; width: 100%; height: 100%; color: var(--c-text-3); }
+html[data-surface="home"] .assets-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+html[data-surface="home"] .subjects-desc { display: -webkit-box; flex: 1; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+html[data-surface="home"] .assets-meta .ds-chip { min-width: var(--c-s-0); }
+html[data-surface="home"] .assets-meta .ds-chip > span { overflow: hidden; text-overflow: ellipsis; }
+html[data-surface="home"] .assets-meta .ds-copy { min-width: var(--c-s-0); }
+html[data-surface="home"] .assets-card-open { display: flex; flex-direction: column; align-items: stretch; gap: var(--c-s-6); padding: 0; width: 100%; min-width: 0; height: auto; text-align: start; }
+html[data-surface="home"] .assets-card .assets-name { width: 100%; min-width: 0; }
+html[data-surface="home"] .assets-card .ds-frame { width: 100%; }
+html[data-surface="home"] .assets-card.is-previewable { cursor: pointer; }
+
+/* Keep pagination stable while media frames still skip offscreen painting. */
+html[data-surface="home"] .assets-grid > .ds-card { content-visibility: visible; }

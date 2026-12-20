@@ -1,0 +1,1555 @@
+{
+  "id": "krea2-turbo-t2i-i2i-official",
+  "revision": 0,
+  "last_node_id": 20,
+  "last_link_id": 27,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "MarkdownNote",
+      "pos": [
+        -880,
+        -480
+      ],
+      "size": [
+        480,
+        1100
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "使用指南与官方推荐配置",
+      "properties": {
+        "Node name for S&R": "MarkdownNote"
+      },
+      "widgets_values": [
+        "# Krea 2 Turbo 生图工作台（INT8 ConvRot 官方最优配置）\n\n## 功能模式切换（基于 LazySwitchKJ 懒加载求值）\n| 模式 | 开关状态 | 说明 |\n|---|---|---|\n| **文生图 (T2I)** | 「图生图模式」保持 **关闭 (False)** | 仅执行空 Latent，底图加载分支不激活、不占显存 |\n| **图生图 (I2I)** | 「图生图模式」拨为 **开启 (True)** | 自动对右侧底图进行 VAE 编码并应用重绘 Denoise |\n| **局部重绘 (Inpaint)** | 「局部编辑开关」拨为 **开启 (True)** | 优先级最高，基于 Alpha 遮罩进行局部重绘 |\n\n## 官方纪律参数（严格遵守）\n- **步数 (Steps)**：`8` 步（Turbo 专属快速蒸馏步数）\n- **CFG / Guidance**：`1.0`（**严禁大于 1.5**，否则画面会严重过饱和或崩解）\n- **采样器与调度器**：`euler` + `simple`（Krea 2 官方基准配置）\n- **重绘幅度 (Denoise)**：\n  - 文生图模式：固定为 `1.0`（自动由 Switch 路由）\n  - 图生图模式：推荐 `0.55 ~ 0.75`（在节点 13 调节即可）\n- **分辨率推荐**：1024×1024、1280×720、1920×1080、最大原生支持 2048×2048\n\n## 多 LoRA 配置系统（节点 5 · Power Lora Loader）\n- **多 LoRA 并行**：支持按需配置多个风格 LoRA 模型，按顺序叠加融合\n- **独立开关控制**：每项具备独立 Toggle 开关，可选择性开启或禁用单项/多项\n- **独立系数调节**：每项支持独立调节模型与 CLIP 强度（请根据实际安装权重配置）\n"
+      ],
+      "widgets_values_named": {},
+      "color": "#432",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 2,
+      "type": "UNETLoader",
+      "pos": [
+        -380,
+        -480
+      ],
+      "size": [
+        360,
+        100
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "localized_name": "模型",
+          "name": "MODEL",
+          "type": "MODEL",
+          "slot_index": 0,
+          "links": [
+            1
+          ]
+        }
+      ],
+      "title": "UNET加载器 (Krea 2 Turbo INT8 ConvRot)",
+      "properties": {
+        "Node name for S&R": "UNETLoader"
+      },
+      "widgets_values": [
+        "krea2_turbo_int8_convrot.safetensors",
+        "default"
+      ],
+      "widgets_values_named": {
+        "unet_name": "krea2_turbo_int8_convrot.safetensors",
+        "weight_dtype": "default"
+      },
+      "color": "#322",
+      "bgcolor": "#533"
+    },
+    {
+      "id": 3,
+      "type": "CLIPLoader",
+      "pos": [
+        -380,
+        -320
+      ],
+      "size": [
+        360,
+        120
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "localized_name": "CLIP",
+          "name": "CLIP",
+          "type": "CLIP",
+          "slot_index": 0,
+          "links": [
+            2
+          ]
+        }
+      ],
+      "title": "CLIP加载器 (Qwen3-VL 4B FP8 Scaled · type=krea2)",
+      "properties": {
+        "Node name for S&R": "CLIPLoader"
+      },
+      "widgets_values": [
+        "qwen3vl_4b_fp8_scaled.safetensors",
+        "krea2",
+        "default"
+      ],
+      "widgets_values_named": {
+        "clip_name": "qwen3vl_4b_fp8_scaled.safetensors",
+        "type": "krea2",
+        "device": "default"
+      },
+      "color": "#322",
+      "bgcolor": "#533"
+    },
+    {
+      "id": 4,
+      "type": "VAELoader",
+      "pos": [
+        -380,
+        -140
+      ],
+      "size": [
+        360,
+        80
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "localized_name": "VAE",
+          "name": "VAE",
+          "type": "VAE",
+          "slot_index": 0,
+          "links": [
+            8,
+            9,
+            23
+          ]
+        }
+      ],
+      "title": "VAE加载器 (Qwen Image VAE)",
+      "properties": {
+        "Node name for S&R": "VAELoader"
+      },
+      "widgets_values": [
+        "qwen_image_vae.safetensors"
+      ],
+      "widgets_values_named": {
+        "vae_name": "qwen_image_vae.safetensors"
+      },
+      "color": "#322",
+      "bgcolor": "#533"
+    },
+    {
+      "id": 5,
+      "type": "Power Lora Loader (rgthree)",
+      "pos": [
+        -380,
+        0
+      ],
+      "size": [
+        420,
+        920
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model",
+          "type": "MODEL",
+          "link": 1
+        },
+        {
+          "name": "clip",
+          "type": "CLIP",
+          "link": 2
+        }
+      ],
+      "outputs": [
+        {
+          "name": "MODEL",
+          "type": "MODEL",
+          "slot_index": 0,
+          "links": [
+            3
+          ]
+        },
+        {
+          "name": "CLIP",
+          "type": "CLIP",
+          "slot_index": 1,
+          "links": [
+            4,
+            5
+          ]
+        }
+      ],
+      "title": "LoRA（丰盈0.8＋柔光0.8＋天魔1.0＋风格0.5）",
+      "properties": {
+        "Node name for S&R": "Power Lora Loader (rgthree)",
+        "@Show Strengths": "Single Strength",
+        "@Match": ""
+      },
+      "widgets_values": [
+        {
+          "on": true,
+          "lora": "krea/krea2-Cc-丰盈-人像.safetensors",
+          "strength": 0.8
+        },
+        {
+          "on": true,
+          "lora": "krea/krea2-Cc-MJ-影视柔光.safetensors",
+          "strength": 0.8
+        },
+        {
+          "on": true,
+          "lora": "krea/krea2-Cc-天魔-身材.safetensors",
+          "strength": 1
+        },
+        {
+          "on": true,
+          "lora": "krea/krea2-Cc风情万种-风格.safetensors",
+          "strength": 0.5
+        },
+        {
+          "on": false,
+          "lora": "krea2filterbypass3.safetensors",
+          "strength": 1
+        },
+        {
+          "on": false,
+          "lora": "krea/Krea-2-Turbo_SoftGlow_SemiRealPortrait_Style_Mugi_v1.0_c1-st9000.safetensors",
+          "strength": 0.5
+        },
+        {
+          "on": false,
+          "lora": "krea/XB_KREA_2_TURBO_CG_c1-st9000.safetensors",
+          "strength": 0.5
+        },
+        {
+          "on": false,
+          "lora": "krea/krea2-Cc风情万种-人像.safetensors",
+          "strength": 0.6
+        },
+        {
+          "on": false,
+          "lora": "krea/krea2_realism_lora.safetensors",
+          "strength": 0.8
+        },
+        {
+          "on": false,
+          "lora": "krea/XB_KREA_2_TURBO_JK_XY_c1-st6000.safetensors",
+          "strength": 0.8
+        },
+        {
+          "on": false,
+          "lora": "krea/Krea-2-Turbo-FR-3D_Subsurface_Portrait_Style_Mugi_v1.0_c1-st9000.safetensors",
+          "strength": 0.8
+        },
+        {
+          "on": false,
+          "lora": "krea/Krea-2-Turbo_CyberGlimmer_CgPortrait_Style_v1.0_c1-st8000.safetensors",
+          "strength": 0.8
+        },
+        {
+          "on": false,
+          "lora": "krea/Krea2_Anything2RealCharacters-V3.safetensors",
+          "strength": 0.8
+        },
+        {
+          "on": false,
+          "lora": "krea/krea2-photo-V1_c1-st9000.safetensors",
+          "strength": 0.8
+        }
+      ],
+      "color": "#2a363b",
+      "bgcolor": "#3f4a50"
+    },
+    {
+      "id": 6,
+      "type": "CLIPTextEncode",
+      "pos": [
+        40,
+        -480
+      ],
+      "size": [
+        460,
+        200
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "CLIP",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "条件",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "slot_index": 0,
+          "links": [
+            6
+          ]
+        }
+      ],
+      "title": "正面提示词 (Positive Prompt)",
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "widgets_values": [
+        ""
+      ],
+      "widgets_values_named": {
+        "text": "A cinematic high-detail photograph of a futuristic cyberpunk city at twilight, glowing neon reflections on wet asphalt, intricate architecture, 8k resolution, photorealistic"
+      },
+      "color": "#233",
+      "bgcolor": "#355"
+    },
+    {
+      "id": 7,
+      "type": "CLIPTextEncode",
+      "pos": [
+        40,
+        -220
+      ],
+      "size": [
+        460,
+        120
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "CLIP",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 5
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "条件",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "slot_index": 0,
+          "links": [
+            7
+          ]
+        }
+      ],
+      "title": "负面提示词 (Negative Prompt · CFG=1时留空即可)",
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "widgets_values": [
+        ""
+      ],
+      "widgets_values_named": {
+        "text": ""
+      },
+      "color": "#322",
+      "bgcolor": "#533"
+    },
+    {
+      "id": 8,
+      "type": "PrimitiveBoolean",
+      "pos": [
+        40,
+        -40
+      ],
+      "size": [
+        460,
+        70
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "值",
+          "name": "value",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "value"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "布尔",
+          "name": "BOOLEAN",
+          "type": "BOOLEAN",
+          "slot_index": 0,
+          "links": [
+            11,
+            12
+          ]
+        }
+      ],
+      "title": "模式切换开关（关=文生图 T2I · 开=图生图 I2I）",
+      "properties": {
+        "Node name for S&R": "PrimitiveBoolean"
+      },
+      "widgets_values": [
+        false
+      ],
+      "widgets_values_named": {
+        "value": false
+      },
+      "color": "#a1309b",
+      "bgcolor": "#653"
+    },
+    {
+      "id": 9,
+      "type": "EmptyLatentImage",
+      "pos": [
+        560,
+        -480
+      ],
+      "size": [
+        320,
+        110
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "localized_name": "Latent",
+          "name": "LATENT",
+          "type": "LATENT",
+          "slot_index": 0,
+          "links": [
+            13
+          ]
+        }
+      ],
+      "title": "文生图画幅 (默认 1024×1024)",
+      "properties": {
+        "Node name for S&R": "EmptyLatentImage"
+      },
+      "widgets_values": [
+        1024,
+        1024,
+        1
+      ],
+      "widgets_values_named": {
+        "width": 1024,
+        "height": 1024,
+        "batch_size": 1
+      },
+      "color": "#2a363b",
+      "bgcolor": "#3f4a50"
+    },
+    {
+      "id": 10,
+      "type": "LoadImage",
+      "pos": [
+        560,
+        -320
+      ],
+      "size": [
+        320,
+        310
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "localized_name": "图像",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "slot_index": 0,
+          "links": [
+            10,
+            22
+          ]
+        },
+        {
+          "localized_name": "遮罩",
+          "name": "MASK",
+          "type": "MASK",
+          "slot_index": 1,
+          "links": [
+            24
+          ]
+        }
+      ],
+      "title": "图生图参考底图 (Load Image)",
+      "properties": {
+        "Node name for S&R": "LoadImage"
+      },
+      "widgets_values": [
+        "",
+        "image"
+      ],
+      "widgets_values_named": {
+        "image": "example.png",
+        "upload": "image"
+      },
+      "color": "#2a363b",
+      "bgcolor": "#3f4a50"
+    },
+    {
+      "id": 11,
+      "type": "VAEEncode",
+      "pos": [
+        560,
+        40
+      ],
+      "size": [
+        320,
+        80
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "像素",
+          "name": "pixels",
+          "type": "IMAGE",
+          "link": 10
+        },
+        {
+          "localized_name": "VAE",
+          "name": "vae",
+          "type": "VAE",
+          "link": 8
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "Latent",
+          "name": "LATENT",
+          "type": "LATENT",
+          "slot_index": 0,
+          "links": [
+            14
+          ]
+        }
+      ],
+      "title": "VAE编码 (将底图转为 Latent)",
+      "properties": {
+        "Node name for S&R": "VAEEncode"
+      },
+      "widgets_values": [],
+      "widgets_values_named": {},
+      "color": "#2a363b",
+      "bgcolor": "#3f4a50"
+    },
+    {
+      "id": 12,
+      "type": "PrimitiveFloat",
+      "pos": [
+        40,
+        90
+      ],
+      "size": [
+        220,
+        70
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "值",
+          "name": "value",
+          "type": "FLOAT",
+          "widget": {
+            "name": "value"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "浮点",
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "slot_index": 0,
+          "links": [
+            15
+          ]
+        }
+      ],
+      "title": "文生图 Denoise (固定 1.0)",
+      "properties": {
+        "Node name for S&R": "PrimitiveFloat"
+      },
+      "widgets_values": [
+        1
+      ],
+      "widgets_values_named": {
+        "value": 1
+      },
+      "color": "#332",
+      "bgcolor": "#553"
+    },
+    {
+      "id": 13,
+      "type": "PrimitiveFloat",
+      "pos": [
+        280,
+        90
+      ],
+      "size": [
+        220,
+        70
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "值",
+          "name": "value",
+          "type": "FLOAT",
+          "widget": {
+            "name": "value"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "浮点",
+          "name": "FLOAT",
+          "type": "FLOAT",
+          "slot_index": 0,
+          "links": [
+            16
+          ]
+        }
+      ],
+      "title": "图生图重绘幅度 (推荐 0.55~0.75)",
+      "properties": {
+        "Node name for S&R": "PrimitiveFloat"
+      },
+      "widgets_values": [
+        0.65
+      ],
+      "widgets_values_named": {
+        "value": 0.65
+      },
+      "color": "#332",
+      "bgcolor": "#553"
+    },
+    {
+      "id": 14,
+      "type": "LazySwitchKJ",
+      "pos": [
+        940,
+        -480
+      ],
+      "size": [
+        300,
+        110
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "on_false",
+          "name": "on_false",
+          "type": "*",
+          "link": 13
+        },
+        {
+          "localized_name": "on_true",
+          "name": "on_true",
+          "type": "*",
+          "link": 14
+        },
+        {
+          "localized_name": "switch",
+          "name": "switch",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "switch"
+          },
+          "link": 11
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "*",
+          "name": "*",
+          "type": "*",
+          "slot_index": 0,
+          "links": [
+            17
+          ]
+        }
+      ],
+      "title": "Latent 切换器 (关=空Latent · 开=参考图)",
+      "properties": {
+        "Node name for S&R": "LazySwitchKJ"
+      },
+      "widgets_values": [
+        false
+      ],
+      "widgets_values_named": {
+        "switch": false
+      },
+      "color": "#2a363b",
+      "bgcolor": "#3f4a50"
+    },
+    {
+      "id": 15,
+      "type": "LazySwitchKJ",
+      "pos": [
+        940,
+        -320
+      ],
+      "size": [
+        300,
+        110
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "on_false",
+          "name": "on_false",
+          "type": "*",
+          "link": 15
+        },
+        {
+          "localized_name": "on_true",
+          "name": "on_true",
+          "type": "*",
+          "link": 16
+        },
+        {
+          "localized_name": "switch",
+          "name": "switch",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "switch"
+          },
+          "link": 12
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "*",
+          "name": "*",
+          "type": "*",
+          "slot_index": 0,
+          "links": [
+            18
+          ]
+        }
+      ],
+      "title": "Denoise 切换器 (关=1.0 · 开=自定义重绘幅度)",
+      "properties": {
+        "Node name for S&R": "LazySwitchKJ"
+      },
+      "widgets_values": [
+        false
+      ],
+      "widgets_values_named": {
+        "switch": false
+      },
+      "color": "#2a363b",
+      "bgcolor": "#3f4a50"
+    },
+    {
+      "id": 16,
+      "type": "KSampler",
+      "pos": [
+        1300,
+        -480
+      ],
+      "size": [
+        320,
+        260
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "模型",
+          "name": "model",
+          "type": "MODEL",
+          "link": 3
+        },
+        {
+          "localized_name": "正面条件",
+          "name": "positive",
+          "type": "CONDITIONING",
+          "link": 6
+        },
+        {
+          "localized_name": "负面条件",
+          "name": "negative",
+          "type": "CONDITIONING",
+          "link": 7
+        },
+        {
+          "localized_name": "Latent图像",
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 28
+        },
+        {
+          "localized_name": "降噪",
+          "name": "denoise",
+          "type": "FLOAT",
+          "widget": {
+            "name": "denoise"
+          },
+          "link": 30
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "Latent",
+          "name": "LATENT",
+          "type": "LATENT",
+          "slot_index": 0,
+          "links": [
+            19
+          ]
+        }
+      ],
+      "title": "KSampler (官方8步 · CFG=1.0 · euler/simple)",
+      "properties": {
+        "Node name for S&R": "KSampler"
+      },
+      "widgets_values": [
+        0,
+        "randomize",
+        8,
+        1,
+        "euler",
+        "simple",
+        1
+      ],
+      "widgets_values_named": {
+        "seed": 0,
+        "control_after_generate": "randomize",
+        "steps": 8,
+        "cfg": 1,
+        "sampler_name": "euler",
+        "scheduler": "simple",
+        "denoise": 1
+      },
+      "color": "#3f789e",
+      "bgcolor": "#2b5672"
+    },
+    {
+      "id": 17,
+      "type": "VAEDecode",
+      "pos": [
+        1680,
+        -480
+      ],
+      "size": [
+        220,
+        80
+      ],
+      "flags": {},
+      "order": 16,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "Samples",
+          "name": "samples",
+          "type": "LATENT",
+          "link": 19
+        },
+        {
+          "localized_name": "VAE",
+          "name": "vae",
+          "type": "VAE",
+          "link": 9
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "图像",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "slot_index": 0,
+          "links": [
+            20,
+            21
+          ]
+        }
+      ],
+      "title": "VAE解码 (VAEDecode)",
+      "properties": {
+        "Node name for S&R": "VAEDecode"
+      },
+      "widgets_values": [],
+      "widgets_values_named": {},
+      "color": "#2a363b",
+      "bgcolor": "#3f4a50"
+    },
+    {
+      "id": 18,
+      "type": "SaveImageWithMetadata",
+      "pos": [
+        1940,
+        -480
+      ],
+      "size": [
+        360,
+        320
+      ],
+      "flags": {},
+      "order": 17,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "图像",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 20
+        }
+      ],
+      "outputs": [],
+      "title": "保存图片 · 完整生成信息",
+      "properties": {
+        "Node name for S&R": "SaveImageWithMetadata"
+      },
+      "widgets_values": [
+        "krea2/t2i_turbo"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "krea2/Krea2_Turbo"
+      },
+      "color": "#2a363b",
+      "bgcolor": "#3f4a50"
+    },
+    {
+      "id": 19,
+      "type": "PreviewImage",
+      "pos": [
+        1940,
+        -100
+      ],
+      "size": [
+        360,
+        320
+      ],
+      "flags": {},
+      "order": 18,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "图像",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 21
+        }
+      ],
+      "outputs": [],
+      "title": "快速预览 (Preview Image)",
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "widgets_values": [],
+      "widgets_values_named": {},
+      "color": "#2a363b",
+      "bgcolor": "#3f4a50"
+    },
+    {
+      "id": 20,
+      "type": "VAEEncodeForInpaint",
+      "pos": [
+        740,
+        560
+      ],
+      "size": [
+        280,
+        106
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "像素",
+          "name": "pixels",
+          "type": "IMAGE",
+          "link": 22
+        },
+        {
+          "localized_name": "VAE",
+          "name": "vae",
+          "type": "VAE",
+          "link": 23
+        },
+        {
+          "localized_name": "遮罩",
+          "name": "mask",
+          "type": "MASK",
+          "link": 24
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "Latent",
+          "name": "LATENT",
+          "type": "LATENT",
+          "slot_index": 0,
+          "links": [
+            25
+          ]
+        }
+      ],
+      "title": "VAE局部重绘编码 (VAEEncodeForInpaint)",
+      "properties": {
+        "Node name for S&R": "VAEEncodeForInpaint"
+      },
+      "widgets_values": [
+        6
+      ],
+      "widgets_values_named": {
+        "grow_mask_by": 6
+      }
+    },
+    {
+      "id": 21,
+      "type": "PrimitiveBoolean",
+      "pos": [
+        1060,
+        420
+      ],
+      "size": [
+        280,
+        58
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "localized_name": "布尔",
+          "name": "value",
+          "type": "BOOLEAN",
+          "slot_index": 0,
+          "links": [
+            26,
+            27
+          ]
+        }
+      ],
+      "title": "局部编辑开关（开=遮罩局部重绘 · 优先级高于I2I）",
+      "properties": {
+        "Node name for S&R": "PrimitiveBoolean"
+      },
+      "widgets_values": [
+        false
+      ],
+      "widgets_values_named": {
+        "value": false
+      }
+    },
+    {
+      "id": 22,
+      "type": "LazySwitchKJ",
+      "pos": [
+        1380,
+        420
+      ],
+      "size": [
+        240,
+        86
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "on_false",
+          "name": "on_false",
+          "type": "*",
+          "link": 17
+        },
+        {
+          "localized_name": "on_true",
+          "name": "on_true",
+          "type": "*",
+          "link": 25
+        },
+        {
+          "localized_name": "switch",
+          "name": "switch",
+          "type": "BOOLEAN",
+          "link": 26
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "*",
+          "name": "*",
+          "type": "*",
+          "slot_index": 0,
+          "links": [
+            28
+          ]
+        }
+      ],
+      "title": "Inpaint Latent 切换器",
+      "properties": {
+        "Node name for S&R": "LazySwitchKJ"
+      },
+      "widgets_values": [
+        false
+      ],
+      "widgets_values_named": {
+        "switch": false
+      }
+    },
+    {
+      "id": 23,
+      "type": "LazySwitchKJ",
+      "pos": [
+        1380,
+        540
+      ],
+      "size": [
+        240,
+        86
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "on_false",
+          "name": "on_false",
+          "type": "*",
+          "link": 18
+        },
+        {
+          "localized_name": "on_true",
+          "name": "on_true",
+          "type": "*",
+          "link": 29
+        },
+        {
+          "localized_name": "switch",
+          "name": "switch",
+          "type": "BOOLEAN",
+          "link": 27
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "*",
+          "name": "*",
+          "type": "*",
+          "slot_index": 0,
+          "links": [
+            30
+          ]
+        }
+      ],
+      "title": "Inpaint Denoise 切换器",
+      "properties": {
+        "Node name for S&R": "LazySwitchKJ"
+      },
+      "widgets_values": [
+        false
+      ],
+      "widgets_values_named": {
+        "switch": false
+      }
+    },
+    {
+      "id": 24,
+      "type": "PrimitiveFloat",
+      "pos": [
+        1060,
+        560
+      ],
+      "size": [
+        240,
+        58
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "localized_name": "浮点",
+          "name": "value",
+          "type": "FLOAT",
+          "slot_index": 0,
+          "links": [
+            29
+          ]
+        }
+      ],
+      "title": "Inpaint 重绘幅度（CLI --denoise；默认 1.0）",
+      "properties": {
+        "Node name for S&R": "PrimitiveFloat"
+      },
+      "widgets_values": [
+        1
+      ],
+      "widgets_values_named": {
+        "value": 1
+      }
+    }
+  ],
+  "links": [
+    [
+      1,
+      2,
+      0,
+      5,
+      0,
+      "MODEL"
+    ],
+    [
+      2,
+      3,
+      0,
+      5,
+      1,
+      "CLIP"
+    ],
+    [
+      3,
+      5,
+      0,
+      16,
+      0,
+      "MODEL"
+    ],
+    [
+      4,
+      5,
+      1,
+      6,
+      0,
+      "CLIP"
+    ],
+    [
+      5,
+      5,
+      1,
+      7,
+      0,
+      "CLIP"
+    ],
+    [
+      6,
+      6,
+      0,
+      16,
+      1,
+      "CONDITIONING"
+    ],
+    [
+      7,
+      7,
+      0,
+      16,
+      2,
+      "CONDITIONING"
+    ],
+    [
+      8,
+      4,
+      0,
+      11,
+      1,
+      "VAE"
+    ],
+    [
+      9,
+      4,
+      0,
+      17,
+      1,
+      "VAE"
+    ],
+    [
+      10,
+      10,
+      0,
+      11,
+      0,
+      "IMAGE"
+    ],
+    [
+      11,
+      8,
+      0,
+      14,
+      2,
+      "BOOLEAN"
+    ],
+    [
+      12,
+      8,
+      0,
+      15,
+      2,
+      "BOOLEAN"
+    ],
+    [
+      13,
+      9,
+      0,
+      14,
+      0,
+      "*"
+    ],
+    [
+      14,
+      11,
+      0,
+      14,
+      1,
+      "*"
+    ],
+    [
+      15,
+      12,
+      0,
+      15,
+      0,
+      "*"
+    ],
+    [
+      16,
+      13,
+      0,
+      15,
+      1,
+      "*"
+    ],
+    [
+      17,
+      14,
+      0,
+      22,
+      0,
+      "*"
+    ],
+    [
+      18,
+      15,
+      0,
+      23,
+      0,
+      "*"
+    ],
+    [
+      19,
+      16,
+      0,
+      17,
+      0,
+      "LATENT"
+    ],
+    [
+      20,
+      17,
+      0,
+      18,
+      0,
+      "IMAGE"
+    ],
+    [
+      21,
+      17,
+      0,
+      19,
+      0,
+      "IMAGE"
+    ],
+    [
+      22,
+      10,
+      0,
+      20,
+      0,
+      "IMAGE"
+    ],
+    [
+      23,
+      4,
+      0,
+      20,
+      1,
+      "VAE"
+    ],
+    [
+      24,
+      10,
+      1,
+      20,
+      2,
+      "MASK"
+    ],
+    [
+      25,
+      20,
+      0,
+      22,
+      1,
+      "*"
+    ],
+    [
+      26,
+      21,
+      0,
+      22,
+      2,
+      "BOOLEAN"
+    ],
+    [
+      27,
+      21,
+      0,
+      23,
+      2,
+      "BOOLEAN"
+    ],
+    [
+      28,
+      22,
+      0,
+      16,
+      3,
+      "LATENT"
+    ],
+    [
+      29,
+      24,
+      0,
+      23,
+      1,
+      "*"
+    ],
+    [
+      30,
+      23,
+      0,
+      16,
+      4,
+      "FLOAT"
+    ]
+  ],
+  "groups": [
+    {
+      "id": 1,
+      "title": "① 模型加载与多LoRA配置 (Power LoRA)",
+      "bounding": [
+        -410,
+        -540,
+        440,
+        1100
+      ],
+      "color": "#8f6a3f",
+      "font_size": 24,
+      "flags": {}
+    },
+    {
+      "id": 2,
+      "title": "② 提示词输入与双模总开关",
+      "bounding": [
+        20,
+        -540,
+        500,
+        720
+      ],
+      "color": "#3f789e",
+      "font_size": 24,
+      "flags": {}
+    },
+    {
+      "id": 3,
+      "title": "③ 文生图画幅 / 图生图底图",
+      "bounding": [
+        540,
+        -540,
+        360,
+        720
+      ],
+      "color": "#6a8f3f",
+      "font_size": 24,
+      "flags": {}
+    },
+    {
+      "id": 4,
+      "title": "④ 动态惰性切换器 (Lazy Switch)",
+      "bounding": [
+        920,
+        -540,
+        340,
+        720
+      ],
+      "color": "#2a363b",
+      "font_size": 24,
+      "flags": {}
+    },
+    {
+      "id": 5,
+      "title": "⑤ 官方采样解码与保存",
+      "bounding": [
+        1280,
+        -540,
+        1050,
+        720
+      ],
+      "color": "#a1309b",
+      "font_size": 24,
+      "flags": {}
+    }
+  ],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.85,
+      "offset": [
+        1000,
+        600
+      ]
+    }
+  },
+  "version": 0.4
+}

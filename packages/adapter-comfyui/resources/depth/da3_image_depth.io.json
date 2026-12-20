@@ -1,0 +1,46 @@
+{
+  "inputs": [
+    {
+      "port": "image",
+      "label": "源图片",
+      "type": "material.image",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 1,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "resolution",
+      "label": "推理分辨率",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": false,
+      "advanced": true,
+      "bind": {
+        "kind": "widget",
+        "node_id": 3,
+        "widget_index": 0
+      },
+      "default": 504
+    }
+  ],
+  "outputs": [
+    {
+      "port": "depth_image",
+      "label": "深度图片",
+      "type": "material.image",
+      "direction": "out",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "artifact",
+        "node_id": 5,
+        "file_index": 0
+      }
+    }
+  ]
+}

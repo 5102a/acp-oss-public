@@ -1,0 +1,19 @@
+/* Layout of the planning page. Looks come from the ds-* components and the --c-* tokens; nothing here recolours them. */
+html[data-surface="home"] .planning-catalog {    margin-top: var(--c-s-8); }
+html[data-surface="home"] .planning-catalog > .ds-card { display: grid; gap: var(--c-s-5); text-align: left; overflow-wrap: anywhere; }
+html[data-surface="home"] .planning-steps { display: flex; flex-wrap: wrap; gap: var(--c-s-2); }
+html[data-surface="home"] .planning-main .ds-section { margin-top: var(--c-s-0); }
+html[data-surface="home"] .planning-production { display: flex; flex-direction: column; gap: var(--c-s-8); }
+html[data-surface="home"] .planning-preview { width: 100%; min-width: 0; order: -1; }
+html[data-surface="home"] .planning-inputs { grid-column: 2; grid-row: 1; min-width: 0; }
+html[data-surface="home"] .planning-card { display: grid; gap: var(--c-s-6); overflow-wrap: anywhere; }
+html[data-surface="home"] .planning-run { padding-top: var(--c-s-6); border-top: var(--c-bw) dashed var(--c-border); }
+/* the task strip above the planning records: a normal-flow card with the summary line and the folded task list (the list itself is workbench-tasks.css) */
+
+@media (max-width: 1180px) {
+  html[data-surface="home"] .planning-production { grid-template-columns: minmax(0, 1fr); }
+  html[data-surface="home"] .planning-preview,
+  html[data-surface="home"] .planning-inputs { grid-column: auto; grid-row: auto; }
+}
+
+.planning-records > :not(.planning-card) { grid-column: 1 / -1; }

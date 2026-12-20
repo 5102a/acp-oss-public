@@ -1,0 +1,886 @@
+/*
+ * ACP design system "唱片" (record) tokens. The single source of every colour, font, type size, spacing step, size, radius,
+ * shadow, layer and motion value (docs/design-system/acp-design-system.md section 2). Other CSS and TSX read these through
+ * var(--c-*) and never write a literal colour. Moved here from apps/web/src/tokens.css.
+ * Sections: 1 palette, motif colours, radii, shadows and glows (as before), 2 semantic aliases and veils, 3 type, 4 spacing,
+ * 5 sizes and borders, 7 layers, 8 motion, 9 canvas port placeholders, 10 legacy home-surface mapping.
+ */
+
+/* ===== 1. Palette and motif colours (kept from the original tokens.css) ===== */
+:root {
+  --c-preview: #151515;
+  --c-video-black: #000000;
+  --c-video-caption: #ffffff;
+
+  --c-wood: #1d140f;
+  --c-rail: #170f0b;
+  --c-bg: #281b14;
+  --c-card: #35261c;
+  --c-card2: #42302a;
+  --c-glow: #3b281c;
+  --c-intro-a: #3a2a1f;
+  --c-intro-b: #2a1d15;
+  --c-deck-a: #22160f;
+  --c-deck-b: #2c1e15;
+  --c-deck-glow: #4a3123;
+
+  --c-sunk: #120b08;
+  --c-chip-bg: #22160f;
+  --c-foot: #1d130d;
+
+  --c-line: #5a4332;
+  --c-line2: #3f2e22;
+  --c-groove: #6b5240;
+  --c-groove2: #4a3828;
+
+  --c-ivory: #f6e8d0;
+  --c-dim: #d0b995;
+  --c-mute: #c7b397;
+
+  --c-decide: #ff9a3d;
+  --c-run: #62c8b6;
+  --c-stall: #bba5d8;
+  --c-done: #acc86e;
+  --c-fail: #ee6c56;
+  --c-fail-text: #ffa08d;
+  --c-decide-soft: rgba(255, 154, 61, .12);
+  --c-run-soft: rgba(98, 200, 182, .10);
+  --c-stall-soft: rgba(187, 165, 216, .10);
+  --c-done-soft: rgba(172, 200, 110, .10);
+  --c-fail-soft: rgba(238, 108, 86, .12);
+  --c-decide-edge: rgba(255, 154, 61, .40);
+  --c-on-decide: #2a1503;
+  --c-on-ivory: #2a1d14;
+
+  --c-vinyl: #0d0907;
+  --c-vinyl-a: #1a1310;
+  --c-vinyl-b: #0a0705;
+  --c-vinyl-ring: #050302;
+  --c-vinyl-hole: #1d140f;
+  --c-film: #0f0a07;
+  --c-film-hole: #e6d4b2;
+  --c-print: #f1e5cd;
+
+  --c-paper: #efe0c2;
+  --c-paper-ink: #3a2a20;
+  --c-paper-title: #5a3418;
+  --c-paper-line: #7a5a3c;
+  --c-paper-rule: rgba(120, 84, 50, .25);
+  --c-paper-flow: #9a7650;
+  --c-paper-faint: #6e5034;
+  --c-stamp: #2f7a45;
+  --c-match: #2f6b3e;
+
+  --c-font-kai: "Palatino Linotype", "Palatino", "LXGW WenKai", "LXGW WenKai Screen", "Kaiti SC", "STKaiti", "KaiTi", "楷体", serif;
+  --c-font-sans: "PingFang SC", "Noto Sans SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --c-font-num: "Palatino Linotype", "Palatino", "Book Antiqua", "Noto Serif SC", serif;
+
+  --c-r-app: 22px;
+  --c-r-drawer: 24px;
+  --c-r-sleeve: 18px;
+  --c-r-row: 16px;
+  --c-r-block: 14px;
+  --c-r-nav: 12px;
+  --c-r-well: 9px;
+  --c-r-art: 6px;
+  --c-r-pill: 999px;
+
+  --c-shadow-app: 0 30px 70px -30px rgba(0, 0, 0, .8);
+  --c-shadow-drawer: 0 30px 80px -20px rgba(0, 0, 0, .85);
+  --c-shadow-disc: 0 6px 18px rgba(0, 0, 0, .5);
+  --c-shadow-cover: 0 8px 20px rgba(0, 0, 0, .5);
+  --c-shadow-work: 0 12px 26px -8px rgba(0, 0, 0, .7);
+  --c-shadow-well: inset 0 3px 8px rgba(0, 0, 0, .7), 0 1px 0 rgba(255, 255, 255, .07);
+  --c-shadow-foot: 0 -16px 30px -10px rgba(0, 0, 0, .6);
+  --c-shadow-paper: 0 14px 30px -10px rgba(0, 0, 0, .6);
+  --c-shadow-toast: 0 12px 30px rgba(0, 0, 0, .6);
+  --c-glow-sleeve: 0 14px 34px -16px rgba(255, 154, 61, .45), 0 0 0 1px rgba(0, 0, 0, .2);
+  --c-glow-primary: 0 0 22px -4px rgba(255, 154, 61, .7);
+  --c-glow-play: 0 0 24px -4px rgba(255, 154, 61, .8);
+  --c-glow-run: 0 0 12px var(--c-run);
+  --c-glow-live: 0 0 8px var(--c-done);
+
+  --c-rail-w: 176px;
+  --c-wrap-max: 100%;
+  --c-drawer-w: 620px;
+  --c-ctl-h: 38px;
+  --c-ctl-h-sm: 30px;
+  --c-ctl-h-lg: 44px;
+  --c-tag-h: 30px;
+  --c-input-h: 36px;
+
+  --c-turn-run: 6s;
+  --c-turn-play: 4s;
+  --c-ease-arm: cubic-bezier(.3, 1, .4, 1);
+
+  --c-noise: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22180%22%20height%3D%22180%22%3E%3Cfilter%20id%3D%22n%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%22.9%22%20numOctaves%3D%222%22%20stitchTiles%3D%22stitch%22%2F%3E%3CfeColorMatrix%20values%3D%220%200%200%200%201%20%200%200%200%200%20.9%20%200%200%200%200%20.75%20%200%200%200%20.55%200%22%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D%22180%22%20height%3D%22180%22%20filter%3D%22url(%23n)%22%2F%3E%3C%2Fsvg%3E");
+  --c-noise-opacity: .07;
+  --c-vinyl-grooves: repeating-radial-gradient(circle, var(--c-vinyl-a) 0 1.4px, var(--c-vinyl-b) 1.4px 3px);
+  --c-vinyl-sheen: conic-gradient(from 25deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, .13) 9%, rgba(255, 255, 255, 0) 20%, rgba(255, 255, 255, 0) 52%, rgba(255, 255, 255, .11) 62%, rgba(255, 255, 255, 0) 74%);
+  --c-page-bg: radial-gradient(1200px 700px at 70% -10%, var(--c-glow), transparent 70%);
+}
+
+/* ===== 2. Semantic aliases (components use these, not the raw palette) ===== */
+:root {
+  --c-surface-0: var(--c-wood);        /* page floor */
+  --c-surface-1: var(--c-bg);          /* shell, drawer base */
+  --c-surface-2: var(--c-card);        /* card, row, block */
+  --c-surface-3: var(--c-card2);       /* hover, floating layer, selected */
+  --c-surface-sunk: var(--c-sunk);     /* input, tally well */
+
+  --c-text: var(--c-ivory);
+  --c-text-2: var(--c-dim);
+  --c-text-3: var(--c-mute);
+
+  --c-border: var(--c-line);
+  --c-border-soft: var(--c-line2);
+
+  --c-accent: var(--c-decide);         /* primary action, focus ring, needs your decision */
+  --c-accent-hover: #ffae5e;
+  --c-ivory-hover: #fff4e0;
+  --c-on-accent: var(--c-on-decide);
+  --c-on-fail: var(--c-on-decide);
+
+  --c-state-decide: var(--c-decide);
+  --c-state-run: var(--c-run);
+  --c-state-stall: var(--c-stall);
+  --c-state-done: var(--c-done);
+  --c-state-fail: var(--c-fail);
+  --c-state-fail-text: var(--c-fail-text);
+  --c-state-decide-soft: var(--c-decide-soft);
+  --c-state-run-soft: var(--c-run-soft);
+  --c-state-stall-soft: var(--c-stall-soft);
+  --c-state-done-soft: var(--c-done-soft);
+  --c-state-fail-soft: var(--c-fail-soft);
+
+  /* hover brightens, press brightens more; overlay veil sits behind drawers and dialogs */
+  --c-hover-veil: rgba(246, 232, 208, .07);
+  --c-press-veil: rgba(246, 232, 208, .14);
+  --c-overlay-veil: rgba(13, 9, 7, .62);
+  --c-scrim: rgba(0, 0, 0, .3);
+  --c-hover-fill: inset 0 0 0 100vmax var(--c-hover-veil);
+  --c-press-fill: inset 0 0 0 100vmax var(--c-press-veil);
+
+  --c-op-disabled: .35;
+  --c-op-stall: .75;
+  --c-tilt-stall: -24deg;
+
+  /* focus ring, identical on every interactive element (spec 4.1) */
+  --c-focus-ring: 2px solid var(--c-accent);
+  --c-focus-offset: 3px;
+}
+
+/* ===== 3. Type ===== */
+:root {
+  --c-font-mono: "Cascadia Mono", "JetBrains Mono", "Consolas", var(--c-font-sans), monospace;
+
+  --c-fs-display: 44px;   /* kai: home headline, use sparingly */
+  --c-fs-h1: 34px;        /* kai: the page title, identical on every page */
+  --c-fs-h2: 25px;        /* kai: group title inside a page */
+  --c-fs-h3: 21px;        /* kai: card and drawer section title */
+  --c-fs-h4: 17px;        /* kai: sub-section, form group title */
+  --c-fs-body: 14px;      /* sans: text and controls */
+  --c-fs-body-sm: 13.5px; /* sans: alert text */
+  --c-fs-small: 12.5px;   /* sans: meta, tags, hints */
+  --c-fs-micro: 11px;     /* sans: corner marks, counts; use rarely */
+  --c-fs-num-lg: 25px;    /* num: prominent statistics, not toolbar or status text */
+
+  --c-lh-tight: 1.2;      /* titles */
+  --c-lh-body: 1.65;      /* running text */
+  --c-lh-compact: 1.4;    /* tables, tags */
+
+  --c-fw-normal: 400;
+  --c-fw-strong: 600;
+  --c-fw-bold: 700;
+  --c-ls-title: .03em;
+}
+
+/* ===== 4. Spacing (4px base) ===== */
+:root {
+  --c-s-0: 0;
+  --c-s-1: 2px;
+  --c-s-2: 4px;
+  --c-s-3: 6px;
+  --c-s-4: 8px;
+  --c-s-5: 10px;
+  --c-s-6: 12px;
+  --c-s-7: 14px;
+  --c-s-8: 16px;
+  --c-s-9: 18px;
+  --c-s-10: 20px;
+  --c-s-12: 24px;
+  --c-s-14: 28px;
+  --c-s-16: 32px;
+  --c-s-20: 40px;
+  --c-s-24: 48px;
+  --c-s-28: 56px;
+
+  /* conventions from spec 2.3 */
+  --c-pad-ctl-sm: 12px;                 /* control side padding, small */
+  --c-pad-ctl: 16px;                    /* control side padding, regular */
+  --c-pad-card: 18px;
+  --c-gap-card: 18px;
+  --c-list-card-min: var(--c-density-card-min);
+  --c-list-gap: var(--c-density-gap);
+  --c-list-padding: var(--c-density-padding);
+  --c-list-cell-padding: var(--c-density-cell-padding);
+  --c-gap-group: 30px;
+  --c-pad-page: var(--c-s-8);
+  --c-pad-page-narrow: var(--c-s-7);
+}
+
+/* ===== 5. Sizes, borders ===== */
+:root {
+  --c-dialog-w: 640px;
+  --c-dialog-w-wide: 1120px;
+  --c-dialog-w-large: 100%;
+  --c-icon-btn: 34px;
+  --c-icon-btn-sm: 28px;
+
+  --c-bw: 1px;
+  --c-bw-strong: 2px;
+
+  /* Breakpoints are fixed at these two values. @media cannot read custom properties, so the numbers are repeated
+     literally in every media query; these tokens exist for scripts that read getComputedStyle. */
+  --c-bp-wide: 1180px;
+  --c-bp-phone: 640px;
+}
+
+/* ===== 7. Layers: the only z-index values allowed in the app ===== */
+:root {
+  --c-z-base: 0;
+  --c-z-sticky: 10;
+  --c-z-noise: 50;
+  --c-z-dropdown: 100;
+  --c-z-drawer: 200;
+  --c-z-dialog: 300;
+  --c-z-popup: 330;
+  --c-z-toast: 400;
+  --c-z-tooltip: 500;
+}
+
+/* ===== 8. Motion ===== */
+:root {
+  --c-dur-fast: 120ms;   /* hover, press */
+  --c-dur: 200ms;        /* expand, switch */
+  --c-dur-slow: 360ms;   /* drawer and dialog in/out */
+  --c-ease: cubic-bezier(.2, .8, .2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --c-dur-fast: 0ms;
+    --c-dur: 0ms;
+    --c-dur-slow: 0ms;
+    --c-turn-run: 0s;
+    --c-turn-play: 0s;
+  }
+}
+
+/* ===== 9. Semantic canvas ports and edges (preserved values) ===== */
+:root {
+  --c-port-in: #38bdf8;           /* input handle (target) */
+  --c-port-out: #a855f7;          /* output handle (source) */
+  --c-port-any: #94a3b8;          /* untyped handle, and an edge drawn by hand */
+  --c-port-edge: #64748b;         /* edge in its idle state */
+  --c-port-edge-done: #10b981;    /* edge into a node that has succeeded */
+  --c-port-edge-stale: #ef4444;   /* edge into a node that a change has invalidated */
+  --c-port-edge-context: #a4a4bd; /* dashed context-reference link */
+  --c-port-connect: #55bfff;      /* the link being dragged */
+  --c-port-resize: #79b9df;       /* resize handles */
+  --c-port-glyph: #a6c8dc;        /* type glyph in front of a port name */
+  --c-port-required: #e8a798;     /* the mark of a required port */
+}
+
+
+/* ===== 10. Legacy variables, mapped only on the home surface (removed when the pages are migrated) ===== */
+html[data-surface="home"] {
+  --bg-canvas: var(--c-wood);
+  --bg-panel: var(--c-rail);
+  --bg-surface: var(--c-card);
+  --bg-elev: var(--c-card2);
+  --border: var(--c-line);
+  --border-soft: var(--c-line2);
+  --text: var(--c-ivory);
+  --text-dim: var(--c-dim);
+  --text-mute: var(--c-mute);
+  --accent: var(--c-decide);
+  --ok: var(--c-done);
+  --warn: var(--c-decide);
+  --danger: var(--c-fail);
+  --cloud: var(--c-run);
+  --radius-sm: var(--c-r-art);
+  --radius-btn: var(--c-r-pill);
+  --radius-node: var(--c-r-block);
+  --font-family: var(--c-font-sans);
+  --shadow-popover: var(--c-shadow-toast);
+  --shadow-panel: var(--c-shadow-drawer);
+
+  --text-primary: var(--c-ivory);
+  --text-secondary: var(--c-dim);
+  --text-muted: var(--c-mute);
+  --bg-base: var(--c-wood);
+  --bg-hover: var(--c-card2);
+  --border-base: var(--c-line);
+  --border-color: var(--c-line);
+}
+
+:root[data-list-density="high"] { --c-list-card-min: calc(var(--c-s-28) * 5); --c-list-gap: var(--c-s-6); --c-list-padding: var(--c-s-6); --c-list-cell-padding: var(--c-s-4); }
+:root[data-list-density="low"] { --c-list-card-min: calc(var(--c-s-28) * 7); --c-list-gap: var(--c-s-12); --c-list-padding: var(--c-s-12); --c-list-cell-padding: var(--c-s-8); }
+
+html[data-surface="home"] .mp-page,
+html[data-surface="home"] .sg-page {
+  --mp-done: var(--c-done);
+  --mp-running: var(--c-run);
+  --mp-waiting: var(--c-decide);
+  --mp-blocked: var(--c-fail);
+  --mp-pending: var(--c-groove2);
+  --mp-text: var(--c-ivory);
+  --mp-dim: var(--c-dim);
+  --mp-mute: var(--c-mute);
+}
+
+/* Skin contract: shared structure stays semantic; skins own material, geometry and rhythm. */
+:root {
+  --c-color-scheme: dark;
+  --c-r-control: var(--c-r-well);
+  --c-r-icon: 50%;
+  --c-heading-weight: var(--c-fw-normal);
+  --c-heading-style: normal;
+  --c-heading-shadow: none;
+  --c-card-background: linear-gradient(160deg, var(--c-material-line), transparent 45%), linear-gradient(160deg, var(--c-surface-3), var(--c-surface-2));
+  --c-panel-background: var(--c-surface-1);
+  --c-card-border-style: solid;
+  --c-card-shadow: inset 0 1px 0 rgba(255,232,196,.12), 0 5px 12px -6px rgba(0,0,0,.65);
+  --c-button-background: linear-gradient(180deg, var(--c-card2), var(--c-bg));
+  --c-button-shadow: inset 0 1px 0 rgba(255,232,196,.18), 0 2px 4px rgba(0,0,0,.4);
+  --c-input-shadow: inset 0 2px 5px var(--c-vinyl-ring);
+  --c-panel-filter: none;
+  --c-heading-gap: var(--c-s-9);
+  --c-action-gap: var(--c-s-5);
+  --c-section-head-gap: var(--c-s-6);
+  --c-section-head-space: var(--c-s-7);
+  --c-field-gap: var(--c-s-3);
+  --c-step-gap: var(--c-s-4);
+  --c-nav-group-gap: var(--c-s-5);
+  --c-table-pad-y: var(--c-s-5);
+  --c-table-pad-x: var(--c-s-7);
+  --c-density-card-min: calc(var(--c-s-28) * 6);
+  --c-density-gap: var(--c-gap-card);
+  --c-density-padding: var(--c-s-8);
+  --c-density-cell-padding: var(--c-s-5);
+  --c-media-radius: 50%;
+  --c-media-cover-padding: 15%;
+  --c-media-cover-background: var(--c-vinyl-sheen), var(--c-vinyl-grooves);
+  --c-media-cover-shadow: var(--c-shadow-disc);
+  --c-material-highlight: rgba(255,255,255,.16);
+  --c-material-line: rgba(255,255,255,.07);
+  --c-spinner-background: var(--c-vinyl-sheen), repeating-radial-gradient(circle, var(--c-vinyl-a) 0 1px, var(--c-vinyl-b) 1px 2px);
+  --c-skin-secondary: var(--c-accent);
+  --c-skin-decoration: 1;
+}
+
+:root[data-skin]:not([data-skin="record"]) {
+  --c-ls-title: 0;
+  --c-noise-opacity: 0;
+  --c-button-background: transparent;
+  --c-button-shadow: none;
+  --c-input-shadow: none;
+  --c-shadow-well: none;
+  --c-shadow-foot: none;
+  --c-glow-sleeve: none;
+  --c-glow-play: none;
+  --c-chip-bg: var(--c-surface-3);
+  --c-foot: var(--c-surface-1);
+  --c-intro-a: var(--c-surface-3);
+  --c-intro-b: var(--c-surface-1);
+  --c-deck-a: var(--c-surface-2);
+  --c-deck-b: var(--c-surface-1);
+  --c-deck-glow: var(--c-glow);
+  --c-groove: var(--c-border);
+  --c-groove2: var(--c-border-soft);
+  --c-media-radius: var(--c-r-art);
+  --c-media-cover-padding: 0;
+  --c-media-cover-background: var(--c-preview);
+  --c-media-cover-shadow: var(--c-shadow-cover);
+  --c-film: var(--c-surface-2);
+  --c-film-hole: var(--c-border);
+  --c-print: var(--c-surface-2);
+  --c-paper: var(--c-surface-2);
+  --c-paper-ink: var(--c-text);
+  --c-paper-title: var(--c-text);
+  --c-paper-line: var(--c-border);
+  --c-paper-rule: var(--c-border-soft);
+  --c-paper-flow: var(--c-text-2);
+  --c-paper-faint: var(--c-text-3);
+  --c-stamp: var(--c-state-done);
+  --c-match: var(--c-state-done);
+  --c-skin-decoration: 0;
+  --c-spinner-background: conic-gradient(from 0deg, transparent, var(--c-accent));
+  --c-fail-text: var(--c-fail);
+  --c-decide-edge: var(--c-accent);
+}
+
+:root[data-skin="porcelain"] {
+  --c-wood: #f8fafc;
+  --c-rail: #ffffff;
+  --c-bg: #ffffff;
+  --c-card: #ffffff;
+  --c-card2: #f1f5f9;
+  --c-glow: #e8eef7;
+  --c-sunk: #ffffff;
+  --c-line: #d4dce6;
+  --c-line2: #e6ebf1;
+  --c-ivory: #111827;
+  --c-dim: #374151;
+  --c-mute: #596579;
+  --c-decide: #0056e8;
+  --c-color-scheme: light;
+  --c-accent-hover: #0044bd;
+  --c-ivory-hover: #1f2937;
+  --c-on-decide: #ffffff;
+  --c-on-ivory: #ffffff;
+  --c-font-kai: var(--c-font-sans);
+  --c-font-num: var(--c-font-sans);
+  --c-heading-weight: 700;
+  --c-heading-style: normal;
+  --c-r-control: 5px;
+  --c-r-icon: 6px;
+  --c-r-sleeve: 8px;
+  --c-r-drawer: 6px;
+  --c-r-block: 4px;
+  --c-r-nav: 4px;
+  --c-r-well: 4px;
+  --c-r-art: 4px;
+  --c-page-bg: none;
+  --c-card-shadow: none;
+  --c-shadow-work: none;
+  --c-shadow-cover: none;
+  --c-shadow-disc: none;
+  --c-shadow-app: none;
+  --c-shadow-drawer: 0 16px 50px rgba(35,48,74,.2);
+  --c-shadow-toast: 0 8px 24px rgba(35,48,74,.18);
+  --c-glow-primary: none;
+  --c-card-background: var(--c-surface-2);
+  --c-panel-background: var(--c-surface-1);
+  --c-preview: #eef1f5;
+  --c-hover-veil: rgba(38,65,110,.06);
+  --c-press-veil: rgba(38,65,110,.12);
+  --c-overlay-veil: rgba(27,40,62,.35);
+  --c-scrim: rgba(27,40,62,.2);
+  --c-material-highlight: rgba(255,255,255,.85);
+  --c-material-line: rgba(255,255,255,.45);
+  --c-run: #005f8f;
+  --c-run-soft: rgba(0,95,143,.09);
+  --c-stall: #7352a4;
+  --c-stall-soft: rgba(115,82,164,.09);
+  --c-done: #246b3c;
+  --c-done-soft: rgba(36,107,60,.09);
+  --c-fail: #b0302b;
+  --c-fail-soft: rgba(176,48,43,.09);
+  --c-on-fail: #ffffff;
+  --c-decide-soft: rgba(50,80,170,.1);
+}
+
+:root[data-skin="glass"] {
+  --c-wood: #e8e9fb;
+  --c-rail: #e4e5fa;
+  --c-bg: #f0f1ff;
+  --c-card: #f7f7ff;
+  --c-card2: #e7e8fb;
+  --c-glow: #dbdff7;
+  --c-sunk: #e3e5f8;
+  --c-line: #a9b2d7;
+  --c-line2: #cdd3ed;
+  --c-ivory: #171b35;
+  --c-dim: #414969;
+  --c-mute: #4f5a78;
+  --c-decide: #4932dc;
+  --c-color-scheme: light;
+  --c-accent-hover: #3620bd;
+  --c-ivory-hover: #1f2937;
+  --c-on-decide: #ffffff;
+  --c-on-ivory: #ffffff;
+  --c-font-kai: var(--c-font-sans);
+  --c-font-num: var(--c-font-sans);
+  --c-heading-weight: 700;
+  --c-heading-style: normal;
+  --c-r-control: 14px;
+  --c-r-icon: 16px;
+  --c-r-sleeve: 22px;
+  --c-r-drawer: 24px;
+  --c-r-block: 14px;
+  --c-r-nav: 12px;
+  --c-r-well: 14px;
+  --c-r-art: 14px;
+  --c-page-bg: radial-gradient(ellipse at 20% 5%, #d9d4ff, transparent 65%), radial-gradient(ellipse at 90% 70%, #dceeff, transparent 60%);
+  --c-card-shadow: 0 8px 24px -12px rgba(69,63,135,.3);
+  --c-shadow-work: 0 8px 24px -12px rgba(69,63,135,.3);
+  --c-shadow-cover: 0 8px 24px -12px rgba(69,63,135,.3);
+  --c-shadow-disc: 0 8px 24px -12px rgba(69,63,135,.3);
+  --c-shadow-app: 0 8px 24px -12px rgba(69,63,135,.3);
+  --c-shadow-drawer: 0 16px 50px rgba(35,48,74,.2);
+  --c-shadow-toast: 0 8px 24px rgba(35,48,74,.18);
+  --c-glow-primary: 0 4px 18px rgba(79,48,220,.25);
+  --c-card-background: linear-gradient(130deg, rgba(255,255,255,.7), rgba(242,244,255,.55));
+  --c-panel-background: linear-gradient(130deg, #f7f7ff, #e8ebfc);
+  --c-preview: #eef1f5;
+  --c-hover-veil: rgba(38,65,110,.06);
+  --c-press-veil: rgba(38,65,110,.12);
+  --c-overlay-veil: rgba(27,40,62,.35);
+  --c-scrim: rgba(27,40,62,.2);
+  --c-material-highlight: rgba(255,255,255,.85);
+  --c-material-line: rgba(255,255,255,.45);
+  --c-run: #005f8f;
+  --c-run-soft: rgba(0,95,143,.09);
+  --c-stall: #65438f;
+  --c-stall-soft: rgba(101,67,143,.09);
+  --c-done: #246b3c;
+  --c-done-soft: rgba(36,107,60,.09);
+  --c-fail: #b0302b;
+  --c-fail-soft: rgba(176,48,43,.09);
+  --c-on-fail: #ffffff;
+  --c-decide-soft: rgba(50,80,170,.1);
+  --c-button-background: linear-gradient(160deg, #ffffff, #e6e8fc);
+  --c-button-shadow: 0 2px 5px rgba(74,80,133,.12);
+  --c-skin-secondary: #8572ff;
+}
+
+:root[data-skin="soft"] {
+  --c-wood: #e4eaee;
+  --c-rail: #e4eaee;
+  --c-bg: #e4eaee;
+  --c-card: #e9eff3;
+  --c-card2: #dce4e9;
+  --c-glow: #dce4e9;
+  --c-sunk: #dbe3e9;
+  --c-line: #b6c3cb;
+  --c-line2: #ced8df;
+  --c-ivory: #172a31;
+  --c-dim: #354f59;
+  --c-mute: #4a5b65;
+  --c-decide: #08676b;
+  --c-color-scheme: light;
+  --c-accent-hover: #07595d;
+  --c-ivory-hover: #1f2937;
+  --c-on-decide: #ffffff;
+  --c-on-ivory: #ffffff;
+  --c-font-kai: var(--c-font-sans);
+  --c-font-num: var(--c-font-sans);
+  --c-heading-weight: 700;
+  --c-heading-style: normal;
+  --c-r-control: 999px;
+  --c-r-icon: 20px;
+  --c-r-sleeve: 22px;
+  --c-r-drawer: 24px;
+  --c-r-block: 14px;
+  --c-r-nav: 12px;
+  --c-r-well: 14px;
+  --c-r-art: 14px;
+  --c-page-bg: linear-gradient(135deg, #eaf0f4, #dfe7ec);
+  --c-card-shadow: 6px 6px 12px rgba(126,146,159,.3), -5px -5px 12px rgba(255,255,255,.85);
+  --c-shadow-work: 6px 6px 12px rgba(126,146,159,.3), -5px -5px 12px rgba(255,255,255,.85);
+  --c-shadow-cover: 6px 6px 12px rgba(126,146,159,.3), -5px -5px 12px rgba(255,255,255,.85);
+  --c-shadow-disc: 6px 6px 12px rgba(126,146,159,.3), -5px -5px 12px rgba(255,255,255,.85);
+  --c-shadow-app: 6px 6px 12px rgba(126,146,159,.3), -5px -5px 12px rgba(255,255,255,.85);
+  --c-shadow-drawer: 0 16px 50px rgba(35,48,74,.2);
+  --c-shadow-toast: 0 8px 24px rgba(35,48,74,.18);
+  --c-glow-primary: none;
+  --c-card-background: linear-gradient(135deg, #ecf2f5, #dfe7ec);
+  --c-panel-background: var(--c-surface-1);
+  --c-preview: #eef1f5;
+  --c-hover-veil: rgba(38,65,110,.06);
+  --c-press-veil: rgba(38,65,110,.12);
+  --c-overlay-veil: rgba(27,40,62,.35);
+  --c-scrim: rgba(27,40,62,.2);
+  --c-material-highlight: rgba(255,255,255,.85);
+  --c-material-line: rgba(255,255,255,.45);
+  --c-run: #005f8f;
+  --c-run-soft: rgba(0,95,143,.09);
+  --c-stall: #65438f;
+  --c-stall-soft: rgba(101,67,143,.09);
+  --c-done: #236139;
+  --c-done-soft: rgba(35,97,57,.09);
+  --c-fail: #a32b27;
+  --c-fail-soft: rgba(163,43,39,.09);
+  --c-on-fail: #ffffff;
+  --c-decide-soft: rgba(8,103,107,.08);
+  --c-button-background: linear-gradient(135deg, #edf3f6, #dfe7ec);
+  --c-button-shadow: 3px 3px 6px rgba(126,146,159,.35), -3px -3px 6px rgba(255,255,255,.85);
+  --c-input-shadow: inset 3px 3px 6px rgba(126,146,159,.3), inset -3px -3px 6px rgba(255,255,255,.7);
+  --c-gap-group: var(--c-s-12);
+  --c-density-gap: var(--c-s-6);
+}
+
+:root[data-skin="cyberpunk"] {
+  --c-wood: #080c10;
+  --c-rail: #0b1016;
+  --c-bg: #11171e;
+  --c-card: #191e26;
+  --c-card2: #202731;
+  --c-glow: #070b10;
+  --c-sunk: #070b10;
+  --c-line: #697681;
+  --c-line2: #333e49;
+  --c-ivory: #f5f7fb;
+  --c-dim: #c8d1da;
+  --c-mute: #9daab8;
+  --c-decide: #f3ee00;
+  --c-color-scheme: dark;
+  --c-accent-hover: #fffb65;
+  --c-ivory-hover: #ffffff;
+  --c-on-decide: #061015;
+  --c-on-ivory: #111827;
+  --c-font-kai: var(--c-font-sans);
+  --c-font-num: var(--c-font-sans);
+  --c-heading-weight: 700;
+  --c-heading-style: italic;
+  --c-r-control: 0;
+  --c-r-icon: 0;
+  --c-r-sleeve: 0;
+  --c-r-drawer: 2px;
+  --c-r-block: 0;
+  --c-r-nav: 0;
+  --c-r-well: 0;
+  --c-r-art: 0;
+  --c-page-bg: linear-gradient(135deg, #080d11, #10121b);
+  --c-card-shadow: 2px 2px 0 rgba(237,0,190,.65);
+  --c-shadow-work: 2px 2px 0 rgba(237,0,190,.65);
+  --c-shadow-cover: 2px 2px 0 rgba(237,0,190,.65);
+  --c-shadow-disc: 2px 2px 0 rgba(237,0,190,.65);
+  --c-shadow-app: 2px 2px 0 rgba(237,0,190,.65);
+  --c-shadow-drawer: 0 16px 50px rgba(0,0,0,.55);
+  --c-shadow-toast: 0 8px 24px rgba(0,0,0,.5);
+  --c-glow-primary: 2px 2px 0 #ed00be;
+  --c-card-background: linear-gradient(120deg, #11171e, #1b2029);
+  --c-panel-background: var(--c-surface-1);
+  --c-preview: #070c17;
+  --c-hover-veil: rgba(200,225,255,.07);
+  --c-press-veil: rgba(200,225,255,.14);
+  --c-overlay-veil: rgba(0,4,14,.7);
+  --c-scrim: rgba(0,0,0,.3);
+  --c-material-highlight: rgba(190,225,255,.4);
+  --c-material-line: rgba(130,190,255,.16);
+  --c-run: #55dce8;
+  --c-run-soft: rgba(85,220,232,.1);
+  --c-stall: #c9b2ff;
+  --c-stall-soft: rgba(201,178,255,.1);
+  --c-done: #8cde8a;
+  --c-done-soft: rgba(140,222,138,.1);
+  --c-fail: #ff958a;
+  --c-fail-soft: rgba(255,149,138,.1);
+  --c-on-fail: #141014;
+  --c-decide-soft: rgba(180,220,120,.1);
+  --c-skin-secondary: #f000ba;
+  --c-heading-shadow: 2px 0 0 rgba(0,220,255,.2);
+  --c-gap-group: var(--c-s-12);
+  --c-density-gap: var(--c-s-7);
+}
+
+:root[data-skin="terminal"] {
+  --c-wood: #030b08;
+  --c-rail: #050e0a;
+  --c-bg: #06110c;
+  --c-card: #091a12;
+  --c-card2: #10241a;
+  --c-glow: #020805;
+  --c-sunk: #020805;
+  --c-line: #47765b;
+  --c-line2: #244734;
+  --c-ivory: #e9f5ed;
+  --c-dim: #c0d9c9;
+  --c-mute: #8da999;
+  --c-decide: #6aff52;
+  --c-color-scheme: dark;
+  --c-accent-hover: #96ff84;
+  --c-ivory-hover: #ffffff;
+  --c-on-decide: #061015;
+  --c-on-ivory: #111827;
+  --c-font-kai: var(--c-font-mono);
+  --c-font-num: var(--c-font-mono);
+  --c-heading-weight: 600;
+  --c-heading-style: normal;
+  --c-r-control: 0;
+  --c-r-icon: 0;
+  --c-r-sleeve: 0;
+  --c-r-drawer: 0;
+  --c-r-block: 0;
+  --c-r-nav: 0;
+  --c-r-well: 0;
+  --c-r-art: 0;
+  --c-page-bg: linear-gradient(180deg, #030b08, #06110b);
+  --c-card-shadow: none;
+  --c-shadow-work: none;
+  --c-shadow-cover: none;
+  --c-shadow-disc: none;
+  --c-shadow-app: none;
+  --c-shadow-drawer: 0 16px 50px rgba(0,0,0,.55);
+  --c-shadow-toast: 0 8px 24px rgba(0,0,0,.5);
+  --c-glow-primary: none;
+  --c-card-background: var(--c-surface-2);
+  --c-panel-background: var(--c-surface-1);
+  --c-preview: #070c17;
+  --c-hover-veil: rgba(200,225,255,.07);
+  --c-press-veil: rgba(200,225,255,.14);
+  --c-overlay-veil: rgba(0,4,14,.7);
+  --c-scrim: rgba(0,0,0,.3);
+  --c-material-highlight: rgba(190,225,255,.4);
+  --c-material-line: rgba(130,190,255,.16);
+  --c-run: #67e3b8;
+  --c-run-soft: rgba(85,220,232,.1);
+  --c-stall: #c9b2ff;
+  --c-stall-soft: rgba(201,178,255,.1);
+  --c-done: #6aff52;
+  --c-done-soft: rgba(140,222,138,.1);
+  --c-fail: #ff958a;
+  --c-fail-soft: rgba(255,149,138,.1);
+  --c-on-fail: #141014;
+  --c-decide-soft: rgba(180,220,120,.1);
+  --c-gap-group: var(--c-s-10);
+  --c-density-gap: var(--c-s-6);
+  --c-heading-gap: var(--c-s-6);
+  --c-action-gap: var(--c-s-4);
+  --c-section-head-space: var(--c-s-5);
+  --c-nav-group-gap: var(--c-s-4);
+  --c-skin-secondary: #6aff52;
+}
+
+:root[data-skin="hologram"] {
+  --c-wood: #0b1230;
+  --c-rail: #101935;
+  --c-bg: #162341;
+  --c-card: #1a294b;
+  --c-card2: #233555;
+  --c-glow: #071027;
+  --c-sunk: #0b1530;
+  --c-line: #7199d1;
+  --c-line2: #354b78;
+  --c-ivory: #eef5ff;
+  --c-dim: #cfdef6;
+  --c-mute: #a6bcdf;
+  --c-decide: #5af0ff;
+  --c-color-scheme: dark;
+  --c-accent-hover: #9df8ff;
+  --c-ivory-hover: #ffffff;
+  --c-on-decide: #061015;
+  --c-on-ivory: #111827;
+  --c-font-kai: var(--c-font-sans);
+  --c-font-num: var(--c-font-sans);
+  --c-heading-weight: 700;
+  --c-heading-style: normal;
+  --c-r-control: 999px;
+  --c-r-icon: 12px;
+  --c-r-sleeve: 14px;
+  --c-r-drawer: 12px;
+  --c-r-block: 10px;
+  --c-r-nav: 8px;
+  --c-r-well: 10px;
+  --c-r-art: 10px;
+  --c-page-bg: radial-gradient(ellipse at 90% 20%, #292263, transparent 65%), radial-gradient(ellipse at 20% 70%, #113c54, transparent 70%);
+  --c-card-shadow: inset 0 1px 0 rgba(196,232,255,.45), 0 0 12px -5px #6fe7ff;
+  --c-shadow-work: inset 0 1px 0 rgba(196,232,255,.45), 0 0 12px -5px #6fe7ff;
+  --c-shadow-cover: inset 0 1px 0 rgba(196,232,255,.45), 0 0 12px -5px #6fe7ff;
+  --c-shadow-disc: inset 0 1px 0 rgba(196,232,255,.45), 0 0 12px -5px #6fe7ff;
+  --c-shadow-app: inset 0 1px 0 rgba(196,232,255,.45), 0 0 12px -5px #6fe7ff;
+  --c-shadow-drawer: 0 16px 50px rgba(0,0,0,.55);
+  --c-shadow-toast: 0 8px 24px rgba(0,0,0,.5);
+  --c-glow-primary: 0 0 16px rgba(90,240,255,.35);
+  --c-card-background: linear-gradient(140deg, rgba(45,66,106,.5), rgba(22,35,65,.95) 40%);
+  --c-panel-background: linear-gradient(140deg, #1d2c50, #111a38 65%);
+  --c-preview: #070c17;
+  --c-hover-veil: rgba(200,225,255,.07);
+  --c-press-veil: rgba(200,225,255,.14);
+  --c-overlay-veil: rgba(0,4,14,.7);
+  --c-scrim: rgba(0,0,0,.3);
+  --c-material-highlight: rgba(190,225,255,.4);
+  --c-material-line: rgba(130,190,255,.16);
+  --c-run: #55dce8;
+  --c-run-soft: rgba(85,220,232,.1);
+  --c-stall: #c9b2ff;
+  --c-stall-soft: rgba(201,178,255,.1);
+  --c-done: #8cde8a;
+  --c-done-soft: rgba(140,222,138,.1);
+  --c-fail: #ff958a;
+  --c-fail-soft: rgba(255,149,138,.1);
+  --c-on-fail: #141014;
+  --c-decide-soft: rgba(180,220,120,.1);
+  --c-skin-secondary: #a98bff;
+  --c-button-background: linear-gradient(180deg, #35496e, #1b294a);
+  --c-button-shadow: inset 0 1px 0 rgba(200,225,255,.5);
+  --c-heading-gap: var(--c-s-8);
+  --c-section-head-space: var(--c-s-6);
+}
+
+/* Opposite appearances reuse each skin's geometry, type and interaction rules. */
+:root:is([data-skin="record"], [data-skin="cyberpunk"], [data-skin="terminal"], [data-skin="hologram"])[data-color-scheme="light"] {
+  --c-color-scheme: light;
+  --c-wood: #f5f7fb; --c-rail: #edf1f7; --c-bg: #ffffff; --c-card: #ffffff; --c-card2: #e9eef5; --c-glow: #e2e9f4; --c-sunk: #edf1f7;
+  --c-line: #8999af; --c-line2: #c6d0df; --c-ivory: #17283d; --c-dim: #354a64; --c-mute: #4e627c;
+  --c-ivory-hover: #283548; --c-on-ivory: #ffffff; --c-on-decide: #ffffff;
+  --c-run: #005e82; --c-stall: #6b4990; --c-done: #236139; --c-fail: #a72c28; --c-fail-text: var(--c-fail); --c-on-fail: #ffffff;
+  --c-decide-soft: rgba(67,92,125,.09); --c-run-soft: rgba(0,94,130,.08); --c-stall-soft: rgba(107,73,144,.08); --c-done-soft: rgba(35,97,57,.08); --c-fail-soft: rgba(167,44,40,.08);
+  --c-decide-edge: var(--c-accent); --c-hover-veil: rgba(28,48,76,.06); --c-press-veil: rgba(28,48,76,.12); --c-overlay-veil: rgba(21,35,56,.4); --c-scrim: rgba(21,35,56,.22);
+  --c-card-background: var(--c-surface-2); --c-panel-background: var(--c-surface-1); --c-button-background: var(--c-surface-2);
+  --c-card-shadow: 0 5px 16px -9px rgba(30,48,74,.25); --c-button-shadow: none; --c-input-shadow: none;
+  --c-shadow-work: var(--c-card-shadow); --c-shadow-app: var(--c-card-shadow); --c-shadow-cover: var(--c-card-shadow); --c-shadow-disc: var(--c-card-shadow);
+  --c-shadow-drawer: 0 16px 50px rgba(25,40,65,.22); --c-shadow-toast: 0 8px 24px rgba(25,40,65,.18); --c-shadow-well: none; --c-shadow-foot: none;
+  --c-glow-primary: none; --c-glow-sleeve: none; --c-glow-play: none; --c-page-bg: none; --c-preview: #e5e9f0;
+  --c-material-highlight: rgba(255,255,255,.75); --c-material-line: rgba(255,255,255,.35); --c-skin-secondary: var(--c-accent);
+}
+:root[data-skin="record"][data-color-scheme="light"] {
+  --c-wood: #f8f3e8; --c-rail: #f1e7d6; --c-bg: #fffaf2; --c-card: #fffdf7; --c-card2: #eee3d3; --c-glow: #ead7b9; --c-sunk: #f0e6d7;
+  --c-line: #a28b70; --c-line2: #d3c1a9; --c-ivory: #30261e; --c-dim: #584a3c; --c-mute: #60513f;
+  --c-decide: #944100; --c-accent-hover: #7b3500; --c-ivory-hover: #4e3c2d; --c-noise-opacity: .025;
+  --c-intro-a: var(--c-card); --c-intro-b: var(--c-bg); --c-deck-a: var(--c-card); --c-deck-b: var(--c-bg); --c-deck-glow: var(--c-glow);
+  --c-chip-bg: var(--c-card2); --c-foot: var(--c-bg); --c-groove: var(--c-line); --c-groove2: var(--c-line2);
+  --c-card-background: linear-gradient(160deg, var(--c-card), var(--c-card2)); --c-button-background: linear-gradient(180deg, var(--c-card), var(--c-card2));
+  --c-button-shadow: inset 0 1px 0 rgba(255,255,255,.7), 0 2px 4px rgba(70,43,20,.14); --c-input-shadow: inset 0 2px 4px rgba(70,43,20,.12);
+  --c-page-bg: radial-gradient(1200px 700px at 70% -10%, var(--c-glow), transparent 70%); --c-preview: #e8dfd1;
+}
+:root[data-skin="cyberpunk"][data-color-scheme="light"] {
+  --c-decide: #795b00; --c-accent-hover: #604700; --c-skin-secondary: #b00077;
+  --c-page-bg: linear-gradient(135deg, #f7f5f9, #e9eef5); --c-card-shadow: 2px 2px 0 rgba(176,0,119,.35); --c-glow-primary: 2px 2px 0 var(--c-skin-secondary);
+  --c-heading-shadow: 1px 0 0 rgba(0,94,130,.16);
+}
+:root[data-skin="terminal"][data-color-scheme="light"] {
+  --c-wood: #eff8f1; --c-rail: #e4f0e7; --c-bg: #f8fff9; --c-card: #f5fcf6; --c-card2: #dceee0; --c-glow: #deeee3; --c-sunk: #e4f0e7;
+  --c-line: #7b9d85; --c-line2: #bdd4c4; --c-ivory: #082e18; --c-dim: #214d33; --c-mute: #42644e;
+  --c-decide: #185b23; --c-accent-hover: #0c4817; --c-card-shadow: none;
+}
+:root[data-skin="hologram"][data-color-scheme="light"] {
+  --c-decide: #005a75; --c-accent-hover: #00465b; --c-skin-secondary: #6942bb;
+  --c-page-bg: radial-gradient(ellipse at 90% 20%, #e9e3ff, transparent 65%), radial-gradient(ellipse at 20% 70%, #d9f1f7, transparent 70%);
+  --c-card-background: linear-gradient(140deg, #ffffff, #e6f0fa); --c-panel-background: linear-gradient(140deg, #f8fcff, #e5edf8);
+  --c-card-shadow: inset 0 1px 0 rgba(255,255,255,.8), 0 0 12px -7px rgba(0,90,117,.4); --c-button-background: linear-gradient(180deg, #ffffff, #e2edf7);
+}
+:root:is([data-skin="porcelain"], [data-skin="glass"], [data-skin="soft"])[data-color-scheme="dark"] {
+  --c-color-scheme: dark;
+  --c-wood: #10151d; --c-rail: #111923; --c-bg: #151d28; --c-card: #1a2533; --c-card2: #253347; --c-glow: #111b2d; --c-sunk: #0d141f;
+  --c-line: #788ca7; --c-line2: #354960; --c-ivory: #f3f6fc; --c-dim: #d0d9e7; --c-mute: #aabbcf;
+  --c-decide: #9ac4ff; --c-accent-hover: #c0dcff; --c-ivory-hover: #ffffff; --c-on-decide: #0d203c; --c-on-ivory: #10151d;
+  --c-run: #73ccfb; --c-stall: #c7a6ff; --c-done: #9bdbb0; --c-fail: #ff9a96; --c-fail-text: var(--c-fail); --c-on-fail: #10151d;
+  --c-decide-soft: rgba(154,196,255,.1); --c-run-soft: rgba(115,204,251,.1); --c-stall-soft: rgba(199,166,255,.1); --c-done-soft: rgba(155,219,176,.1); --c-fail-soft: rgba(255,154,150,.1);
+  --c-hover-veil: rgba(210,230,255,.07); --c-press-veil: rgba(210,230,255,.14); --c-overlay-veil: rgba(0,4,14,.72); --c-scrim: rgba(0,0,0,.35);
+  --c-card-background: var(--c-surface-2); --c-panel-background: var(--c-surface-1); --c-button-background: transparent;
+  --c-card-shadow: none; --c-button-shadow: none; --c-input-shadow: none; --c-shadow-well: none;
+  --c-shadow-work: var(--c-card-shadow); --c-shadow-app: var(--c-card-shadow); --c-shadow-cover: var(--c-card-shadow); --c-shadow-disc: var(--c-card-shadow);
+  --c-shadow-drawer: 0 16px 50px rgba(0,0,0,.6); --c-shadow-toast: 0 8px 24px rgba(0,0,0,.55);
+  --c-glow-primary: none; --c-page-bg: none; --c-preview: #080f18; --c-material-highlight: rgba(220,235,255,.14); --c-material-line: rgba(220,235,255,.06);
+}
+:root[data-skin="glass"][data-color-scheme="dark"] {
+  --c-wood: #101322; --c-rail: #14172b; --c-bg: #181b30; --c-card: #1d233c; --c-card2: #272e49; --c-glow: #24243e; --c-sunk: #101426;
+  --c-line: #848eb8; --c-line2: #3b466d; --c-ivory: #f0f1ff; --c-dim: #cad2f0; --c-mute: #a9b5d7;
+  --c-decide: #b8a2ff; --c-accent-hover: #d3c6ff; --c-on-decide: #141222;
+  --c-page-bg: radial-gradient(ellipse at 20% 5%, #30234a, transparent 65%), radial-gradient(ellipse at 90% 70%, #132e44, transparent 60%);
+  --c-card-background: linear-gradient(130deg, #262b48, #1b2238); --c-panel-background: linear-gradient(130deg, #20263f, #151b30);
+  --c-card-shadow: 0 8px 24px -12px rgba(0,0,0,.65); --c-button-background: linear-gradient(160deg, #303652, #20263d); --c-button-shadow: inset 0 1px 0 rgba(230,235,255,.12);
+}
+:root[data-skin="soft"][data-color-scheme="dark"] {
+  --c-wood: #18232a; --c-rail: #1c2830; --c-bg: #202e36; --c-card: #25343d; --c-card2: #2d3e48; --c-glow: #1c2931; --c-sunk: #19262e;
+  --c-line: #78939e; --c-line2: #3f5863; --c-ivory: #edf6fa; --c-dim: #c6d9e1; --c-mute: #adc5d0;
+  --c-decide: #80ddd3; --c-accent-hover: #a9eee6; --c-on-decide: #102828;
+  --c-page-bg: linear-gradient(135deg, #202e36, #18232a); --c-card-background: linear-gradient(135deg, #2a3b45, #22313a);
+  --c-card-shadow: 6px 6px 12px rgba(0,0,0,.35), -5px -5px 12px rgba(170,205,225,.06);
+  --c-button-background: linear-gradient(135deg, #2b3d47, #202f38); --c-button-shadow: 3px 3px 6px rgba(0,0,0,.35), -3px -3px 6px rgba(170,205,225,.07);
+  --c-input-shadow: inset 3px 3px 6px rgba(0,0,0,.3), inset -3px -3px 6px rgba(170,205,225,.06);
+}

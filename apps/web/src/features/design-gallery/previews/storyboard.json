@@ -1,0 +1,177 @@
+{
+  "storyboard_id": "sb1",
+  "song_id": "song_demo",
+  "aspect": "9:16",
+  "version_id": "v2",
+  "plan_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "plan_version": 1,
+  "scope": "excerpt",
+  "duration_seconds": 20,
+  "run_root": "r",
+  "mv_project_id": "p",
+  "singer": {
+    "subject_id": "sg1",
+    "name": "示例歌手",
+    "card_version": 2
+  },
+  "site": "international",
+  "sample": {
+    "width": 768,
+    "height": 1344
+  },
+  "final": {
+    "width": 768,
+    "height": 1344
+  },
+  "shots": [
+    {
+      "id": "S1",
+      "picture": "scene",
+      "performance": "sing",
+      "lip_sync": true,
+      "start_frame": 1440,
+      "end_frame": 1536,
+      "deliver_frames": 96,
+      "sampling_frames": 101,
+      "lyrics": [
+        "示例歌词第一句（占位文本）"
+      ],
+      "goal_text": "示例歌手在灯光前演唱第一句",
+      "has_person": true
+    },
+    {
+      "id": "S2",
+      "picture": "scene",
+      "performance": "act",
+      "lip_sync": false,
+      "start_frame": 1536,
+      "end_frame": 1680,
+      "deliver_frames": 96,
+      "sampling_frames": 101,
+      "lyrics": [
+        "示例歌词第二句（占位文本）"
+      ],
+      "goal_text": "示例镜头沿轨道移动，灯光依次亮起",
+      "has_person": true
+    },
+    {
+      "id": "S3",
+      "picture": "scene",
+      "performance": "act",
+      "lip_sync": true,
+      "start_frame": 1680,
+      "end_frame": 1776,
+      "deliver_frames": 96,
+      "sampling_frames": 101,
+      "lyrics": [],
+      "goal_text": "间奏：示例场景全景，灯光闪烁",
+      "has_person": true
+    },
+    {
+      "id": "S4",
+      "picture": "insert_shot",
+      "performance": "act",
+      "lip_sync": false,
+      "start_frame": 1776,
+      "end_frame": 1920,
+      "deliver_frames": 96,
+      "sampling_frames": 101,
+      "lyrics": [
+        "示例歌词第三句（占位文本）"
+      ],
+      "goal_text": "特写：示例道具收尾画面",
+      "has_person": false
+    }
+  ],
+  "lip_sync": {
+    "shots": 4,
+    "lip_sync_shots": 2,
+    "share": 0.5,
+    "warnings": [],
+    "shot_warnings": []
+  },
+  "estimate": {
+    "schema": "acp-mv-estimate-v1",
+    "basis": "estimate",
+    "history": {
+      "samples": 4,
+      "median_coins": 12,
+      "coins_per_frame": 0.1,
+      "workflow": "1234567890123",
+      "note": "n"
+    },
+    "versions_cap": 3,
+    "shots": [
+      {
+        "shot_id": "S1",
+        "sampling_frames": 101,
+        "versions_cap": 3,
+        "coins_per_attempt": 12,
+        "sample_max_coins": 36,
+        "final_coins": 0
+      },
+      {
+        "shot_id": "S2",
+        "sampling_frames": 101,
+        "versions_cap": 3,
+        "coins_per_attempt": 12,
+        "sample_max_coins": 36,
+        "final_coins": 0
+      },
+      {
+        "shot_id": "S3",
+        "sampling_frames": 101,
+        "versions_cap": 3,
+        "coins_per_attempt": 12,
+        "sample_max_coins": 36,
+        "final_coins": 0
+      },
+      {
+        "shot_id": "S4",
+        "sampling_frames": 101,
+        "versions_cap": 3,
+        "coins_per_attempt": 12,
+        "sample_max_coins": 36,
+        "final_coins": 0
+      }
+    ],
+    "sample_stage": {
+      "shots": 4,
+      "max_attempts": 12,
+      "expected_coins": 48,
+      "max_coins": 144
+    },
+    "final_stage": {
+      "shots": 4,
+      "expected_coins": 0,
+      "max_coins": 0,
+      "pixel_ratio": 1,
+      "note": ""
+    },
+    "total": {
+      "expected_coins": 48,
+      "max_coins": 144
+    },
+    "unavailable_reason": null
+  },
+  "estimate_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "created_at": "2026-11-11T02:00:00.000Z",
+  "current": true,
+  "confirmation": null,
+  "mv_type": "singing",
+  "window": {
+    "start_frame": 1440,
+    "end_frame": 1920
+  },
+  "vocal_segments": [
+    {
+      "start_frame": 1440,
+      "end_frame": 1680
+    },
+    {
+      "start_frame": 1776,
+      "end_frame": 1920
+    }
+  ],
+  "edits": null
+}

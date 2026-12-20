@@ -1,0 +1,77 @@
+{
+  "100": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": "example"
+    },
+    "_meta": {
+      "title": "Example voice_direction"
+    }
+  },
+  "101": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": "example"
+    },
+    "_meta": {
+      "title": "Example dialogue"
+    }
+  },
+  "102": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": "example"
+    },
+    "_meta": {
+      "title": "Example role_prefix"
+    }
+  },
+  "103": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example seed"
+    }
+  },
+  "104": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example length"
+    }
+  },
+  "105": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example delivery_frames"
+    }
+  },
+  "106": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example delivery_duration_seconds"
+    }
+  },
+  "107": {
+    "class_type": "PreviewImage",
+    "inputs": {
+      "images": [
+        "100",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Example sink (replace with your validated graph)"
+    }
+  }
+}

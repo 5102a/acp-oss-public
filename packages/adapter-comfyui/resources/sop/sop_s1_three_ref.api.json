@@ -1,0 +1,77 @@
+{
+  "100": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "example_character_a.png"
+    },
+    "_meta": {
+      "title": "Example character_a"
+    }
+  },
+  "101": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "example_character_b.png"
+    },
+    "_meta": {
+      "title": "Example character_b"
+    }
+  },
+  "102": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "example_scene.png"
+    },
+    "_meta": {
+      "title": "Example scene"
+    }
+  },
+  "103": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": "example"
+    },
+    "_meta": {
+      "title": "Example prompt"
+    }
+  },
+  "104": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": "example"
+    },
+    "_meta": {
+      "title": "Example aspect_ratio"
+    }
+  },
+  "105": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example megapixels"
+    }
+  },
+  "106": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example seed"
+    }
+  },
+  "107": {
+    "class_type": "PreviewImage",
+    "inputs": {
+      "images": [
+        "100",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Example sink (replace with your validated graph)"
+    }
+  }
+}

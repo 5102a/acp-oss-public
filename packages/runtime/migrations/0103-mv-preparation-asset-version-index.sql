@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS idx_mv_preparation_asset_versions_asset ON mv_preparation_asset_versions(asset_id);

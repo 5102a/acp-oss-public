@@ -1,0 +1,4 @@
+/* Layout of the skills page. Looks come from the ds-* components and the --c-* tokens. */
+.skills-paused { margin-top: var(--c-gap-group); }
+.skills-paused > .skills-grid { margin-top: var(--c-s-7); }
+.skills-card.is-disabled { opacity: var(--c-op-stall); }

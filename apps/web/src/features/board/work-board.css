@@ -1,0 +1,30 @@
+/*
+ * Work board and project pages (/, /canvases and /trash): the layout of its sections, cards and the project grid.
+ * Looks come from the shared design-system components.
+ */
+.work-board { margin-top: var(--c-gap-group); }
+.wb-tagline { margin: var(--c-s-3) 0 0; color: var(--c-text-2); }
+.wb-notice { margin-top: var(--c-s-8); }
+.wb-empty { padding-block: var(--c-s-8); }
+.wb-usage { margin: var(--c-s-2) 0 0; color: var(--c-text-3); font-size: var(--c-fs-small); }
+
+/* Cover: a media frame; the letter stands in when there is no picture */
+.wb-cover { align-self: start; }
+.wb-cover-letter { display: grid; place-items: center; width: 100%; height: 100%; color: var(--c-text); font: var(--c-fw-normal) var(--c-fs-h1)/1 var(--c-font-kai); }
+
+/* Waiting for you: sleeve cards, two across on a wide screen */
+.wb-ask { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; margin: 0; color: var(--c-text-2); font-size: var(--c-fs-body-sm); line-height: var(--c-lh-body); }
+.wb-facts { font-size: var(--c-fs-small); line-height: var(--c-lh-compact); }
+
+/* Projects and canvases */
+.home-project-card { display: flex; flex-direction: column; justify-content: space-between; gap: var(--c-s-8); }
+.home-project-card.is-open { cursor: pointer; }
+.home-project-card.is-open:hover { border-color: var(--c-text-2); background: var(--c-surface-3); }
+.home-project-card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--c-s-6); margin-bottom: var(--c-s-6); }
+.home-project-title { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-project-meta-row {     padding-top: var(--c-s-5); border-top: var(--c-bw) dashed var(--c-border); color: var(--c-text-3); font-size: var(--c-fs-small); }
+.home-project-node-badge { display: inline-flex; align-items: center; gap: var(--c-s-2); }
+
+@media (max-width: 640px) {
+  .wb-decision > .wb-cover { width: calc(var(--c-s-28) * 3); max-width: 100%; }
+}

@@ -1,0 +1,345 @@
+{
+  "last_node_id": 5,
+  "last_link_id": 4,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LoadImage",
+      "pos": [
+        0,
+        0
+      ],
+      "size": [
+        310,
+        240
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "image",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "image"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "slot_index": 0,
+          "links": [
+            2
+          ]
+        },
+        {
+          "name": "MASK",
+          "type": "MASK",
+          "slot_index": 1,
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoadImage"
+      },
+      "widgets_values_named": {
+        "image": "INPUT_IMAGE.png"
+      },
+      "widgets_values": [
+        "INPUT_IMAGE.png"
+      ]
+    },
+    {
+      "id": 2,
+      "type": "LoadDA3Model",
+      "pos": [
+        340,
+        100
+      ],
+      "size": [
+        310,
+        240
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "model_name",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "model_name"
+          }
+        },
+        {
+          "name": "weight_dtype",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "weight_dtype"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "DA3_MODEL",
+          "type": "DA3_MODEL",
+          "slot_index": 0,
+          "links": [
+            1
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LoadDA3Model"
+      },
+      "widgets_values_named": {
+        "model_name": "geometry_estimation/depth_anything_3_mono_large.safetensors",
+        "weight_dtype": "fp16"
+      },
+      "widgets_values": [
+        "geometry_estimation/depth_anything_3_mono_large.safetensors",
+        "fp16"
+      ]
+    },
+    {
+      "id": 3,
+      "type": "DA3Inference",
+      "pos": [
+        680,
+        0
+      ],
+      "size": [
+        310,
+        240
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "da3_model",
+          "type": "DA3_MODEL",
+          "link": 1
+        },
+        {
+          "name": "image",
+          "type": "IMAGE",
+          "link": 2
+        },
+        {
+          "name": "resolution",
+          "type": "INT",
+          "link": null,
+          "widget": {
+            "name": "resolution"
+          }
+        },
+        {
+          "name": "resize_method",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "resize_method"
+          }
+        },
+        {
+          "name": "mode",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "mode"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "DA3_GEOMETRY",
+          "type": "DA3_GEOMETRY",
+          "slot_index": 0,
+          "links": [
+            3
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "DA3Inference"
+      },
+      "widgets_values_named": {
+        "resolution": 504,
+        "resize_method": "upper_bound_resize",
+        "mode": "mono"
+      },
+      "widgets_values": [
+        504,
+        "upper_bound_resize",
+        "mono"
+      ]
+    },
+    {
+      "id": 4,
+      "type": "DA3Render",
+      "pos": [
+        1020,
+        100
+      ],
+      "size": [
+        310,
+        240
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "da3_geometry",
+          "type": "DA3_GEOMETRY",
+          "link": 3
+        },
+        {
+          "name": "output",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "output"
+          }
+        },
+        {
+          "name": "output.normalization",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "output.normalization"
+          }
+        },
+        {
+          "name": "output.apply_sky_clip",
+          "type": "BOOLEAN",
+          "link": null,
+          "widget": {
+            "name": "output.apply_sky_clip"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "slot_index": 0,
+          "links": [
+            4
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "DA3Render"
+      },
+      "widgets_values_named": {
+        "output": "depth",
+        "output.normalization": "v2_style",
+        "output.apply_sky_clip": false
+      },
+      "widgets_values": [
+        "depth",
+        "v2_style",
+        false
+      ]
+    },
+    {
+      "id": 5,
+      "type": "SaveImage",
+      "pos": [
+        1360,
+        0
+      ],
+      "size": [
+        310,
+        240
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 4
+        },
+        {
+          "name": "filename_prefix",
+          "type": "COMBO",
+          "link": null,
+          "widget": {
+            "name": "filename_prefix"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "slot_index": 0,
+          "links": []
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "SaveImage"
+      },
+      "widgets_values_named": {
+        "filename_prefix": "depth/da3_image"
+      },
+      "widgets_values": [
+        "depth/da3_image"
+      ]
+    }
+  ],
+  "links": [
+    [
+      1,
+      2,
+      0,
+      3,
+      0,
+      "DA3_MODEL"
+    ],
+    [
+      2,
+      1,
+      0,
+      3,
+      1,
+      "IMAGE"
+    ],
+    [
+      3,
+      3,
+      0,
+      4,
+      0,
+      "DA3_GEOMETRY"
+    ],
+    [
+      4,
+      4,
+      0,
+      5,
+      0,
+      "IMAGE"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "version": 0.4,
+  "extra": {
+    "acp": {
+      "builtin_workflow_id": "da3_image_depth",
+      "builtin_source_revision": 1,
+      "depth_kind": "relative",
+      "inference_verified": false
+    }
+  }
+}

@@ -1,0 +1,203 @@
+{
+  "100": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "example_repair_base.png"
+    },
+    "_meta": {
+      "title": "Example repair_base"
+    }
+  },
+  "101": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "example_character_a.png"
+    },
+    "_meta": {
+      "title": "Example character_a"
+    }
+  },
+  "102": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "example_character_b.png"
+    },
+    "_meta": {
+      "title": "Example character_b"
+    }
+  },
+  "103": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "example_scene.png"
+    },
+    "_meta": {
+      "title": "Example scene"
+    }
+  },
+  "104": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "example_redwaxletter.png"
+    },
+    "_meta": {
+      "title": "Example redwaxletter"
+    }
+  },
+  "105": {
+    "class_type": "LoadImage",
+    "inputs": {
+      "image": "example_wantedposter.png"
+    },
+    "_meta": {
+      "title": "Example wantedposter"
+    }
+  },
+  "106": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": "example"
+    },
+    "_meta": {
+      "title": "Example baseline_style"
+    }
+  },
+  "107": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": "example"
+    },
+    "_meta": {
+      "title": "Example action"
+    }
+  },
+  "108": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example width"
+    }
+  },
+  "109": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example height"
+    }
+  },
+  "110": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example seed"
+    }
+  },
+  "111": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example steps"
+    }
+  },
+  "112": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example reference_resolution"
+    }
+  },
+  "113": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example mask1_width"
+    }
+  },
+  "114": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example mask1_height"
+    }
+  },
+  "115": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example mask1_x"
+    }
+  },
+  "116": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example mask1_y"
+    }
+  },
+  "117": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example mask2_width"
+    }
+  },
+  "118": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example mask2_height"
+    }
+  },
+  "119": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example mask2_x"
+    }
+  },
+  "120": {
+    "class_type": "PrimitiveNode",
+    "inputs": {
+      "value": 0
+    },
+    "_meta": {
+      "title": "Example mask2_y"
+    }
+  },
+  "121": {
+    "class_type": "PreviewImage",
+    "inputs": {
+      "images": [
+        "100",
+        0
+      ]
+    },
+    "_meta": {
+      "title": "Example sink (replace with your validated graph)"
+    }
+  }
+}

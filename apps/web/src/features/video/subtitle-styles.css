@@ -1,0 +1,15 @@
+.subtitle-style-picker { margin-block: var(--c-s-12); }
+.subtitle-style-picker > p { color: var(--c-text-2); font-size: var(--c-fs-small); line-height: var(--c-lh-body); overflow-wrap: anywhere; }
+.subtitle-style-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--c-s-8); margin-block: var(--c-s-12); }
+.subtitle-style-option { display: flex; flex-direction: column; align-items: stretch; gap: var(--c-s-4); height: auto; white-space: normal; text-align: left; padding: var(--c-s-8); border-radius: var(--c-r-block); }
+.subtitle-style-option[aria-pressed="true"] { border-color: var(--c-accent); background: var(--c-surface-3); }
+.subtitle-style-option > span, .subtitle-style-option small { color: var(--c-text-2); font-size: var(--c-fs-small); }
+.subtitle-art-image { display: block; width: 100%; aspect-ratio: 30 / 7; object-fit: contain; border-radius: var(--c-r-art); background: var(--c-surface-sunk); }
+.subtitle-style-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: var(--c-s-12); margin-block: var(--c-s-12); }
+.subtitle-position-editor { margin-block: var(--c-s-12); }
+.subtitle-position-editor p { color: var(--c-text-2); font-size: var(--c-fs-small); }
+.subtitle-position-stage { position: relative; inline-size: min(100%, calc(60vh * var(--subtitle-aspect))); aspect-ratio: var(--subtitle-aspect); margin-inline: auto; overflow: hidden; background: var(--c-preview); border: var(--c-bw) solid var(--c-border); border-radius: var(--c-r-art); cursor: grab; touch-action: none; }
+.subtitle-position-stage[aria-disabled="true"] { cursor: default; touch-action: pan-y; }
+.subtitle-position-stage:focus-visible { outline: var(--c-bw-strong) solid var(--c-accent); outline-offset: var(--c-s-2); }
+.subtitle-position-stage > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; user-select: none; }
+.subtitle-position-actions { display: flex; flex-wrap: wrap; gap: var(--c-s-4); }

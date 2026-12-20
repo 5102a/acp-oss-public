@@ -1,0 +1,23 @@
+/*
+ * Layout of the capability catalog, the execution binding evidence and the Skill routing editor (workflows page, Skill editor).
+ * Looks come from the ds-* components and the --c-* tokens; nothing here recolours them.
+ */
+.capability-implementations { display: flex; flex-direction: column; gap: var(--c-s-5); margin-top: var(--c-s-4); }
+.capability-implementations > div { display: flex; align-items: center; gap: var(--c-s-4); }
+.capability-implementations > div > span:nth-child(2) { flex: 1; min-width: 0; }
+.capability-implementations strong { display: block; font-weight: var(--c-fw-strong); }
+.capability-implementations small { display: block; margin-top: var(--c-s-2); }
+/* still used by the canvas ASR results (features/node-ops/AsrWorkflowResults.tsx), which belongs to the canvas shell and should move to the ds Alert */
+.routing-warning { color: var(--c-state-decide); font-size: var(--c-fs-small); line-height: var(--c-lh-body); }
+
+/* Skill routing editor */
+.routing-rule.is-disabled { opacity: var(--c-op-stall); }
+.routing-span { grid-column: 1 / -1; }
+.routing-fields > .routing-checkbox { align-self: end; }
+.routing-candidates { display: flex; flex-direction: column; gap: var(--c-s-5); margin: var(--c-s-6) 0; padding: var(--c-s-0); list-style: none; }
+.routing-candidates > li p { margin: var(--c-s-0); }
+.routing-candidates > li.is-blocked { opacity: var(--c-op-stall); }
+
+/* Execution bindings and the evidence view */
+.execution-binding-card { overflow-wrap: anywhere; }
+.execution-binding-detail p { margin: var(--c-s-0); }

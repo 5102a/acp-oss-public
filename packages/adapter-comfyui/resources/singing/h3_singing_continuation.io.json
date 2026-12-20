@@ -1,0 +1,235 @@
+{
+  "inputs": [
+    {
+      "port": "stage_image",
+      "label": "舞台参考图",
+      "type": "material.image",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 137,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "character_image",
+      "label": "人物参考图",
+      "type": "material.image",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 139,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "source_audio",
+      "label": "当前片段源音频",
+      "type": "material.audio",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 74,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "text",
+      "label": "本镜头提示词",
+      "type": "scalar.text",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 138,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "width",
+      "label": "采样宽度",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": false,
+      "advanced": true,
+      "bind": {
+        "kind": "widget",
+        "node_id": 136,
+        "widget_index": 0
+      },
+      "default": 576
+    },
+    {
+      "port": "height",
+      "label": "采样高度",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": false,
+      "advanced": true,
+      "bind": {
+        "kind": "widget",
+        "node_id": 136,
+        "widget_index": 1
+      },
+      "default": 1024
+    },
+    {
+      "port": "length",
+      "label": "原生采样帧数",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": false,
+      "advanced": true,
+      "bind": {
+        "kind": "widget",
+        "node_id": 136,
+        "widget_index": 2
+      },
+      "default": 124
+    },
+    {
+      "port": "seed",
+      "label": "随机种子",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": false,
+      "advanced": true,
+      "bind": {
+        "kind": "widget",
+        "node_id": 129,
+        "widget_index": 0
+      },
+      "default": 0
+    },
+    {
+      "port": "unet",
+      "label": "模型文件",
+      "type": "scalar.text",
+      "direction": "in",
+      "required": false,
+      "advanced": true,
+      "bind": {
+        "kind": "widget",
+        "node_id": 127,
+        "widget_index": 0
+      },
+      "default": "Minimax-h3_Singularity_ref2va_v1.3_int8.safetensors"
+    },
+    {
+      "port": "context_video_latent",
+      "label": "前序视频 latent",
+      "type": "material.any",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 153,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "context_audio_latent",
+      "label": "前序音频 latent",
+      "type": "material.any",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 154,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "context_frames",
+      "label": "连续镜头上下文帧数",
+      "type": "scalar.text",
+      "direction": "in",
+      "required": false,
+      "advanced": true,
+      "bind": {
+        "kind": "widget",
+        "node_id": 156,
+        "widget_index": 0
+      },
+      "default": "22"
+    },
+    {
+      "port": "delivery_frames",
+      "label": "有效交付帧数（计划固定）",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": false,
+      "advanced": true,
+      "bind": {
+        "kind": "widget",
+        "node_id": 159,
+        "widget_index": 1
+      },
+      "default": 102
+    },
+    {
+      "port": "delivery_duration_seconds",
+      "label": "有效片段音频秒数（计划固定）",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": false,
+      "advanced": true,
+      "bind": {
+        "kind": "widget",
+        "node_id": 160,
+        "widget_index": 1
+      },
+      "default": 4.25
+    }
+  ],
+  "outputs": [
+    {
+      "port": "video",
+      "label": "演唱片段",
+      "type": "material.video",
+      "direction": "out",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "artifact",
+        "node_id": 84,
+        "file_index": 0
+      }
+    },
+    {
+      "port": "video_latent",
+      "label": "续接视频 latent",
+      "type": "material.any",
+      "direction": "out",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "artifact",
+        "node_id": 151,
+        "file_index": 0
+      }
+    },
+    {
+      "port": "audio_latent",
+      "label": "续接音频 latent",
+      "type": "material.any",
+      "direction": "out",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "artifact",
+        "node_id": 152,
+        "file_index": 0
+      }
+    }
+  ]
+}

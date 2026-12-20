@@ -1,0 +1,60 @@
+{
+  "inputs": [
+    {
+      "port": "video",
+      "label": "源视频（单镜头）",
+      "type": "material.video",
+      "direction": "in",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "widget",
+        "node_id": 1,
+        "widget_index": 0
+      }
+    },
+    {
+      "port": "input_size",
+      "label": "推理分辨率",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": false,
+      "advanced": true,
+      "bind": {
+        "kind": "widget",
+        "node_id": 4,
+        "widget_index": 0
+      },
+      "default": 518
+    },
+    {
+      "port": "max_res",
+      "label": "输出长边上限",
+      "type": "scalar.number",
+      "direction": "in",
+      "required": false,
+      "advanced": true,
+      "bind": {
+        "kind": "widget",
+        "node_id": 4,
+        "widget_index": 1
+      },
+      "default": 1280
+    }
+  ],
+  "outputs": [
+    {
+      "port": "depth_video",
+      "label": "深度视频",
+      "type": "material.video",
+      "direction": "out",
+      "required": true,
+      "advanced": false,
+      "bind": {
+        "kind": "artifact",
+        "node_id": 6,
+        "file_index": 0
+      }
+    }
+  ]
+}

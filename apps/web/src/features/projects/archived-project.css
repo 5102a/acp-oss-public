@@ -1,0 +1,21 @@
+/*
+ * Archived project view: a standalone home-surface page (no rail), so it brings the surface base (page floor, noise) itself. A component
+ * cannot import CSS (the tests load components in Node), and App.tsx loads this file with the view.
+ * Layout only; looks come from the ds components (Page, PageHeader, Section, Card, MediaFrame, Alert, Button).
+ */
+
+.archived-project-view { box-sizing: border-box; width: 100%; height: 100dvh; overflow: auto; }
+.archived-project-note { display: flex; align-items: center; flex-wrap: wrap; gap: var(--c-s-4) var(--c-s-6); margin-top: var(--c-s-5); }
+.archived-project-note p { margin: 0; }
+.archived-project-alert { margin-top: var(--c-s-8); }
+.archived-project-alert p { margin: 0 0 var(--c-s-3); }
+.archived-project-count { margin: 0 0 var(--c-s-8); color: var(--c-text-2); }
+.archived-node-card, .archived-material-card { display: grid; align-content: start; gap: var(--c-s-3); overflow-wrap: anywhere; }
+.archived-node-card h3, .archived-material-card h3, .archived-node-card p, .archived-material-card p { margin: 0; }
+.archived-material-card .ds-frame { margin-bottom: var(--c-s-3); }
+.archived-audio { display: flex; align-items: center; gap: var(--c-s-5); margin-bottom: var(--c-s-3); }
+.archived-audio audio { flex: 1; min-width: 0; }
+.archived-project-view summary { color: var(--c-text-2); cursor: pointer; }
+.archived-node-params { max-height: calc(var(--c-s-28) * 6); overflow: auto; margin: var(--c-s-4) 0 0; padding: var(--c-s-6); border-radius: var(--c-r-well); background: var(--c-surface-sunk); font-size: var(--c-fs-small); white-space: pre-wrap; overflow-wrap: anywhere; }
+.archived-project-view a { color: var(--c-state-run); text-underline-offset: var(--c-s-2); }
+.archived-project-edges { margin-top: var(--c-s-8); overflow-wrap: anywhere; }

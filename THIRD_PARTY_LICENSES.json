@@ -1,0 +1,3422 @@
+{
+  "schema": "acp-third-party-licenses-v1",
+  "generated_at": "2026-12-20",
+  "lockfile": "pnpm-lock.yaml",
+  "lockfile_entries": 493,
+  "counts": {
+    "MIT": 447,
+    "Apache-2.0": 7,
+    "ISC": 29,
+    "CC-BY-4.0": 1,
+    "BSD-3-Clause": 8,
+    "BSD-2-Clause": 1
+  },
+  "exceptions": [],
+  "sources": [
+    "node_modules/.pnpm/**/package.json (419 installed packages on Windows host)",
+    "https://registry.npmjs.org/<pkg>/<version> (74 uninstalled platform optional packages)"
+  ],
+  "packages": [
+    {
+      "name": "@babel/code-frame",
+      "version": "7.29.7",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@babel/compat-data",
+      "version": "7.29.7",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@babel/core",
+      "version": "7.29.7",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@babel/generator",
+      "version": "7.29.8",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@babel/helper-compilation-targets",
+      "version": "7.29.7",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@babel/helper-globals",
+      "version": "7.29.7",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@babel/helper-module-imports",
+      "version": "7.29.7",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@babel/helper-module-transforms",
+      "version": "7.29.7",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@babel/helper-plugin-utils",
+      "version": "7.29.7",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@babel/helper-string-parser",
+      "version": "7.29.7",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@babel/helper-validator-identifier",
+      "version": "7.29.7",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@babel/helper-validator-option",
+      "version": "7.29.7",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@babel/helpers",
+      "version": "7.29.7",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@babel/parser",
+      "version": "7.29.9",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@babel/plugin-transform-react-jsx-self",
+      "version": "7.29.7",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@babel/plugin-transform-react-jsx-source",
+      "version": "7.29.7",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@babel/runtime",
+      "version": "8.0.8",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@babel/template",
+      "version": "7.29.7",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@babel/traverse",
+      "version": "7.29.8",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@babel/types",
+      "version": "7.29.8",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@base-ui/react",
+      "version": "1.9.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@base-ui/utils",
+      "version": "0.5.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@esbuild/aix-ppc64",
+      "version": "0.25.0",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild/aix-ppc64/0.25.0",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@esbuild/aix-ppc64",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild%2Faix-ppc64/0.28.2"
+    },
+    {
+      "name": "@esbuild/android-arm64",
+      "version": "0.25.0",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild/android-arm64/0.25.0",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@esbuild/android-arm64",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild%2Fandroid-arm64/0.28.2"
+    },
+    {
+      "name": "@esbuild/android-arm",
+      "version": "0.25.0",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild/android-arm/0.25.0",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@esbuild/android-arm",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild%2Fandroid-arm/0.28.2"
+    },
+    {
+      "name": "@esbuild/android-x64",
+      "version": "0.25.0",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild/android-x64/0.25.0",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@esbuild/android-x64",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild%2Fandroid-x64/0.28.2"
+    },
+    {
+      "name": "@esbuild/darwin-arm64",
+      "version": "0.25.0",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild/darwin-arm64/0.25.0",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@esbuild/darwin-arm64",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild%2Fdarwin-arm64/0.28.2"
+    },
+    {
+      "name": "@esbuild/darwin-x64",
+      "version": "0.25.0",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild/darwin-x64/0.25.0",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@esbuild/darwin-x64",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild%2Fdarwin-x64/0.28.2"
+    },
+    {
+      "name": "@esbuild/freebsd-arm64",
+      "version": "0.25.0",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild/freebsd-arm64/0.25.0",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@esbuild/freebsd-arm64",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild%2Ffreebsd-arm64/0.28.2"
+    },
+    {
+      "name": "@esbuild/freebsd-x64",
+      "version": "0.25.0",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild/freebsd-x64/0.25.0",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@esbuild/freebsd-x64",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild%2Ffreebsd-x64/0.28.2"
+    },
+    {
+      "name": "@esbuild/linux-arm64",
+      "version": "0.25.0",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild/linux-arm64/0.25.0",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@esbuild/linux-arm64",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild%2Flinux-arm64/0.28.2"
+    },
+    {
+      "name": "@esbuild/linux-arm",
+      "version": "0.25.0",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild/linux-arm/0.25.0",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@esbuild/linux-arm",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild%2Flinux-arm/0.28.2"
+    },
+    {
+      "name": "@esbuild/linux-ia32",
+      "version": "0.25.0",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild/linux-ia32/0.25.0",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@esbuild/linux-ia32",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild%2Flinux-ia32/0.28.2"
+    },
+    {
+      "name": "@esbuild/linux-loong64",
+      "version": "0.25.0",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild/linux-loong64/0.25.0",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@esbuild/linux-loong64",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild%2Flinux-loong64/0.28.2"
+    },
+    {
+      "name": "@esbuild/linux-mips64el",
+      "version": "0.25.0",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild/linux-mips64el/0.25.0",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@esbuild/linux-mips64el",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild%2Flinux-mips64el/0.28.2"
+    },
+    {
+      "name": "@esbuild/linux-ppc64",
+      "version": "0.25.0",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild/linux-ppc64/0.25.0",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@esbuild/linux-ppc64",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild%2Flinux-ppc64/0.28.2"
+    },
+    {
+      "name": "@esbuild/linux-riscv64",
+      "version": "0.25.0",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild/linux-riscv64/0.25.0",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@esbuild/linux-riscv64",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild%2Flinux-riscv64/0.28.2"
+    },
+    {
+      "name": "@esbuild/linux-s390x",
+      "version": "0.25.0",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild/linux-s390x/0.25.0",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@esbuild/linux-s390x",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild%2Flinux-s390x/0.28.2"
+    },
+    {
+      "name": "@esbuild/linux-x64",
+      "version": "0.25.0",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild/linux-x64/0.25.0",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@esbuild/linux-x64",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild%2Flinux-x64/0.28.2"
+    },
+    {
+      "name": "@esbuild/netbsd-arm64",
+      "version": "0.25.0",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild/netbsd-arm64/0.25.0",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@esbuild/netbsd-arm64",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild%2Fnetbsd-arm64/0.28.2"
+    },
+    {
+      "name": "@esbuild/netbsd-x64",
+      "version": "0.25.0",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild/netbsd-x64/0.25.0",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@esbuild/netbsd-x64",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild%2Fnetbsd-x64/0.28.2"
+    },
+    {
+      "name": "@esbuild/openbsd-arm64",
+      "version": "0.25.0",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild/openbsd-arm64/0.25.0",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@esbuild/openbsd-arm64",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild%2Fopenbsd-arm64/0.28.2"
+    },
+    {
+      "name": "@esbuild/openbsd-x64",
+      "version": "0.25.0",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild/openbsd-x64/0.25.0",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@esbuild/openbsd-x64",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild%2Fopenbsd-x64/0.28.2"
+    },
+    {
+      "name": "@esbuild/openharmony-arm64",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild%2Fopenharmony-arm64/0.28.2"
+    },
+    {
+      "name": "@esbuild/sunos-x64",
+      "version": "0.25.0",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild/sunos-x64/0.25.0",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@esbuild/sunos-x64",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild%2Fsunos-x64/0.28.2"
+    },
+    {
+      "name": "@esbuild/win32-arm64",
+      "version": "0.25.0",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild/win32-arm64/0.25.0",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@esbuild/win32-arm64",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild%2Fwin32-arm64/0.28.2"
+    },
+    {
+      "name": "@esbuild/win32-ia32",
+      "version": "0.25.0",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild/win32-ia32/0.25.0",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@esbuild/win32-ia32",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@esbuild%2Fwin32-ia32/0.28.2"
+    },
+    {
+      "name": "@esbuild/win32-x64",
+      "version": "0.25.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@esbuild/win32-x64",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@fastify/ajv-compiler",
+      "version": "4.0.6",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@fastify/cors",
+      "version": "10.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@fastify/error",
+      "version": "4.2.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@fastify/fast-json-stringify-compiler",
+      "version": "5.1.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@fastify/forwarded",
+      "version": "3.0.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@fastify/merge-json-schemas",
+      "version": "0.2.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@fastify/proxy-addr",
+      "version": "5.1.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@floating-ui/core",
+      "version": "1.8.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@floating-ui/dom",
+      "version": "1.8.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@floating-ui/react-dom",
+      "version": "2.1.9",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@floating-ui/utils",
+      "version": "0.2.12",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@hono/node-server",
+      "version": "2.1.13",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@jridgewell/gen-mapping",
+      "version": "0.3.12",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@jridgewell/gen-mapping",
+      "version": "0.3.5",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@jridgewell/remapping",
+      "version": "2.3.5",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@jridgewell/resolve-uri",
+      "version": "3.1.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@jridgewell/set-array",
+      "version": "1.2.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@jridgewell/sourcemap-codec",
+      "version": "1.6.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@jridgewell/trace-mapping",
+      "version": "0.3.31",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@modelcontextprotocol/sdk",
+      "version": "1.32.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@napi-rs/lzma-linux-x64-gnu",
+      "version": "1.5.1",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@napi-rs%2Flzma-linux-x64-gnu/1.5.1"
+    },
+    {
+      "name": "@noble/hashes",
+      "version": "2.4.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@pinojs/redact",
+      "version": "0.4.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@puppeteer/browsers",
+      "version": "3.2.4",
+      "spdx": "Apache-2.0",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@rolldown/pluginutils",
+      "version": "1.0.0-beta.27",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@rollup/rollup-android-arm-eabi",
+      "version": "4.63.4",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@rollup%2Frollup-android-arm-eabi/4.63.4"
+    },
+    {
+      "name": "@rollup/rollup-android-arm64",
+      "version": "4.63.4",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@rollup%2Frollup-android-arm64/4.63.4"
+    },
+    {
+      "name": "@rollup/rollup-darwin-arm64",
+      "version": "4.63.4",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@rollup%2Frollup-darwin-arm64/4.63.4"
+    },
+    {
+      "name": "@rollup/rollup-darwin-x64",
+      "version": "4.63.4",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@rollup%2Frollup-darwin-x64/4.63.4"
+    },
+    {
+      "name": "@rollup/rollup-freebsd-arm64",
+      "version": "4.63.4",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@rollup%2Frollup-freebsd-arm64/4.63.4"
+    },
+    {
+      "name": "@rollup/rollup-freebsd-x64",
+      "version": "4.63.4",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@rollup%2Frollup-freebsd-x64/4.63.4"
+    },
+    {
+      "name": "@rollup/rollup-linux-arm-gnueabihf",
+      "version": "4.63.4",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@rollup%2Frollup-linux-arm-gnueabihf/4.63.4"
+    },
+    {
+      "name": "@rollup/rollup-linux-arm-musleabihf",
+      "version": "4.63.4",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@rollup%2Frollup-linux-arm-musleabihf/4.63.4"
+    },
+    {
+      "name": "@rollup/rollup-linux-arm64-gnu",
+      "version": "4.63.4",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@rollup%2Frollup-linux-arm64-gnu/4.63.4"
+    },
+    {
+      "name": "@rollup/rollup-linux-arm64-musl",
+      "version": "4.63.4",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@rollup%2Frollup-linux-arm64-musl/4.63.4"
+    },
+    {
+      "name": "@rollup/rollup-linux-loong64-gnu",
+      "version": "4.63.4",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@rollup%2Frollup-linux-loong64-gnu/4.63.4"
+    },
+    {
+      "name": "@rollup/rollup-linux-loong64-musl",
+      "version": "4.63.4",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@rollup%2Frollup-linux-loong64-musl/4.63.4"
+    },
+    {
+      "name": "@rollup/rollup-linux-ppc64-gnu",
+      "version": "4.63.4",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@rollup%2Frollup-linux-ppc64-gnu/4.63.4"
+    },
+    {
+      "name": "@rollup/rollup-linux-ppc64-musl",
+      "version": "4.63.4",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@rollup%2Frollup-linux-ppc64-musl/4.63.4"
+    },
+    {
+      "name": "@rollup/rollup-linux-riscv64-gnu",
+      "version": "4.63.4",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@rollup%2Frollup-linux-riscv64-gnu/4.63.4"
+    },
+    {
+      "name": "@rollup/rollup-linux-riscv64-musl",
+      "version": "4.63.4",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@rollup%2Frollup-linux-riscv64-musl/4.63.4"
+    },
+    {
+      "name": "@rollup/rollup-linux-s390x-gnu",
+      "version": "4.63.4",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@rollup%2Frollup-linux-s390x-gnu/4.63.4"
+    },
+    {
+      "name": "@rollup/rollup-linux-x64-gnu",
+      "version": "4.63.4",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@rollup%2Frollup-linux-x64-gnu/4.63.4"
+    },
+    {
+      "name": "@rollup/rollup-linux-x64-musl",
+      "version": "4.63.4",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@rollup%2Frollup-linux-x64-musl/4.63.4"
+    },
+    {
+      "name": "@rollup/rollup-openbsd-x64",
+      "version": "4.63.4",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@rollup%2Frollup-openbsd-x64/4.63.4"
+    },
+    {
+      "name": "@rollup/rollup-openharmony-arm64",
+      "version": "4.63.4",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@rollup%2Frollup-openharmony-arm64/4.63.4"
+    },
+    {
+      "name": "@rollup/rollup-win32-arm64-msvc",
+      "version": "4.63.4",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@rollup%2Frollup-win32-arm64-msvc/4.63.4"
+    },
+    {
+      "name": "@rollup/rollup-win32-ia32-msvc",
+      "version": "4.63.4",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/@rollup%2Frollup-win32-ia32-msvc/4.63.4"
+    },
+    {
+      "name": "@rollup/rollup-win32-x64-gnu",
+      "version": "4.63.4",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@rollup/rollup-win32-x64-msvc",
+      "version": "4.63.4",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/core",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/extension-blockquote",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/extension-bold",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/extension-bubble-menu",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/extension-bullet-list",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/extension-code-block",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/extension-code",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/extension-document",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/extension-dropcursor",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/extension-floating-menu",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/extension-gapcursor",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/extension-hard-break",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/extension-heading",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/extension-horizontal-rule",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/extension-italic",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/extension-link",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/extension-list-item",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/extension-list-keymap",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/extension-list",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/extension-ordered-list",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/extension-paragraph",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/extension-strike",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/extension-text",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/extension-underline",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/extensions",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/markdown",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/pm",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/react",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@tiptap/starter-kit",
+      "version": "3.31.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@types/babel__core",
+      "version": "7.20.5",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@types/babel__generator",
+      "version": "7.27.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@types/babel__template",
+      "version": "7.4.4",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@types/babel__traverse",
+      "version": "7.28.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@types/d3-color",
+      "version": "3.1.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@types/d3-drag",
+      "version": "3.0.7",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@types/d3-interpolate",
+      "version": "3.0.4",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@types/d3-selection",
+      "version": "3.0.12",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@types/d3-transition",
+      "version": "3.0.9",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@types/d3-zoom",
+      "version": "3.0.8",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@types/debug",
+      "version": "4.1.13",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@types/estree-jsx",
+      "version": "1.0.5",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@types/estree",
+      "version": "1.0.9",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@types/hast",
+      "version": "3.0.5",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@types/mdast",
+      "version": "4.0.4",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@types/ms",
+      "version": "2.1.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@types/node",
+      "version": "22.20.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@types/node",
+      "version": "22.20.4",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@types/prop-types",
+      "version": "15.7.15",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@types/react-dom",
+      "version": "18.3.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@types/react",
+      "version": "18.3.31",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@types/unist",
+      "version": "2.0.11",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@types/unist",
+      "version": "3.0.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@types/use-sync-external-store",
+      "version": "0.0.6",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@ungap/structured-clone",
+      "version": "1.4.0",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@vitejs/plugin-react",
+      "version": "4.7.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@xyflow/react",
+      "version": "12.11.6",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "@xyflow/system",
+      "version": "0.0.82",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "abstract-logging",
+      "version": "2.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "accepts",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "ajv-formats",
+      "version": "3.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "ajv",
+      "version": "8.20.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "ansi-regex",
+      "version": "6.4.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "ansi-styles",
+      "version": "6.2.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "atomic-sleep",
+      "version": "1.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "avvio",
+      "version": "9.3.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "bail",
+      "version": "2.0.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "baseline-browser-mapping",
+      "version": "2.11.25",
+      "spdx": "Apache-2.0",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "body-parser",
+      "version": "2.4.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "browserslist",
+      "version": "4.29.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "bytes",
+      "version": "3.1.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "call-bind-apply-helpers",
+      "version": "1.0.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "call-bound",
+      "version": "1.0.4",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "caniuse-lite",
+      "version": "1.0.30001810",
+      "spdx": "CC-BY-4.0",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "ccount",
+      "version": "2.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "character-entities-html4",
+      "version": "2.1.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "character-entities-legacy",
+      "version": "3.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "character-entities",
+      "version": "2.0.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "character-reference-invalid",
+      "version": "2.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "chromium-bidi",
+      "version": "157.0.8090-0",
+      "spdx": "Apache-2.0",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "classcat",
+      "version": "5.0.5",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "cliui",
+      "version": "9.0.1",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "comma-separated-tokens",
+      "version": "2.0.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "content-disposition",
+      "version": "1.1.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "content-type",
+      "version": "1.0.5",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "content-type",
+      "version": "2.1.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "convert-source-map",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "cookie-signature",
+      "version": "1.2.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "cookie",
+      "version": "0.7.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "cookie",
+      "version": "1.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "cors",
+      "version": "2.8.6",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "cross-spawn",
+      "version": "7.1.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "csstype",
+      "version": "3.2.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "d3-color",
+      "version": "3.1.0",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "d3-dispatch",
+      "version": "3.0.1",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "d3-drag",
+      "version": "3.0.0",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "d3-ease",
+      "version": "3.0.1",
+      "spdx": "BSD-3-Clause",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "d3-interpolate",
+      "version": "3.0.1",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "d3-selection",
+      "version": "3.0.0",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "d3-timer",
+      "version": "3.0.1",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "d3-transition",
+      "version": "3.0.1",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "d3-zoom",
+      "version": "3.0.0",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "debug",
+      "version": "4.4.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "decode-named-character-reference",
+      "version": "1.3.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "depd",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "dequal",
+      "version": "2.0.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "devlop",
+      "version": "1.1.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "devtools-protocol",
+      "version": "0.0.1696802",
+      "spdx": "BSD-3-Clause",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "dunder-proto",
+      "version": "1.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "ee-first",
+      "version": "1.1.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "electron-to-chromium",
+      "version": "1.5.433",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "emoji-regex",
+      "version": "10.3.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "encodeurl",
+      "version": "2.0.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "es-define-property",
+      "version": "1.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "es-errors",
+      "version": "1.3.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "es-object-atoms",
+      "version": "1.1.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "esbuild",
+      "version": "0.25.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "esbuild",
+      "version": "0.28.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "escalade",
+      "version": "3.2.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "escape-html",
+      "version": "1.0.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "escape-string-regexp",
+      "version": "5.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "estree-util-is-identifier-name",
+      "version": "3.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "etag",
+      "version": "1.8.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "eventsource-parser",
+      "version": "3.1.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "eventsource",
+      "version": "3.0.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "express-rate-limit",
+      "version": "8.7.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "express",
+      "version": "5.2.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "fast-decode-uri-component",
+      "version": "1.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "fast-deep-equal",
+      "version": "3.1.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "fast-equals",
+      "version": "5.4.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "fast-json-stringify",
+      "version": "7.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "fast-querystring",
+      "version": "1.1.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "fast-uri",
+      "version": "3.1.9",
+      "spdx": "BSD-3-Clause",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "fast-uri",
+      "version": "4.2.4",
+      "spdx": "BSD-3-Clause",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "fastify-plugin",
+      "version": "5.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "fastify",
+      "version": "5.12.10",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "fastq",
+      "version": "1.20.3",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "fdir",
+      "version": "6.5.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "finalhandler",
+      "version": "2.1.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "find-my-way",
+      "version": "9.10.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "forwarded",
+      "version": "0.2.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "fresh",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "fsevents",
+      "version": "2.3.3",
+      "spdx": "MIT",
+      "source": "https://registry.npmjs.org/fsevents/2.3.3"
+    },
+    {
+      "name": "function-bind",
+      "version": "1.1.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "gensync",
+      "version": "1.0.0-beta.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "get-caller-file",
+      "version": "2.0.5",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "get-east-asian-width",
+      "version": "1.7.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "get-intrinsic",
+      "version": "1.3.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "get-proto",
+      "version": "1.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "gopd",
+      "version": "1.2.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "has-symbols",
+      "version": "1.1.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "hasown",
+      "version": "2.0.4",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "hast-util-to-jsx-runtime",
+      "version": "2.3.6",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "hast-util-whitespace",
+      "version": "3.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "hono",
+      "version": "4.13.27",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "html-url-attributes",
+      "version": "3.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "http-errors",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "http-errors",
+      "version": "2.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "iconv-lite",
+      "version": "0.6.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "iconv-lite",
+      "version": "0.7.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "inherits",
+      "version": "2.0.4",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "inline-style-parser",
+      "version": "0.1.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "ip-address",
+      "version": "10.7.7",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "ipaddr.js",
+      "version": "1.9.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "ipaddr.js",
+      "version": "2.5.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "is-alphabetical",
+      "version": "2.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "is-alphanumerical",
+      "version": "2.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "is-decimal",
+      "version": "2.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "is-hexadecimal",
+      "version": "2.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "is-plain-obj",
+      "version": "4.1.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "is-promise",
+      "version": "4.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "isexe",
+      "version": "2.0.0",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "jose",
+      "version": "6.2.12",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "js-tokens",
+      "version": "3.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "js-tokens",
+      "version": "4.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "jsesc",
+      "version": "3.1.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "json-schema-ref-resolver",
+      "version": "3.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "json-schema-traverse",
+      "version": "1.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "json-schema-typed",
+      "version": "8.0.2",
+      "spdx": "BSD-2-Clause",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "json5",
+      "version": "2.2.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "light-my-request",
+      "version": "6.6.0",
+      "spdx": "BSD-3-Clause",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "linkifyjs",
+      "version": "4.3.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "longest-streak",
+      "version": "3.1.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "loose-envify",
+      "version": "1.4.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "lru-cache",
+      "version": "5.1.1",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "lucide-react",
+      "version": "1.47.0",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "markdown-table",
+      "version": "3.0.4",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "marked",
+      "version": "17.0.6",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "math-intrinsics",
+      "version": "1.1.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "mdast-util-find-and-replace",
+      "version": "3.0.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "mdast-util-from-markdown",
+      "version": "2.0.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "mdast-util-gfm-autolink-literal",
+      "version": "2.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "mdast-util-gfm-footnote",
+      "version": "2.1.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "mdast-util-gfm-strikethrough",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "mdast-util-gfm-table",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "mdast-util-gfm-task-list-item",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "mdast-util-gfm",
+      "version": "3.1.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "mdast-util-mdx-expression",
+      "version": "2.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "mdast-util-mdx-jsx",
+      "version": "3.2.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "mdast-util-mdxjs-esm",
+      "version": "2.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "mdast-util-phrasing",
+      "version": "4.1.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "mdast-util-to-hast",
+      "version": "13.2.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "mdast-util-to-markdown",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "mdast-util-to-string",
+      "version": "4.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "media-typer",
+      "version": "1.1.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "merge-descriptors",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-core-commonmark",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-extension-gfm-autolink-literal",
+      "version": "2.1.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-extension-gfm-footnote",
+      "version": "2.1.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-extension-gfm-strikethrough",
+      "version": "2.1.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-extension-gfm-table",
+      "version": "2.1.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-extension-gfm-tagfilter",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-extension-gfm-task-list-item",
+      "version": "2.1.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-extension-gfm",
+      "version": "3.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-factory-destination",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-factory-label",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-factory-space",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-factory-title",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-factory-whitespace",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-util-character",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-util-chunked",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-util-classify-character",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-util-combine-extensions",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-util-decode-numeric-character-reference",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-util-decode-string",
+      "version": "2.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-util-encode",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-util-html-tag-name",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-util-normalize-identifier",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-util-resolve-all",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-util-sanitize-uri",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-util-subtokenize",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-util-symbol",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark-util-types",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "micromark",
+      "version": "4.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "mime-db",
+      "version": "1.54.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "mime-types",
+      "version": "3.0.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "mitt",
+      "version": "3.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "mnemonist",
+      "version": "0.39.8",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "modern-tar",
+      "version": "0.8.5",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "ms",
+      "version": "2.1.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "nanoid",
+      "version": "3.3.19",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "negotiator",
+      "version": "1.1.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "node-releases",
+      "version": "2.0.56",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "object-assign",
+      "version": "4.1.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "object-inspect",
+      "version": "1.14.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "obliterator",
+      "version": "2.0.5",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "on-exit-leak-free",
+      "version": "2.1.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "on-finished",
+      "version": "2.4.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "once",
+      "version": "1.4.0",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "orderedmap",
+      "version": "2.1.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "parse-entities",
+      "version": "4.0.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "parseurl",
+      "version": "1.3.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "path-key",
+      "version": "3.1.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "path-to-regexp",
+      "version": "8.4.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "picocolors",
+      "version": "1.1.1",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "picomatch",
+      "version": "4.0.7",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "pino-abstract-transport",
+      "version": "3.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "pino-std-serializers",
+      "version": "7.1.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "pino",
+      "version": "10.3.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "pinyin-pro",
+      "version": "3.29.4",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "pkce-challenge",
+      "version": "5.0.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "playwright-core",
+      "version": "1.63.0",
+      "spdx": "Apache-2.0",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "postcss",
+      "version": "8.5.28",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "process-warning",
+      "version": "4.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "process-warning",
+      "version": "5.1.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "property-information",
+      "version": "7.2.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "prosemirror-changeset",
+      "version": "2.4.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "prosemirror-commands",
+      "version": "1.7.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "prosemirror-dropcursor",
+      "version": "1.8.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "prosemirror-gapcursor",
+      "version": "1.4.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "prosemirror-history",
+      "version": "1.5.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "prosemirror-inputrules",
+      "version": "1.5.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "prosemirror-keymap",
+      "version": "1.2.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "prosemirror-model",
+      "version": "1.25.12",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "prosemirror-schema-list",
+      "version": "1.5.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "prosemirror-state",
+      "version": "1.4.4",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "prosemirror-tables",
+      "version": "1.8.5",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "prosemirror-transform",
+      "version": "1.12.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "prosemirror-view",
+      "version": "1.42.5",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "proxy-addr",
+      "version": "2.0.8",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "puppeteer-core",
+      "version": "25.13.0",
+      "spdx": "Apache-2.0",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "qs",
+      "version": "6.17.2",
+      "spdx": "BSD-3-Clause",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "quick-format-unescaped",
+      "version": "4.0.4",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "range-parser",
+      "version": "1.3.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "raw-body",
+      "version": "3.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "raw-body",
+      "version": "3.0.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "react-dom",
+      "version": "18.3.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "react-markdown",
+      "version": "10.1.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "react-refresh",
+      "version": "0.17.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "react",
+      "version": "18.3.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "real-require",
+      "version": "0.2.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "real-require",
+      "version": "1.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "remark-gfm",
+      "version": "4.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "remark-parse",
+      "version": "11.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "remark-rehype",
+      "version": "11.1.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "remark-stringify",
+      "version": "11.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "require-from-string",
+      "version": "2.0.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "reselect",
+      "version": "5.3.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "ret",
+      "version": "0.5.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "reusify",
+      "version": "1.1.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "rfdc",
+      "version": "1.4.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "rollup",
+      "version": "4.63.4",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "rope-sequence",
+      "version": "1.3.4",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "router",
+      "version": "2.3.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "safe-regex2",
+      "version": "5.1.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "safe-stable-stringify",
+      "version": "2.5.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "safer-buffer",
+      "version": "2.1.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "scheduler",
+      "version": "0.23.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "secure-json-parse",
+      "version": "4.1.0",
+      "spdx": "BSD-3-Clause",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "semver",
+      "version": "6.3.2",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "semver",
+      "version": "7.8.6",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "send",
+      "version": "1.2.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "serve-static",
+      "version": "2.2.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "set-cookie-parser",
+      "version": "2.6.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "setprototypeof",
+      "version": "1.2.0",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "shebang-command",
+      "version": "2.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "shebang-regex",
+      "version": "3.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "side-channel-list",
+      "version": "1.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "side-channel-map",
+      "version": "1.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "side-channel-weakmap",
+      "version": "1.0.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "side-channel",
+      "version": "1.1.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "sonic-boom",
+      "version": "4.2.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "source-map-js",
+      "version": "1.3.0",
+      "spdx": "BSD-3-Clause",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "space-separated-tokens",
+      "version": "2.0.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "split2",
+      "version": "4.2.0",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "statuses",
+      "version": "2.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "statuses",
+      "version": "2.0.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "string-width",
+      "version": "7.2.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "string-width",
+      "version": "8.3.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "stringify-entities",
+      "version": "4.0.4",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "strip-ansi",
+      "version": "7.2.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "style-to-js",
+      "version": "1.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "style-to-object",
+      "version": "0.3.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "thread-stream",
+      "version": "4.2.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "tinyglobby",
+      "version": "0.2.17",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "toad-cache",
+      "version": "3.7.4",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "toidentifier",
+      "version": "1.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "trim-lines",
+      "version": "3.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "trough",
+      "version": "2.2.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "tsx",
+      "version": "4.23.15",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "type-is",
+      "version": "2.1.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "typed-query-selector",
+      "version": "2.12.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "typescript",
+      "version": "5.6.3",
+      "spdx": "Apache-2.0",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "undici-types",
+      "version": "6.21.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "unified",
+      "version": "11.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "unist-util-is",
+      "version": "6.0.1",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "unist-util-position",
+      "version": "5.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "unist-util-stringify-position",
+      "version": "4.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "unist-util-visit-parents",
+      "version": "6.0.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "unist-util-visit",
+      "version": "5.1.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "unpipe",
+      "version": "1.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "update-browserslist-db",
+      "version": "1.3.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "use-sync-external-store",
+      "version": "1.7.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "vary",
+      "version": "1.1.2",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "vfile-message",
+      "version": "4.0.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "vfile",
+      "version": "6.0.3",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "vite",
+      "version": "6.4.6",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "w3c-keyname",
+      "version": "2.2.8",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "webdriver-bidi-protocol",
+      "version": "1.0.1",
+      "spdx": "Apache-2.0",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "which",
+      "version": "2.0.1",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "wrap-ansi",
+      "version": "9.0.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "wrappy",
+      "version": "1.0.2",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "ws",
+      "version": "8.23.4",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "y18n",
+      "version": "5.0.8",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "yallist",
+      "version": "3.1.1",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "yargs-parser",
+      "version": "22.0.0",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "yargs",
+      "version": "18.2.0",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "zod-to-json-schema",
+      "version": "3.25.2",
+      "spdx": "ISC",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "zod",
+      "version": "4.6.7",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "zustand",
+      "version": "4.5.7",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    },
+    {
+      "name": "zwitch",
+      "version": "2.0.4",
+      "spdx": "MIT",
+      "source": "installed:node_modules/.pnpm",
+      "verified_at": "2026-12-20"
+    }
+  ]
+}

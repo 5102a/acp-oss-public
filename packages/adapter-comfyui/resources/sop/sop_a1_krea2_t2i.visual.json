@@ -1,0 +1,117 @@
+{
+  "nodes": [
+    {
+      "id": 100,
+      "type": "PrimitiveNode",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "scalar.text",
+          "type": "scalar.text",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "example"
+      ],
+      "widgets_values_named": {
+        "value": "example"
+      }
+    },
+    {
+      "id": 101,
+      "type": "PrimitiveNode",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "scalar.text",
+          "type": "scalar.text",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        "example"
+      ],
+      "widgets_values_named": {
+        "value": "example"
+      }
+    },
+    {
+      "id": 102,
+      "type": "PrimitiveNode",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "scalar.number",
+          "type": "scalar.number",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        0
+      ],
+      "widgets_values_named": {
+        "value": 0
+      }
+    },
+    {
+      "id": 103,
+      "type": "PrimitiveNode",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "scalar.number",
+          "type": "scalar.number",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        0
+      ],
+      "widgets_values_named": {
+        "value": 0
+      }
+    },
+    {
+      "id": 104,
+      "type": "PrimitiveNode",
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "scalar.number",
+          "type": "scalar.number",
+          "links": []
+        }
+      ],
+      "widgets_values": [
+        0
+      ],
+      "widgets_values_named": {
+        "value": 0
+      }
+    },
+    {
+      "id": 105,
+      "type": "PreviewImage",
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": null
+        }
+      ],
+      "outputs": [],
+      "widgets_values": [],
+      "widgets_values_named": {}
+    }
+  ],
+  "links": [],
+  "last_node_id": 105,
+  "last_link_id": 0,
+  "extra": {
+    "acp": {
+      "placeholder": true,
+      "note": "Synthetic placeholder graph for public snapshot; not an executable production workflow."
+    }
+  }
+}

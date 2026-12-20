@@ -1,0 +1,16 @@
+{
+  "name": "@acp/adapter-agent-omp",
+  "version": "0.6.0",
+  "license": "MIT",
+  "type": "module",
+  "description": "Oh My Pi (OMP) Multi-Agent adapter for ACP orchestrator",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@acp/contract": "workspace:*",
+    "@acp/sdk": "workspace:*"
+  }
+}

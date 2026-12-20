@@ -1,0 +1,124 @@
+/*
+ * Text node editing on the canvas: the rich-text surface, the floating format toolbar and the fullscreen dialog ("唱片" design system).
+ * The buttons are ds IconButtons / Buttons, the fullscreen view is a ds Dialog, the error is a ds Alert; this file styles the editor surface
+ * itself and lays the parts out. Plain CSS on purpose: workflow-module-web.test.ts pins that vite's preprocessCSS leaves it unchanged.
+ */
+
+/* the editable surface (inline in the node and in the fullscreen dialog) */
+.canvas-markdown-editor {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.comfy-inline-text-editor {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: var(--c-s-6);
+  overflow: auto;
+  border: var(--c-bw) solid var(--c-border);
+  border-radius: var(--c-r-well);
+  outline: none;
+  background: var(--c-surface-sunk);
+  color: var(--c-text);
+  font: inherit;
+  line-height: var(--c-lh-body);
+  white-space: normal;
+  user-select: text;
+}
+
+.comfy-inline-text-editor:focus-visible {
+  border-color: var(--c-accent);
+  outline: var(--c-focus-ring);
+  outline-offset: 0;
+}
+
+.comfy-inline-text-editor > :first-child { margin-top: var(--c-s-0); }
+.comfy-inline-text-editor p { margin: var(--c-s-0) var(--c-s-0) var(--c-s-4); }
+.comfy-inline-text-editor h1 { margin: var(--c-s-1) var(--c-s-0) var(--c-s-4); font-size: var(--c-fs-h4); line-height: var(--c-lh-tight); }
+.comfy-inline-text-editor h2 { margin: var(--c-s-1) var(--c-s-0) var(--c-s-3); font-size: var(--c-fs-body); line-height: var(--c-lh-tight); }
+.comfy-inline-text-editor ul,
+.comfy-inline-text-editor ol { margin: var(--c-s-2) var(--c-s-0) var(--c-s-5); padding-left: var(--c-s-9); }
+.comfy-inline-text-editor li { margin: var(--c-s-1) var(--c-s-0); }
+
+/* the floating format toolbar (its position is computed from the node, so left/top/width come inline) */
+.canvas-text-toolbar {
+  position: fixed;
+  z-index: var(--c-z-dropdown);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--c-s-2);
+  box-sizing: border-box;
+  padding: var(--c-s-2) var(--c-s-4);
+  border: var(--c-bw) solid var(--c-border);
+  border-radius: var(--c-r-block);
+  background: var(--c-surface-3);
+  box-shadow: var(--c-shadow-toast);
+  color: var(--c-text);
+}
+
+.canvas-text-divider {
+  flex: none;
+  width: var(--c-bw);
+  height: var(--c-s-9);
+  margin: var(--c-s-0) var(--c-s-2);
+  background: var(--c-border);
+}
+
+.canvas-text-inline-placeholder {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: var(--c-text-3);
+  font-size: var(--c-fs-small);
+}
+
+.canvas-text-error.is-inline {
+  position: fixed;
+  z-index: var(--c-z-dropdown);
+  max-width: min(var(--c-dialog-w), 100vw);
+}
+
+/* the fullscreen dialog: toolbar, editor and the error stacked, the editor takes the room */
+.ds-dialog.canvas-text-dialog {
+  width: 100%;
+  height: 100%;
+}
+
+.canvas-text-fs-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--c-s-6);
+  height: 100%;
+  min-height: 0;
+}
+
+.canvas-text-fs-body .canvas-text-toolbar {
+  position: static;
+  flex: none;
+  width: 100%;
+  box-shadow: none;
+}
+
+.canvas-text-fs-body .canvas-markdown-editor {
+  display: flex;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+}
+
+.canvas-text-fs-body .comfy-inline-text-editor {
+  padding: var(--c-pad-page);
+  font-size: var(--c-fs-body);
+  border-radius: var(--c-r-block);
+}
+
+.canvas-text-format {
+  margin-right: auto;
+  color: var(--c-text-3);
+  font-size: var(--c-fs-small);
+}

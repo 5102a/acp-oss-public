@@ -1,0 +1,28 @@
+/* 精修 (ImageRefineActions): layout only. Buttons, chips, alerts and dialogs come from the design system; this file is loaded by main.tsx because the
+   shared preview (ImagePreview) hosts the block and has to stay importable without a stylesheet loader. */
+
+.ir-refine { display: grid; gap: var(--c-s-4); min-width: 0; margin-top: var(--c-s-4); padding-top: var(--c-s-4); border-top: var(--c-bw) dashed var(--c-border); }
+.ir-title { margin: 0; font-size: var(--c-fs-body); font-weight: var(--c-fw-strong); color: var(--c-text); }
+.ir-options { display: flex; flex-wrap: wrap; gap: var(--c-s-4) var(--c-s-10); margin: 0; padding: 0; list-style: none; }
+.ir-option { display: grid; justify-items: start; gap: var(--c-s-2); flex: 1 1 calc(var(--c-s-28) * 4); min-width: 0; }
+.ir-option .ds-btn { max-width: 100%; height: auto; min-height: var(--c-ctl-h-sm); white-space: normal; line-height: var(--c-lh-compact); }
+.ir-note { overflow-wrap: anywhere; }
+/* The Runtime's reason for a disabled action has to be readable, not a faint hint. */
+.ir-note.is-blocked { color: var(--c-text-2); }
+.ir-fail { color: var(--c-fail-text); overflow-wrap: anywhere; }
+.ir-list { display: grid; gap: var(--c-s-3); margin: 0; padding: 0; list-style: none; max-height: calc(var(--c-s-28) * 4); overflow-y: auto; overscroll-behavior: contain; }
+.ir-item { display: grid; gap: var(--c-s-2); min-width: 0; padding: var(--c-s-4) var(--c-s-6); border: var(--c-bw) solid var(--c-border-soft); border-radius: var(--c-r-block); background: var(--c-surface-2); }
+.ir-item-main { display: flex; flex-wrap: wrap; align-items: center; gap: var(--c-s-3) var(--c-s-6); }
+.ir-item-main .ds-btn { margin-left: auto; }
+.ir-item-text { color: var(--c-text); font-size: var(--c-fs-small); }
+.ir-loading { margin-top: var(--c-s-4); }
+.ir-fold { display: grid; justify-items: start; gap: var(--c-s-2); min-width: 0; margin-top: var(--c-s-3); }
+
+/* The confirmation of one paid refinement. */
+.ir-facts {    margin: 0 0 var(--c-s-6); }
+.ir-confirm-note { margin-top: var(--c-s-3); }
+
+/* In the preview dialog the picture keeps its room: the block scrolls inside itself instead of squeezing the stage. */
+.ds-media-preview .ir-refine, .ds-media-preview .ir-loading { flex: none; }
+.ds-media-preview .ir-refine { max-height: 40dvh; overflow-y: auto; overscroll-behavior: contain; }
+.ir-refine.is-compact .ir-list { max-height: calc(var(--c-s-28) * 2); }

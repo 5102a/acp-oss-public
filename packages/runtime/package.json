@@ -1,0 +1,25 @@
+{
+    "name":  "@acp/runtime",
+    "version": "0.6.0",
+    "license": "MIT",
+    "type":  "module",
+    "description":  "ACP Runtime Host: Fastify + node:sqlite, single-task serial GPU lease",
+    "main":  "./src/index.ts",
+    "exports": { ".": "./src/index.ts", "./production-media": "./src/media/production-media.ts", "./acp-tools": "./src/media/acp-tools.ts", "./song-evaluation": "./src/music/song-evaluation.ts", "./asset-forge": "./src/assets/asset-forge.ts", "./native-av-lock-reconcile": "./src/media/native-av-lock-reconcile.ts", "./music-tools": "./src/facades/music-tools.ts", "./music-score-tools": "./src/facades/music-score-tools.ts", "./lyrics-tools": "./src/facades/lyrics-tools.ts", "./media-tools": "./src/facades/media-tools.ts", "./cloud-tools": "./src/facades/cloud-tools.ts", "./h3-tools": "./src/facades/h3-tools.ts" },
+    "scripts":  {
+                    "dev":  "tsx src/bootstrap/server.ts",
+                    "start":  "tsx src/bootstrap/server.ts"
+                },
+    "dependencies":  {
+                         "@acp/adapter-agent-omp": "workspace:*",
+                         "@acp/adapter-comfyui":  "workspace:*",
+                         "@acp/adapter-mock":  "workspace:*",
+                         "@acp/adapter-publisher": "workspace:*",
+                         "@acp/adapter-runninghub":  "workspace:*",
+                         "@acp/contract":  "workspace:*",
+                         "@acp/sdk":  "workspace:*",
+                         "@fastify/cors":  "^10.0.1",
+                         "fastify":  "^5.2.0",
+                         "pinyin-pro":  "3.29.4"
+                     }
+}
