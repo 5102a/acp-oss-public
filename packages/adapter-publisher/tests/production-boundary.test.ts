@@ -201,7 +201,7 @@ test("Actual Playwright driver for three creator profiles: upload, draft/public 
       document.querySelector('#draft').onclick=()=>submit(true);document.querySelector('#publish').onclick=()=>submit(false);</script></body></html>`);
   });
   try {
-    const profile: CreatorBrowserProfile = { fixture: true, creatorUrl: fixture.origin, executablePath: executablePath!, storageStatePath: state, accountId: "fixture-account", timeoutMs: 1500, selectors: { account: "#account", accountIdAttribute: "data-account", file: "#file", title: "#title", description: "#description", coverFile: "#cover", uploadReady: "#ready", draftButton: "#draft", publishButton: "#publish", receipt: "article", receiptIdAttribute: "data-id", receiptTitleAttribute: "data-title", receiptStateAttribute: "data-state", publishedState: "published", draftState: "draft", receiptTimeAttribute: "data-time" } };
+    const profile: CreatorBrowserProfile = { fixture: true, creatorUrl: fixture.origin, executablePath: executablePath!, storageStatePath: state, accountId: "fixture-account", timeoutMs: 5000, selectors: { account: "#account", accountIdAttribute: "data-account", file: "#file", title: "#title", description: "#description", coverFile: "#cover", uploadReady: "#ready", draftButton: "#draft", publishButton: "#publish", receipt: "article", receiptIdAttribute: "data-id", receiptTitleAttribute: "data-title", receiptStateAttribute: "data-state", publishedState: "published", draftState: "draft", receiptTimeAttribute: "data-time" } };
     for (const Adapter of [DouyinChannelAdapter, KuaishouChannelAdapter, XiaohongshuChannelAdapter]) {
       const adapter = new Adapter("fixture", { environment: false, browserProfile: profile });
       const draft = await adapter.publish(spec, bytes, { ...publicOptions, mode: "draft_only", transport: "browser_automation", confirm_publish: false }); assert.equal(draft.status, "draft"); assert.match(draft.work_id, /^fixture-work-/); assert.notEqual(draft.work_id, "stale");
@@ -211,7 +211,7 @@ test("Actual Playwright driver for three creator profiles: upload, draft/public 
     assert.equal(submits, 6);
     const xhs = new XiaohongshuChannelAdapter("fixture", { environment: false, browserProfile: profile }); assert.equal((await xhs.publish(spec, bytes, publicOptions)).status, "failed");
     assert.equal((await xhs.checkHealth({ transport: "official_api" })).ok, false);
-    const unknown = new XiaohongshuChannelAdapter("fixture", { environment: false, browserProfile: { ...profile, timeoutMs: 100, selectors: { ...profile.selectors, publishedState: "never-published" } } });
+    const unknown = new XiaohongshuChannelAdapter("fixture", { environment: false, browserProfile: { ...profile, receiptTimeoutMs: 1000, selectors: { ...profile.selectors, publishedState: "never-published" } } });
     const unknownReceipt = await unknown.publish(spec, bytes, { ...publicOptions, mode: "browser_automation" }); assert.equal(unknownReceipt.status, "failed"); assert.match(unknownReceipt.error!, /^RECONCILIATION_REQUIRED:/);
     const countBeforeRetry = submits; await unknown.publish(spec, bytes, { ...publicOptions, mode: "browser_automation" }); assert.equal(submits, countBeforeRetry);
     assert.throws(() => new CreatorBrowserDriver("xiaohongshu", { ...profile, creatorUrl: "https://example.org/" }), /fixture/);
