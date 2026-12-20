@@ -41,6 +41,13 @@ test('required checks cannot be skipped or made non-blocking', () => {
   rejected(replace('        run: pnpm test:packages', '        run: echo skipped'), 'required:pnpm test:packages');
 });
 
+test('ffmpeg toolchain installation stays cross-platform and time limited', () => {
+  rejected(replace('        timeout-minutes: 10\n', ''), 'ffmpeg_toolchain');
+  rejected(replace('choco install ffmpeg --yes --no-progress --limit-output', 'echo windows'), 'ffmpeg_toolchain');
+  rejected(replace('sudo apt-get update -qq && sudo apt-get install --yes --no-install-recommends ffmpeg', 'echo ubuntu'), 'ffmpeg_toolchain');
+  rejected(replace('        shell: bash\n', '        shell: sh\n'), 'ffmpeg_toolchain');
+});
+
 test('platform matrix and resource caps remain constrained', () => {
   rejected(replace('          - windows-latest\n', ''), 'matrix_job');
   rejected(replace('      fail-fast: false', '      fail-fast: true'), 'matrix_fail_fast');

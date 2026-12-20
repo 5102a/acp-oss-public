@@ -103,6 +103,10 @@ export function validateCiWorkflow(text, packageJson) {
   check('pnpm_cache_and_lock', steps[node]?.with?.cache === 'pnpm' && /--frozen-lockfile\b/.test(commandOf(steps[install])), 'enable pnpm cache and install from the frozen lockfile');
   for (const [key, max] of Object.entries(RESOURCE_CAPS)) { const raw = String(workflow.env?.[key] ?? ''); check(`resource:${key}`, /^[1-9]\d*$/.test(raw) && Number(raw) <= max, `${key} must be between 1 and ${max}`); }
   const commands = steps.map(commandOf);
+  const toolchain = steps.findIndex(step => /\$RUNNER_OS/.test(commandOf(step)) && /choco install ffmpeg\b/.test(commandOf(step)) && /apt-get install\b[^&]*\bffmpeg\b/.test(commandOf(step)));
+  const packageTests = steps.findIndex(step => /^pnpm test:packages\b/.test(commandOf(step)));
+  const toolchainTimeout = steps[toolchain]?.['timeout-minutes'];
+  check('ffmpeg_toolchain', toolchain > install && toolchain < packageTests && steps[toolchain]?.shell === 'bash' && Number.isInteger(toolchainTimeout) && toolchainTimeout > 0 && toolchainTimeout <= 15, 'ffmpeg/ffprobe must be installed on Ubuntu and Windows by a time-limited shell step before package tests');
   const required = ['pnpm install --frozen-lockfile --prefer-offline', 'node scripts/check-ci-workflow.mjs', 'node --test tests/ci-workflow.test.mjs', 'node scripts/check-oss-hygiene.mjs', 'pnpm typecheck', 'pnpm build:web', 'pnpm test:packages'];
   for (const run of required) check(`required:${run}`, commands.includes(run), `required workflow command is missing: ${run}`);
   return { passed: errors.length === 0, checks, errors };

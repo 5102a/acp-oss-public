@@ -48,6 +48,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --prefer-offline
 
+      - name: Install ffmpeg toolchain
+        shell: bash
+        timeout-minutes: 10
+        run: if [ "$RUNNER_OS" = "Windows" ]; then choco install ffmpeg --yes --no-progress --limit-output; else sudo apt-get update -qq && sudo apt-get install --yes --no-install-recommends ffmpeg; fi
+
       - name: Validate CI workflow contract
         run: node scripts/check-ci-workflow.mjs
 
