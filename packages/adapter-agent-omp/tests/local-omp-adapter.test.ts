@@ -137,7 +137,12 @@ test("launches with shell:false and a fixed argv whitelist; prompt stays on stdi
 
 test("rejects a relative cliPath before spawning", async (t) => {
   const h = harness(t);
-  const relativePath = relative(process.cwd(), h.cliPath);
+  const fixtureDir = mkdtempSync(join(process.cwd(), ".acp-omp-relative-"));
+  t.after(() => rmSync(fixtureDir, { recursive: true, force: true }));
+  const fixturePath = join(fixtureDir, process.platform === "win32" ? "omp-cli.exe" : "omp-cli");
+  writeFileSync(fixturePath, readFileSync(h.cliPath));
+  if (process.platform !== "win32") chmodSync(fixturePath, 0o700);
+  const relativePath = relative(process.cwd(), fixturePath);
   assert.equal(isAbsolute(relativePath), false);
   assert.equal(sha256(readFileSync(relativePath)), h.options.cliSha256);
   const options = { ...h.options, cliPath: relativePath };
