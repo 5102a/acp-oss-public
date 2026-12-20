@@ -12,7 +12,7 @@ governance documentation** are included in this repository.
 | Category | Location / Examples | Classification | Collection Purpose & Publication Basis |
 | --- | --- | --- | --- |
 | Framework & app source | `apps/web/src/`, `packages/*/src/`, `bin/`, `scripts/` | Public source code | Original project code released under MIT (`LICENSE`) |
-| Unit test fixtures | Remaining 29 files in `scripts/test-packages.mjs` + `tests/ci-workflow.test.mjs` | Synthetic test data | Reproducible offline loopback tests using placeholder values only (e.g., `fixture-secret-do-not-use`, `198.51.100.5` RFC 5737) |
+| Unit test fixtures | Remaining 31 files in `scripts/test-packages.mjs` + `tests/ci-workflow.test.mjs` | Synthetic test data | Reproducible offline loopback tests using placeholder values only (e.g., `fixture-secret-do-not-use`, `198.51.100.5` RFC 5737) |
 | UI preview & harness fixtures | `apps/web/src/features/sop-wizard/mv/harness/`, `apps/web/src/features/design-gallery/previews/`, `apps/web/src/features/singers/SingersPage.tsx` | Synthetic placeholder copy | Component layout verification without real songs, performers, or personal media |
 | Workflow JSON definitions | `packages/adapter-comfyui/resources/` | Neutralized structural JSON | Node graph wiring schemas only; no model weights, images, or audio redistributed (see `NOTICE` and `THIRD_PARTY.md`) |
 | Score utilities | `packages/runtime/resources/yue2-instrumental/` | Third-party Apache-2.0 utilities | Verified 5/5 SHA-256 against `source-lock.json` with original `LICENSE` retained |

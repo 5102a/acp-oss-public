@@ -27,6 +27,117 @@ export interface OmpAdapterOptions {
   ) => Promise<SubAgentDispatchTask>;
 }
 
+const OMP_WHITESPACE = /\s/;
+const CHINESE_SHOT_NUMERALS = "一二两三四五六七八九十";
+const TOPIC_BREAK_CHARS = new Set(["，", ",", "。", "！", "？", "\n"]);
+const TOPIC_TRIGGERS = ["制作", "生成", "设计", "创建", "做"] as const;
+const TOPIC_SUFFIXES = ["短片", "视频", "动画", "电影", "宣传片", "故事"] as const;
+
+function isOmpWhitespace(ch: string): boolean {
+  return OMP_WHITESPACE.test(ch);
+}
+
+function shotSuffixAt(text: string, start: number): boolean {
+  const length = text.length;
+  let index = start;
+  while (index < length && isOmpWhitespace(text[index]!)) index++;
+  if (text[index] === "个") index++;
+  return text.startsWith("镜头", index);
+}
+
+/** Linear first match for /([0-9]+|一|二|两|三|四|五|六|七|八|九|十)\s*个?镜头/. */
+function findShotCountToken(text: string): string | null {
+  const length = text.length;
+  let index = 0;
+  while (index < length) {
+    const code = text.charCodeAt(index);
+    if (code >= 48 && code <= 57) {
+      let end = index + 1;
+      while (end < length) {
+        const next = text.charCodeAt(end);
+        if (next < 48 || next > 57) break;
+        end++;
+      }
+      if (shotSuffixAt(text, end)) return text.slice(index, end);
+      index = end;
+      continue;
+    }
+    const ch = text[index]!;
+    if (CHINESE_SHOT_NUMERALS.includes(ch) && shotSuffixAt(text, index + 1)) return ch;
+    index++;
+  }
+  return null;
+}
+
+function topicSuffixLengthAt(text: string, index: number, segmentEnd: number): number {
+  for (const suffix of TOPIC_SUFFIXES) {
+    if (index + suffix.length <= segmentEnd && text.startsWith(suffix, index)) return suffix.length;
+  }
+  return 0;
+}
+
+function topicTriggerLengthAt(text: string, index: number): number {
+  for (const trigger of TOPIC_TRIGGERS) {
+    if (text.startsWith(trigger, index)) return trigger.length;
+  }
+  return 0;
+}
+
+/**
+ * Linear equivalent of /(?:制作|生成|设计|创建|做)(?:一个)?([^，,。！？\n]+?(?:短片|视频|动画|电影|宣传片|故事))/:
+ * returns the lazy capture of the leftmost match, or null.
+ */
+function extractTopicCapture(text: string): string | null {
+  const length = text.length;
+  let segmentStart = 0;
+  while (segmentStart < length) {
+    let segmentEnd = segmentStart;
+    while (segmentEnd < length && !TOPIC_BREAK_CHARS.has(text[segmentEnd]!)) segmentEnd++;
+    let suffixScan = segmentStart;
+    let suffixPos = -1;
+    const nextSuffixAtOrAfter = (minimum: number): number => {
+      if (suffixPos >= minimum) return suffixPos;
+      let cursor = Math.max(minimum, suffixScan);
+      while (cursor < segmentEnd) {
+        if (topicSuffixLengthAt(text, cursor, segmentEnd) > 0) {
+          suffixPos = cursor;
+          suffixScan = cursor + 1;
+          return suffixPos;
+        }
+        cursor++;
+      }
+      suffixScan = segmentEnd;
+      return -1;
+    };
+    let trigger = segmentStart;
+    while (trigger < segmentEnd) {
+      const triggerLength = topicTriggerLengthAt(text, trigger);
+      if (triggerLength > 0) {
+        const captureStart = trigger + triggerLength;
+        if (text.startsWith("一个", captureStart)) {
+          const consumedStart = captureStart + 2;
+          const consumedMinimum = consumedStart + 1;
+          const suffixStart = nextSuffixAtOrAfter(consumedMinimum);
+          if (suffixStart >= 0) return text.slice(consumedStart, suffixStart + topicSuffixLengthAt(text, suffixStart, segmentEnd));
+          // The greedy optional `(?:一个)?` backtracks when consuming it leaves no suffix at least one char ahead.
+          for (const candidate of [consumedMinimum - 2, consumedMinimum - 1]) {
+            const suffixLength = topicSuffixLengthAt(text, candidate, segmentEnd);
+            if (suffixLength > 0) return text.slice(captureStart, candidate + suffixLength);
+          }
+        } else {
+          const minimum = captureStart + 1;
+          const suffixStart = nextSuffixAtOrAfter(minimum);
+          if (suffixStart >= 0) return text.slice(captureStart, suffixStart + topicSuffixLengthAt(text, suffixStart, segmentEnd));
+        }
+      }
+      trigger++;
+    }
+    if (segmentEnd >= length) break;
+    segmentStart = segmentEnd + 1;
+  }
+  return null;
+}
+
 /**
  * Oh My Pi (OMP) Multi-Agent Adapter.
  *
@@ -525,9 +636,9 @@ export class OmpAgentAdapter implements AgentAdapter {
     needsStylist: boolean;
   } {
     let shotCount = 3;
-    const shotMatch = text.match(/([0-9]+|一|二|两|三|四|五|六|七|八|九|十)\s*个?镜头/);
-    if (shotMatch && shotMatch[1]) {
-      const val = shotMatch[1];
+    const shotVal = findShotCountToken(text);
+    if (shotVal) {
+      const val = shotVal;
       const chineseNumMap: Record<string, number> = {
         一: 1,
         二: 2,
@@ -547,9 +658,9 @@ export class OmpAgentAdapter implements AgentAdapter {
 
     // Extract topic (e.g., "机甲少女短片", "赛博朋克短片", or default)
     let topic = "AI创意短片";
-    const topicMatch = text.match(/(?:制作|生成|设计|创建|做)(?:一个)?([^，,。！？\n]+?(?:短片|视频|动画|电影|宣传片|故事))/);
-    if (topicMatch && topicMatch[1]) {
-      topic = topicMatch[1].replace(/^[0-9一二两三四五六七八九十]+个?镜头(?:的)?/, "").trim();
+    const topicCapture = extractTopicCapture(text);
+    if (topicCapture) {
+      topic = topicCapture.replace(/^[0-9一二两三四五六七八九十]+个?镜头(?:的)?/, "").trim();
     } else {
       const firstSegment = text.split(/[，,。！？\n]/)[0];
       const fallbackTopic = (firstSegment ?? "").trim();

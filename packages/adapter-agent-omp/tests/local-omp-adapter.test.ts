@@ -6,6 +6,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, relative, sep } from "node:path";
 import { LocalOmpAgentAdapter, assertLocalOmpRouteAuthorization, type LocalOmpOptions } from "../src/local-omp-adapter.ts";
+import { OmpAgentAdapter } from "../src/omp-adapter.ts";
+import { DramaH3Engine, PromptTranslator } from "../src/skills/drama-h3/index.ts";
 
 const sha256 = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
 
@@ -199,4 +201,67 @@ test("rejects a non-executable regular file on POSIX before spawning", { skip: p
   chmodSync(h.cliPath, 0o600);
   const options = { ...h.options };
   await assertRejectedBeforeSpawn(options, h.spawnCalls, () => h.step(options));
+});
+
+const REDOS_ADVERSARIAL_LENGTH = 150_000;
+const REDOS_MAX_ELAPSED_MS = 500;
+
+test("bounds OMP intent parsing on adversarial user text and preserves topic/shot semantics", async () => {
+  const adapter = new OmpAgentAdapter();
+  let session = 0;
+  const factsFor = async (text: string) => {
+    const response = await adapter.step({
+      sessionId: `redos_${session++}`,
+      projectId: "project-redos",
+      input: { text, role: "user" },
+    });
+    const facts = response.decisions.find(decision => typeof (decision.input_facts as any)?.topic === "string")?.input_facts as { shotCount: number; topic: string } | undefined;
+    assert.ok(facts, "director decision must record parsed input facts");
+    return { shotCount: facts.shotCount, topic: facts.topic };
+  };
+  assert.deepEqual(await factsFor("请制作一个机甲少女短片，共2个镜头"), { shotCount: 2, topic: "机甲少女短片" });
+  assert.deepEqual(await factsFor("做一个故事"), { shotCount: 3, topic: "一个故事" });
+  for (const text of ["做".repeat(REDOS_ADVERSARIAL_LENGTH), "0".repeat(REDOS_ADVERSARIAL_LENGTH)]) {
+    const started = performance.now();
+    const facts = await factsFor(text);
+    const elapsed = performance.now() - started;
+    assert.deepEqual(facts, { shotCount: 3, topic: "AI创意短片" });
+    assert.ok(elapsed < REDOS_MAX_ELAPSED_MS, `OMP intent parsing took ${elapsed}ms`);
+  }
+});
+
+test("bounds dialogue extraction on adversarial text and preserves speaker/content semantics", () => {
+  const normal = PromptTranslator.parseNaturalLanguageShot('小明说：“你好”\n小红说："再见"');
+  assert.deepEqual(
+    normal.dialogues?.map(({ speakerName, content, language }) => ({ speakerName, content, language })),
+    [
+      { speakerName: "小明", content: "你好", language: "Chinese" },
+      { speakerName: "小红", content: "再见", language: "Chinese" },
+    ],
+  );
+  const wrapped = PromptTranslator.parseNaturalLanguageShot("小明\n 说：“你好”");
+  assert.equal(wrapped.dialogues?.[0]?.speakerName, "小明");
+  const unnamed = PromptTranslator.parseNaturalLanguageShot("台词：“你好”");
+  assert.equal(unnamed.dialogues?.[0]?.speakerName, "Character 1");
+  for (const text of ["9".repeat(REDOS_ADVERSARIAL_LENGTH), `"${"“!".repeat(REDOS_ADVERSARIAL_LENGTH / 2)}`]) {
+    const started = performance.now();
+    const parsed = PromptTranslator.parseNaturalLanguageShot(text);
+    const elapsed = performance.now() - started;
+    assert.equal(parsed.dialogues, undefined);
+    assert.ok(elapsed < REDOS_MAX_ELAPSED_MS, `dialogue parsing took ${elapsed}ms`);
+  }
+});
+
+test("bounds storyline splitting on adversarial digit runs and preserves shot planning", () => {
+  const planned = DramaH3Engine.planShots("1. 雨夜街道上女孩回头望向霓虹。\n2. 她推开门走进温暖咖啡店。\n3. 特写她微笑着说出台词：“好久不见”。");
+  assert.equal(planned.shots.length, 3);
+  assert.equal(planned.totalDurationSeconds, 15);
+  assert.equal(planned.shots[0]!.visualSummary, "雨夜街道上女孩回头望向霓虹。");
+  assert.match(planned.shots[2]!.h3PromptBundle.fullPromptText, /好久不见/);
+  const started = performance.now();
+  const adversarial = DramaH3Engine.planShots("0".repeat(REDOS_ADVERSARIAL_LENGTH));
+  const elapsed = performance.now() - started;
+  assert.equal(adversarial.shots.length, 1);
+  assert.equal(adversarial.totalDurationSeconds, 5);
+  assert.ok(elapsed < REDOS_MAX_ELAPSED_MS, `storyline planning took ${elapsed}ms`);
 });

@@ -1,6 +1,8 @@
 /** A bounded syntax repair. Provider text stays immutable and content stays unchanged. */
 export function readMusicReviewJSON(text: string): { value: any; normalizations: Array<{path:string;before:string;after:string}> } {
-  const source=text.trim().replace(/^```(?:json)?\s*/,'').replace(/\s*```$/,'');
+  let source=text.trim();
+  if(source.startsWith('```')){source=source.slice(3);if(source.startsWith('json'))source=source.slice(4);source=source.trimStart();}
+  if(source.endsWith('```'))source=source.slice(0,-3).trimEnd();
   const finish=(value:any,normalizations:Array<{path:string;before:string;after:string}>)=>{
     // One literal key typo, scoped to review dimensions. Keep its value,
     // every score/window and the provider text unchanged. Never merge collisions.

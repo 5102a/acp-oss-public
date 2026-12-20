@@ -45,7 +45,7 @@ Common Runtime settings include `ACP_HOST`, `ACP_PORT`, `ACP_DATA_DIR`, and `ACP
 
 ## Snapshot scope
 
-This snapshot includes framework and application source, 30 self-contained tests (29 in `scripts/test-packages.mjs` + `tests/ci-workflow.test.mjs`), and the governance and verification files listed below. Out-of-snapshot internal helpers, optional integrations, and tests depending on them are excluded. The published CI checks the supported local subset. Do not treat this snapshot as a release artifact or as evidence that external integrations have been validated.
+This snapshot includes framework and application source, 32 self-contained tests (31 in `scripts/test-packages.mjs` + `tests/ci-workflow.test.mjs`), and the governance and verification files listed below. Out-of-snapshot internal helpers, optional integrations, and tests depending on them are excluded. The published CI checks the supported local subset. Do not treat this snapshot as a release artifact or as evidence that external integrations have been validated.
 
 ## Governance & Documentation
 

@@ -85,20 +85,109 @@ export function parseSlashCommand(text: string): { cmd: string; rest: string } |
   };
 }
 
+const KEY_VALUE_WHITESPACE = /\s/;
+
+function isKeyValueKeyChar(code: number): boolean {
+  return (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122)
+    || code === 95 || code === 45 || (code >= 0x4e00 && code <= 0x9fa5);
+}
+
+function isKeyValueWhitespace(ch: string): boolean {
+  return KEY_VALUE_WHITESPACE.test(ch);
+}
+
+/**
+ * Linear scan for the `key\s*=\s*value` grammar: a maximal key run
+ * ([a-zA-Z_0-9\u4e00-\u9fa5-]) followed by `=`, then a quoted string or a
+ * non-whitespace token. Reports non-overlapping matches left to right.
+ */
+function scanKeyValuePairs(text: string, onMatch: (key: string, value: string, start: number, end: number) => void): void {
+  const length = text.length;
+  let index = 0;
+  while (index < length) {
+    if (!isKeyValueKeyChar(text.charCodeAt(index))) {
+      index++;
+      continue;
+    }
+    const start = index;
+    while (index < length && isKeyValueKeyChar(text.charCodeAt(index))) index++;
+    const key = text.slice(start, index);
+    let cursor = index;
+    while (cursor < length && isKeyValueWhitespace(text[cursor]!)) cursor++;
+    if (text[cursor] !== "=") continue;
+    cursor++;
+    while (cursor < length && isKeyValueWhitespace(text[cursor]!)) cursor++;
+    if (cursor >= length) continue;
+    const quote = text[cursor];
+    let value: string;
+    if (quote === '"' || quote === "'") {
+      const close = text.indexOf(quote, cursor + 1);
+      if (close >= 0) {
+        value = text.slice(cursor + 1, close);
+        cursor = close + 1;
+      } else {
+        let end = cursor;
+        while (end < length && !isKeyValueWhitespace(text[end]!)) end++;
+        value = text.slice(cursor, end);
+        cursor = end;
+      }
+    } else {
+      let end = cursor;
+      while (end < length && !isKeyValueWhitespace(text[end]!)) end++;
+      value = text.slice(cursor, end);
+      cursor = end;
+    }
+    onMatch(key.toLowerCase(), value, start, cursor);
+    index = cursor;
+  }
+}
+
+/** Removes every key=value assignment in linear time, preserving the rest of the text verbatim. */
+export function stripKeyValuePairs(text: string): string {
+  const parts: string[] = [];
+  let last = 0;
+  scanKeyValuePairs(text, (_key, _value, start, end) => {
+    parts.push(text.slice(last, start));
+    last = end;
+  });
+  return parts.length === 0 ? text : parts.join("") + text.slice(last);
+}
+
 /**
  * Parses key=value pairs from command argument string.
  * Supports quoted strings (double or single quotes) and unquoted tokens.
  */
 export function parseKeyValuePairs(text: string): Record<string, string> {
   const result: Record<string, string> = {};
-  const regex = /([a-zA-Z_0-9\u4e00-\u9fa5-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|(\S+))/g;
-  let match: RegExpExecArray | null;
-  while ((match = regex.exec(text)) !== null) {
-    const key = (match[1] ?? "").toLowerCase();
-    const val = match[2] ?? match[3] ?? match[4] ?? "";
-    result[key] = val;
-  }
+  scanKeyValuePairs(text, (key, value) => { result[key] = value; });
   return result;
+}
+
+function expandReplacementString(replacement: string, source: string, matchStart: number, matchEnd: number): string {
+  if (!replacement.includes("$")) return replacement;
+  return replacement.replace(/\$([$&`'])/g, (_match, token: string) => token === "$" ? "$"
+    : token === "&" ? source.slice(matchStart, matchEnd)
+    : token === "`" ? source.slice(0, matchStart)
+    : source.slice(matchEnd));
+}
+
+/** Replaces the first non-empty `[编辑指令:...]` placeholder in linear time. */
+export function replaceEditInstructionSlot(template: string, replacement: string): string {
+  const marker = "[编辑指令:";
+  let from = 0;
+  while (from <= template.length) {
+    const start = template.indexOf(marker, from);
+    if (start < 0) return template;
+    const contentStart = start + marker.length;
+    const close = template.indexOf("]", contentStart);
+    if (close > contentStart) {
+      const matchedText = expandReplacementString(replacement, template, start, close + 1);
+      return template.slice(0, start) + matchedText + template.slice(close + 1);
+    }
+    if (close < 0) return template;
+    from = contentStart;
+  }
+  return template;
 }
 
 /**
@@ -114,8 +203,7 @@ export function formatSkillBlock(slice: unknown): string {
 
 function extractMediaFromText(text: string, parsedKv: Record<string, string>): string {
   if (parsedKv.media) return parsedKv.media;
-  const stripped = text
-    .replace(/([a-zA-Z_0-9\u4e00-\u9fa5-]+)\s*=\s*(?:"[^"]*"|'[^']*'|\S+)/g, "")
+  const stripped = stripKeyValuePairs(text)
     .replace(/(?:^|\s)确认(?:发布)?(?=\s|$)/g, "")
     .trim();
   return stripped || "pending_media";
@@ -268,13 +356,13 @@ export function createSkillRouter(options?: SkillRouterOptions): SkillRouter {
             const defaultWfs = skill?.default_workflow_ids ?? {};
             const workflowId = defaultWfs[editScene] ?? defaultWfs["default"] ?? "qwen_edit_basic";
             const promptTemplate = skill?.prompt_template ?? "保持原图主体特征不变，[编辑指令: 更换服装/替换背景/姿态微调]，注重边缘融合与光影一致性。";
-            const userPrompt = kv.prompt || rest.replace(/([a-zA-Z_0-9\u4e00-\u9fa5-]+)\s*=\s*(?:"[^"]*"|'[^']*'|\S+)/g, "").trim();
+            const userPrompt = kv.prompt || stripKeyValuePairs(rest).trim();
             if (context?.capability_id === "image.text_to_image" || kv.task_type === "text_to_image") {
               // Qwen Image 2.1 only edits (user 2026-11-07): text-to-image through this Skill is Krea 2, whatever workflow the route preview picks.
               slice = { skill_id: "image-edit-forge", task_type: "text_to_image", model: "krea2", compiled_prompt: userPrompt, instruction: userPrompt };
               break;
             }
-            const compiledPrompt = userPrompt ? promptTemplate.replace(/\[编辑指令:[^\]]+\]/, userPrompt) : promptTemplate;
+            const compiledPrompt = userPrompt ? replaceEditInstructionSlot(promptTemplate, userPrompt) : promptTemplate;
 
             slice = {
               skill_id: "image-edit-forge",
@@ -292,7 +380,7 @@ export function createSkillRouter(options?: SkillRouterOptions): SkillRouter {
           case "text_to_image":
           case "生图": {
             const kv = parseKeyValuePairs(rest);
-            const userPrompt = kv.prompt || rest.replace(/([a-zA-Z_0-9\u4e00-\u9fa5-]+)\s*=\s*(?:"[^"]*"|'[^']*'|\S+)/g, "").trim();
+            const userPrompt = kv.prompt || stripKeyValuePairs(rest).trim();
             // Text-to-image is Krea 2 only: Qwen Image 2.1 only edits (user 2026-11-07). A request that names Qwen is told so and gets Krea.
             const askedQwen = kv.workflow_id === "qwen_t2i" || kv.model === "qwen-2.1" || kv.model === "qwen";
             slice = {
@@ -309,7 +397,7 @@ export function createSkillRouter(options?: SkillRouterOptions): SkillRouter {
           case "h3-prompt-writing":
           case "H3": {
             const kv = parseKeyValuePairs(rest);
-            const userPrompt = kv.prompt || rest.replace(/([a-zA-Z_0-9\u4e00-\u9fa5-]+)\s*=\s*(?:"[^"]*"|'[^']*'|\S+)/g, "").trim();
+            const userPrompt = kv.prompt || stripKeyValuePairs(rest).trim();
             slice = {
               skill_id: "h3-prompt-writing",
               compiled_prompt: userPrompt || "MiniMax H3 音画同生视频提示词",
@@ -425,7 +513,7 @@ export function createSkillRouter(options?: SkillRouterOptions): SkillRouter {
             const kv = parseKeyValuePairs(rest);
             // Confirmation is a standalone command token, never a title, quoted
             // parameter, negation such as "未确认", or an arbitrary substring.
-            const commandText = rest.replace(/([a-zA-Z_0-9\u4e00-\u9fa5-]+)\s*=\s*(?:"[^"]*"|'[^']*'|\S+)/g, "");
+            const commandText = stripKeyValuePairs(rest);
             const hasConfirm = /(?:^|\s)确认(?:发布)?(?=\s|$)/.test(commandText);
             const media = extractMediaFromText(rest, kv);
             const rawPlatforms = kv.platforms;

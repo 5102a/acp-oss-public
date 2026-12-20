@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Runs all 30 package unit tests retained in the public snapshot (self-contained, no external helpers).
+// Runs all 31 package unit tests retained in the public snapshot (self-contained, no external helpers).
 // Tests that depended on excluded root-level scripts/fixtures or CSS asset loaders were removed in Phase3.
 import { spawn } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
@@ -33,6 +33,7 @@ const TESTS = [
   'packages/runtime/tests/h3-motion-duration-policy.test.ts',
   'packages/runtime/tests/h3-motion-sop.test.ts',
   'packages/runtime/tests/list-query-indexes.test.ts',
+  'packages/runtime/tests/redos-user-text-bounds.test.ts',
   'packages/runtime/tests/runninghub-usage.test.ts',
   'packages/runtime/tests/storyboard-image-dimensions.test.ts',
   'packages/runtime/tests/storyboard-mask-validation.test.ts',

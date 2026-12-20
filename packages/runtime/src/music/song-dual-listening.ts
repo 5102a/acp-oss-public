@@ -77,7 +77,13 @@ export function verifyGatewayRequestWire(request:any,proof:any,fullPrompt:string
 export function gatewayEnvelopeContent(raw:string):string|null{
   try{const content=JSON.parse(raw)?.choices?.[0]?.message?.content;return typeof content==='string'?content:null;}catch{return null;}
 }
-const stripFence=(text:string)=>text.trim().replace(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/i,'$1').trim();
+const stripFence=(text:string)=>{
+  const trimmed=text.trim();
+  if(trimmed.length<6||!trimmed.startsWith('```')||!trimmed.endsWith('```'))return trimmed;
+  let inner=trimmed.slice(3,-3);
+  if(inner.slice(0,4).toLowerCase()==='json')inner=inner.slice(4);
+  return inner.trim();
+};
 /** reply.txt for a gateway review: the original content string when the stored envelope holds it and it parses to the reviewer's value, else the value's JSON. */
 export function gatewayReplyText(rawResponse:string,value:unknown):{text:string;source:'envelope_content'|'parsed_value'}{
   const content=gatewayEnvelopeContent(rawResponse);
