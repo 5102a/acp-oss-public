@@ -71,6 +71,54 @@ export interface ShotPlanResult {
   directorNotes: string[];
 }
 
+const TOPIC_BREAK_CHARS = new Set(["，", ",", "。", "！", "？", "\n"]);
+
+/** Linear split equivalent to split(/(?:\n+|[；;]|\d+[\.、])/). */
+function splitStorylineLines(storyline: string): string[] {
+  const lines: string[] = [];
+  const length = storyline.length;
+  let segmentStart = 0;
+  let index = 0;
+  while (index < length) {
+    const ch = storyline[index]!;
+    if (ch === "\n") {
+      let end = index + 1;
+      while (end < length && storyline[end] === "\n") end++;
+      lines.push(storyline.slice(segmentStart, index));
+      segmentStart = end;
+      index = end;
+      continue;
+    }
+    if (ch === "；" || ch === ";") {
+      lines.push(storyline.slice(segmentStart, index));
+      segmentStart = index + 1;
+      index++;
+      continue;
+    }
+    const code = storyline.charCodeAt(index);
+    if (code >= 48 && code <= 57) {
+      let end = index + 1;
+      while (end < length) {
+        const next = storyline.charCodeAt(end);
+        if (next < 48 || next > 57) break;
+        end++;
+      }
+      const next = storyline[end];
+      if (next === "." || next === "、") {
+        lines.push(storyline.slice(segmentStart, index));
+        segmentStart = end + 1;
+        index = end + 1;
+        continue;
+      }
+      index = end;
+      continue;
+    }
+    index++;
+  }
+  lines.push(storyline.slice(segmentStart));
+  return lines;
+}
+
 export class DramaH3Engine {
   /**
    * 将单个镜头规格转译为 MiniMax H3 提示词规范包
@@ -93,8 +141,7 @@ export class DramaH3Engine {
     let spec: StorylinePlanSpec;
     if (typeof storyline === "string") {
       // 自动按标点/行切分分镜节拍
-      const lines = storyline
-        .split(/(?:\n+|[；;]|\d+[\.、])/)
+      const lines = splitStorylineLines(storyline)
         .map(s => s.trim())
         .filter(s => s.length > 5);
 

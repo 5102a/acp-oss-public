@@ -96,6 +96,82 @@ export interface H3PromptBundle {
   fullPromptText: string;
 }
 
+const DIALOGUE_OPEN_QUOTES = new Set(["“", "\"", "「"]);
+const DIALOGUE_CLOSE_QUOTES = new Set(["”", "\"", "」"]);
+const DIALOGUE_WHITESPACE = /\s/;
+
+type ParsedDialogue = { speaker?: string; content: string };
+
+/**
+ * Linear equivalent of /(?:([^\n:：]+?)\s*说[：:]\s*)?[“"「]([^”"」]+)[”"」]/g.
+ * The optional speaker prefix can only end at the first colon (the speaker class
+ * excludes both colons), so every candidate is decided with O(1) lookups after
+ * one backward pass over the text.
+ */
+function matchDialogues(text: string): ParsedDialogue[] {
+  const length = text.length;
+  const nextColon = new Int32Array(length + 1).fill(length);
+  const nextNewline = new Int32Array(length + 1).fill(length);
+  const nextNonWhitespace = new Int32Array(length + 1).fill(length);
+  const nextClose = new Int32Array(length + 1).fill(length);
+  for (let index = length - 1; index >= 0; index--) {
+    const ch = text[index]!;
+    nextColon[index] = ch === ":" || ch === "：" ? index : nextColon[index + 1]!;
+    nextNewline[index] = ch === "\n" ? index : nextNewline[index + 1]!;
+    nextNonWhitespace[index] = DIALOGUE_WHITESPACE.test(ch) ? nextNonWhitespace[index + 1]! : index;
+    nextClose[index] = DIALOGUE_CLOSE_QUOTES.has(ch) ? index : nextClose[index + 1]!;
+  }
+
+  const dialogues: ParsedDialogue[] = [];
+  let start = 0;
+  while (start < length) {
+    let matchEnd = -1;
+    let speaker: string | undefined;
+    let content = "";
+    const colon = nextColon[start]!;
+    if (colon < length && colon >= start + 2 && text[colon - 1] === "说") {
+      const quoteAt = colon - 1;
+      const newline = nextNewline[start]!;
+      let speakerValid = true;
+      if (newline < quoteAt) {
+        if (newline === start || nextNonWhitespace[newline + 1]! < quoteAt) speakerValid = false;
+      }
+      if (speakerValid) {
+        const openAt = nextNonWhitespace[colon + 1]!;
+        const openChar = openAt < length ? text[openAt] : undefined;
+        if (openChar !== undefined && DIALOGUE_OPEN_QUOTES.has(openChar)) {
+          const closeAt = nextClose[openAt + 1]!;
+          if (closeAt < length && closeAt > openAt + 1) {
+            let whitespaceStart = quoteAt;
+            while (whitespaceStart > start && DIALOGUE_WHITESPACE.test(text[whitespaceStart - 1]!)) whitespaceStart--;
+            const speakerEnd = Math.max(start + 1, whitespaceStart);
+            speaker = text.slice(start, speakerEnd);
+            content = text.slice(openAt + 1, closeAt);
+            matchEnd = closeAt + 1;
+          }
+        }
+      }
+    }
+    if (matchEnd < 0) {
+      const openChar = text[start]!;
+      if (DIALOGUE_OPEN_QUOTES.has(openChar)) {
+        const closeAt = nextClose[start + 1]!;
+        if (closeAt < length && closeAt > start + 1) {
+          content = text.slice(start + 1, closeAt);
+          matchEnd = closeAt + 1;
+        }
+      }
+    }
+    if (matchEnd < 0) {
+      start++;
+      continue;
+    }
+    dialogues.push(speaker === undefined ? { content } : { speaker, content });
+    start = matchEnd;
+  }
+  return dialogues;
+}
+
 export class PromptTranslator {
   /**
    * 将分镜结构化规范转译为 MiniMax H3 工业级标准提示词包
@@ -267,12 +343,10 @@ export class PromptTranslator {
 
     // 提取台词: 匹配对白内容如 台词：“xxx” 或 "xxx"
     const dialogues: DialogueItem[] = [];
-    const dialogueRegex = /(?:([^\n:：]+?)\s*说[：:]\s*)?[“"「]([^”"」]+)[”"」]/g;
-    let match: RegExpExecArray | null;
     let speakerCount = 1;
-    while ((match = dialogueRegex.exec(text)) !== null) {
-      const rawSpeaker = match[1];
-      const rawContent = match[2];
+    for (const parsed of matchDialogues(text)) {
+      const rawSpeaker = parsed.speaker;
+      const rawContent = parsed.content;
       if (!rawContent) continue;
       const speakerName = rawSpeaker?.trim() || `Character ${speakerCount}`;
       const content = rawContent.trim();
