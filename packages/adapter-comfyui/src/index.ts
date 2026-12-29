@@ -1,6 +1,8 @@
 import { KREA_REQUIRED_LORAS, assertKreaRequiredLoras } from '@acp/contract/image';
 import { machineNetwork } from '@acp/contract/system';
-import { randomUUID, createHash } from "node:crypto";
+import { loadCharacterCardTemplate } from "./character-card-template.ts";
+export { DEFAULT_CHARACTER_CARD_TEMPLATE, loadCharacterCardTemplate, type CharacterCardLoadOptions, type CharacterCardTemplate, type LoadedCharacterCardTemplate } from "./character-card-template.ts";
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -555,11 +557,9 @@ export function buildKreaT2IGraph(
   let prompt = description;
   let cardTemplateSha: string | undefined;
   if (profileRef === "krea.character_card") {
-    const raw = readFileSync(join(__dirname, "../../../.agents/skills/image-edit-forge/references/character-card-fixed-v1.json"));
-    const fixed = JSON.parse(raw.toString("utf8")) as { profile: string; krea_prompt: string };
-    if (fixed.profile !== "character-card-v1") throw new Error("Character-card fixed profile identity differs");
-    prompt = fixed.krea_prompt.replace("{description}", description).replace("{style}", inputs.card_style ?? "realistic studio photography");
-    cardTemplateSha = createHash("sha256").update(raw).digest("hex");
+    const loaded = loadCharacterCardTemplate({ repoRoot: join(__dirname, "../../..") });
+    prompt = loaded.template.krea_prompt.replace("{description}", description).replace("{style}", inputs.card_style ?? "realistic studio photography");
+    cardTemplateSha = loaded.sha256;
   }
   if (!description) {
     throw new PlatformError("VALIDATION_FAILED", "text-to-image requires a non-empty inputs.text.", "Provide inputs.text.", 400);

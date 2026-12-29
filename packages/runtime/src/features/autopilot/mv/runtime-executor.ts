@@ -4,8 +4,8 @@
  * external reference the row carries. A job-level failure is a returned observation, never a throw.
  */
 import { isBlockingFinding, MvDirectorDraft, PlatformError, type MvStoryboardShotEdit } from "@acp/contract";
-import { readFileSync } from 'node:fs';
 import { mvShotCanonicalGraph } from '@acp/adapter-comfyui';
+import { readSkillReference } from '../../../system/skill-reference-loader.ts';
 import { snapshotHash } from '../../../execution/json-snapshot.ts';
 import type { LegacyMvBrief as MvBrief } from "@acp/contract/autopilot";
 import type { AutopilotJobRow, AutopilotProductionRow, Executor, ExecutorContext, JobObservation } from "../types.ts";
@@ -58,7 +58,7 @@ export function createMvRuntimeExecutor(ports: MvRuntimeExecutorPorts): Executor
     if (!production.project_id) throw new PlatformError('VALIDATION_FAILED', 'MV 提示词增强缺少制作项目', '恢复原制作项目。', 422);
     return ports.runtime.enhanceModelPrompt(production.project_id, `mv-motion:${job.job_id}:${shotId}`, body, {
       point: 'mv.motion_prompt', binding_id: 'h3-mv-shot', model: 'MiniMax H3 Ref2VA', identity: snapshotHash(mvShotCanonicalGraph()), context, max_length: 1500,
-      rules: readFileSync(new URL('../../../../../../.agents/skills/prompt-enhancement/references/h3-motion.md', import.meta.url), 'utf8')
+      rules: readSkillReference('prompt-enhancement/references/h3-motion.md')
         + '\n当前点位只输出 motion_prompt 的英文动作正文，至少20字；平台随后按固定六字段包装，不输出字段名、JSON参数、镜头表或歌词台词。保持原镜头事件、人物、空间、光线、动作入出点和摄影意图，以情境触发可见的自然表演，不用机械循环或板直只动嘴。不要增加镜内剪辑、叠化、场景或时段改变，不改相机字段及已给歌词。',
       validate: async prompt => { if (prompt.length < 20) throw new PlatformError('VALIDATION_FAILED', '增强后的动作正文过短', '核对本次增强回执。', 422); },
     });

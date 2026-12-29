@@ -142,3 +142,35 @@ tarballs have been produced).
 - **Binary / production check:** Verified 0 internal binaries, 0 model weights,
   0 media outputs, and 0 production databases/logs in the exported tree
   (`scripts/check-oss-hygiene.mjs` exit `0`).
+
+## Offline MV review and rendering
+
+The desktop MV wizard uses the existing React, TypeScript and Vite stack in
+`apps/web`. The shared Select, StatusChip, Alert, Card and paged Table use
+`apps/web/src/design-system/tokens.css`. Long asset IDs wrap inside the shot
+description. No new controls, fonts, media players or network clients are needed.
+
+- **MV-1**. Reviewers must be able to distinguish the frozen mode and each
+  existing template or clip ID from a proposed replacement. Changing the mode
+  edits per-shot strategies. Saving uses the existing human-only storyboard edits
+  flow. A pending change must block confirmation until a matching replan arrives.
+- **MV-2**. The summary must identify simulated clips, zero cost and the live
+  submission lock. The selector must never grant permission or start a job.
+  A read-only storyboard must not offer edits.
+- **MV-3**. After a failed check the reviewer must be able to identify the
+  affected shot, keep the rest selected and resume after a restart. Check with
+  the offline runtime suites, keyboard-accessible controls, typecheck and the
+  production web build.
+
+The local adapter accepts a strict `SeedanceRequest` with `paid: false`,
+`execution_backend: "seedance_mock"` and default transport `offline_mock`.
+Call `submit`, then `poll` to obtain a ready task and `fetch` to verify and
+register the clip. A pending task must be followed using its original task ID.
+An interrupted generation requires reconciliation. No retry starts a second
+encoder for the same key. Live transport is unavailable in this phase.
+
+Pass the verified clips to `buildHybridRenderJobFromTimeline` with
+`render_mode`, optional `section_strategies` and per-shot
+`shot_overrides[shot_id].render_strategy`. The server checks actual files
+relative to its own workspace before dispatch. Both MP4 comments and receipt
+stamps bind the artifact role, job, timeline and all input digests.

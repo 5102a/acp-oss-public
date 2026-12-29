@@ -1,5 +1,5 @@
-import { PlatformError, type GraphNode } from "@acp/contract";
-import { nodeExecutionBackend, nodeProcessingClass, type ProcessingClass } from "./processing-placement.ts";
+import { SEEDANCE_TOOL, PlatformError, type GraphNode } from "@acp/contract";
+import { AVS_LOCAL_TOOL_IDS, nodeExecutionBackend, nodeProcessingClass, type ExecutionBackend, type ProcessingClass } from "./processing-placement.ts";
 
 export type NodeExecutionFamily =
   | "material_reference"
@@ -30,11 +30,14 @@ export interface PreparedNodeExecution extends NodeExecutionRoute {
   foreground_local: boolean;
   direct_gpu: boolean;
   processing_class: ProcessingClass;
-  execution_backend: "comfyui" | "runninghub";
+  execution_backend: ExecutionBackend;
 }
 
 const supportedTools = new Set([
+  SEEDANCE_TOOL,
   "tool.sop.stage_producer",
+  "tool.avs.music_analyze",
+  "tool.avs.hybrid_render",
   "tool.image.grid", "tool.image.collage", "tool.image.crop_resize", "tool.image.upscale",
   "tool.image.remove_bg", "tool.image.erase", "tool.image.inpaint", "tool.image.outpaint",
   "tool.video.frames", "tool.video.trim", "tool.video.extract_audio", "tool.audio.trim", "tool.audio.master",
@@ -95,8 +98,13 @@ export function prepareNodeExecution(node: GraphNode): PreparedNodeExecution {
  * keeps the old reconcile. The SOP stage producer is a local tool by placement but drives paid cloud stages, so it is named out. */
 export function isRestartRepeatableLocalNode(node: GraphNode): boolean {
   const route = routeNodeExecution(node);
+  const typeId = String(node.params.type_id ?? "");
+  if (typeId === SEEDANCE_TOOL) return false; // Recovery reads the durable provider receipt only.
   if (route.family === "timeline") return nodeProcessingClass(node) === "local_processing";
-  return route.family === "tool" && String(node.params.type_id ?? "") !== "tool.sop.stage_producer" && nodeProcessingClass(node) === "local_processing";
+  if (route.family === "tool" && AVS_LOCAL_TOOL_IDS.has(typeId)) {
+    return nodeProcessingClass(node) === "local_processing" && nodeExecutionBackend(node) === "avs_local";
+  }
+  return route.family === "tool" && typeId !== "tool.sop.stage_producer" && nodeProcessingClass(node) === "local_processing";
 }
 
 export function validateRunnableRoute(node: GraphNode, route: NodeExecutionRoute): void {

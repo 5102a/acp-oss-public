@@ -1,9 +1,9 @@
-import { Card, Inline, Alert, Button, Checkbox, EmptyState, HumanOnly, StatusChip, Textarea } from "../../../design-system/index.ts";
+import { Card, Select, Inline, Alert, Button, Checkbox, EmptyState, HumanOnly, StatusChip, Textarea } from "../../../design-system/index.ts";
 
 import React from "react";
 import { MvPreflightSubtitles } from "./MvPreflightSubtitles.tsx";
 import { MvPreflightForm } from "./MvPreflightForm.tsx";
-import { mvLipSyncCoverage } from "@acp/contract/video";
+import { AvsRenderMode, mvLipSyncCoverage } from "@acp/contract/video";
 
 import { MV_TYPE_DEFAULTS, MV_TYPE_LABELS } from "@acp/contract/video";
 import { ESTIMATE_MARK, estimateSummary } from "../../mv/mv-model.ts";
@@ -12,10 +12,11 @@ import { MvTimeline } from "./MvTimeline.tsx";
 import { MvShotTable } from "./MvShotTable.tsx";
 import { MvShotAssets } from "./MvShotAssets.tsx";
 import { MvStoryboardCheck } from "./MvStoryboardCheck.tsx";
+import { AvsCodeMotionSummary } from "./AvsCodeMotionSummary.tsx";
 import { AgentCommand, type MvStepProps } from "./MvStepShared.tsx";
 import { useMvStoryboardController, type MvStoryboardController } from "./use-mv-storyboard-controller.ts";
 import { lipSummary } from "./mv-timeline-model.ts";
-import { effectiveToggles, mergedWarnings, passedChecks, shotKindMix, type MvShotWarning } from "./mv-wizard-model.ts";
+import { OFFLINE_MODES, offlineMode, shotStrategy, effectiveToggles, mergedWarnings, passedChecks, shotKindMix, type MvShotWarning } from "./mv-wizard-model.ts";
 import "./mv-wizard.css";
 
 export interface MvStoryboardStepProps extends MvStepProps {
@@ -63,9 +64,28 @@ function StoryboardBody({ controller, ...props }: MvStepProps & { controller: Mv
   const toggles = frozen ? effectiveToggles(storyboard, null, {}) : controller.toggles;
   const warnings = frozen ? mergedWarnings(storyboard, null, {}) : model.warnings;
   const notes = frozen ? {} : controller.notes;
+  const mode = offlineMode(storyboard);
+  const pending = new Map(controller.edits?.status === "pending" ? controller.edits.shots.map(edit => [edit.shot_id, edit]) : []);
+  const choices = storyboard.shots.map(shot => frozen ? shotStrategy(shot) :
+    controller.templateDrafts[shot.id]?.render_strategy ?? pending.get(shot.id)?.render_strategy ?? shotStrategy(shot));
+  const selected = new Set(choices).size > 1 ? "hybrid_composite" : choices[0];
   const reason = model.confirm_blockers.join("；") || (controller.needsAck && !controller.ack ? "先勾选上面的提示：费用暂时无法估算" : null);
   const pendingCount = controller.edits?.shots.length ?? 0;
   return <div className="mvw-body">
+    {mode && <>
+      <AvsCodeMotionSummary mode={mode} lipSyncMode={storyboard.lip_sync_mode} qa={storyboard.qa_summary} />
+      {!frozen && <Card as="section" variant="block" className="ds-stack mvw-card" aria-label="离线生成模式">
+        <Inline>
+          <b>生成模式</b>
+          <Select aria-label="生成模式" value={selected} disabled={controller.busy}
+            onValueChange={value => controller.setOfflineMode(AvsRenderMode.parse(value))}>
+            {Object.entries(OFFLINE_MODES).filter(([key]) => key !== "hybrid_composite" || choices.length > 1)
+              .map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </Select>
+        </Inline>
+        <p className="mvw-hint" role="status">当前方案为{OFFLINE_MODES[mode]}。已选 {choices.filter(choice => choice === "ai_video").length} 镜 AI 片段、{choices.filter(choice => choice === "code_motion").length} 镜代码模板。保存后等待重排，确认前不会生成。</p>
+      </Card>}
+    </>}
     {model.pending && <Alert tone="info" title="修改已保存，等待重排分镜">
       <p className="mvw-text">你保存了{pendingCount ? ` ${pendingCount} 镜的` : ""}修改{controller.edits?.note ? "和一段说明" : ""}。Agent 重排好之前不能确认分镜，重排后这里会出现新的一版分镜。</p>
       <AgentCommand command={aspect.resume_command} />
@@ -79,9 +99,9 @@ function StoryboardBody({ controller, ...props }: MvStepProps & { controller: Mv
     <MvShotAssets {...props} readOnly={frozen} dirty={model.dirty} />
     <div className="mvw-grid">
       <MvStoryboardCheck warnings={warnings} passed={passedChecks(storyboard, warnings)} onTurnOff={controller.turnOff} readOnly={frozen} />
-      <LipCostCard toggles={toggles} warnings={warnings} storyboard={storyboard} type={model.type} />
+      {!mode && <LipCostCard toggles={toggles} warnings={warnings} storyboard={storyboard} type={model.type} />}
     </div>
-    <MvShotTable storyboard={storyboard} toggles={toggles} warnings={warnings} readOnly={frozen} notes={notes} {...toggleHandlers} {...(frozen ? {} : { onNote: controller.setNote })} />
+    <MvShotTable strategies={Object.fromEntries(storyboard.shots.map((s, i) => [s.id, choices[i]!]))} storyboard={storyboard} toggles={toggles} warnings={warnings} readOnly={frozen} notes={notes} {...toggleHandlers} {...(frozen ? {} : { onNote: controller.setNote, templateDrafts: controller.templateDrafts, onTemplateEdit: controller.setTemplateEdit })} />
     {!frozen && <div className="mvw-note-area">
       <label className="mvw-sub-title" htmlFor="mvw-overall-note">给 Agent 的整体说明（可选）</label>
       <Textarea id="mvw-overall-note" value={controller.note} maxLength={2000} rows={2} placeholder="例如：整体再亮一点；副歌的镜头多用歌手近景" onChange={event => controller.setOverallNote(event.target.value)} />
@@ -90,7 +110,7 @@ function StoryboardBody({ controller, ...props }: MvStepProps & { controller: Mv
     {!frozen && storyboard.preparation?.preflight_policy && <MvPreflightForm key={storyboard.plan_digest} stage="frames" items={storyboard.shots.map(s => ({ id: s.id, label: `镜头${s.id}`, start: s.start_state, end: s.end_state }))} disabled={controller.busy || model.pending || model.dirty} onChange={review => controller.setPreflightReview?.(review)} />}
     {!frozen && storyboard.preparation?.preflight_policy && !controller.preflightReview && <p role="status">请先完成全部首帧与字幕前置验收，才能确认视频生成费用。</p>}
     {!frozen && <section className="mvw-decide" aria-label="保存修改与确认分镜">
-      <p className="mvw-hint">{NEXT_NOTE}</p>
+      <p className="mvw-hint">{mode ? "确认后按当前分镜离线合成。需要调整来源时，请先保存修改。" : NEXT_NOTE}</p>
       {controller.needsAck && <Checkbox label={controller.ackText} checked={controller.ack} disabled={controller.busy} onCheckedChange={controller.setAck} />}
       <Inline className="mvw-decide-row" justify="between">
         {model.dirty && <Button variant="quiet" disabled={controller.busy} onClick={controller.discard}>放弃未保存的修改</Button>}
@@ -101,7 +121,7 @@ function StoryboardBody({ controller, ...props }: MvStepProps & { controller: Mv
       <Inline className="mvw-decide-row" justify="between">
         {reason && <span className="mvw-hint is-warn" role="status">还差：{reason}</span>}
         {!reason && <StatusChip tone="done">可以确认</StatusChip>}
-        <Button variant="primary" icon="check" disabled={controller.busy || !controller.canConfirm} onClick={() => void controller.confirm()}>{controller.busy ? "正在提交…" : "确认分镜和预计费用"}</Button>
+        <Button variant="primary" icon="check" disabled={controller.busy || !controller.canConfirm} onClick={() => void controller.confirm()}>{controller.busy ? "正在提交…" : mode ? "确认离线分镜（0 金币）" : "确认分镜和预计费用"}</Button>
         <HumanOnly />
       </Inline>
       <OutcomeLine outcome={controller.outcome} />

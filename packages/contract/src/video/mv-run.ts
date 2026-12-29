@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { MvRenderStrategy } from "./seedance.ts";
+import { AvsFps } from "./avs-contract-v1.ts";
 import { MVAspectRatio, MVShotId } from "./mv-direction.ts";
 
 /**
@@ -124,7 +126,7 @@ export const MVReviewReceipt = z.object({
 export type MVReviewReceipt = z.infer<typeof MVReviewReceipt>;
 
 export const MVSubtitleMap = z.object({
-  schema: z.literal("mv-subtitle-map-v1"), aspect_ratio: MVAspectRatio, fps: z.literal(24),
+  schema: z.literal("mv-subtitle-map-v1"), aspect_ratio: MVAspectRatio, fps: AvsFps,
   source_srt_sha256: Sha256, aligned_master_sha256: Sha256,
   window: z.object({ start_frame: Frame, end_frame: Frame }).strict(),
   style_id: NonEmpty, ass_sha256: Sha256, srt_sha256: Sha256,
@@ -235,6 +237,7 @@ export type MVShotVersion = z.infer<typeof MVShotVersion>;
 
 export const MVShotLedger = z.object({
   schema: z.literal("mv-shot-ledger-v1"),
+  render_strategy: MvRenderStrategy.optional(),
   shot_id: MVShotId, performance: z.enum(["sing", "act", "speak"]),
   /** Hash of prompt sha + keyframe sha + drive-audio sha + deliver window + aspect + seed; a change invalidates the shot. */
   input_hash: Sha256.nullable(),

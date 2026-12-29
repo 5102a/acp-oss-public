@@ -154,3 +154,4 @@ html[data-surface="home"] .mvw-window-bar.is-gap, html[data-surface="home"] .mvw
 .mvw-asset-card > .mvw-decide-row { grid-column:1 / -1; }
 .mvw-asset-summary { display:grid; gap:var(--c-s-6); justify-items:start; min-width:0; }
 .mvw-asset-description { display:-webkit-box; -webkit-line-clamp:5; -webkit-box-orient:vertical; overflow:hidden; }
+.mvw-template-editor { display:flex; flex-direction:column; gap:var(--c-s-2); margin-top:var(--c-s-3); padding:var(--c-s-3); border:var(--c-bw) solid var(--c-border); border-radius:var(--c-r-block); background:var(--c-surface-sunk); }

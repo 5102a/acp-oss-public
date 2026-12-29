@@ -1,0 +1,127 @@
+{
+  "schema_version": "hybrid_render_job.v1",
+  "job_id": "golden_ok_01",
+  "project_id": "acp_avs_golden",
+  "idempotency_key": "acp_avs_golden:golden_ok_01:v1",
+  "render_mode": "code_motion",
+  "paid": false,
+  "inputs": {
+    "audio": {
+      "relpath": "work/music_timeline_48k.wav",
+      "sha256": "05045248105521fdf69ef14b62791b7a9f3b862e5e1a35daa46eae142b16fde7"
+    },
+    "music_timeline": {
+      "relpath": "work/music_timeline.json",
+      "sha256": "30a0224df0b5a0f0c9d3677c9c86d66cb655bff94d07a4c0e10290e0c0b20eac"
+    }
+  },
+  "output_spec": {
+    "aspect_preset": "16:9",
+    "width": 1920,
+    "height": 1080,
+    "fps": 24,
+    "color_space": "bt709",
+    "pixel_format": "yuv420p",
+    "video_codec": "libx264",
+    "crf": 18,
+    "audio_codec": "aac",
+    "audio_sample_rate_hz": 48000,
+    "audio_bitrate_kbps": 192,
+    "output_relpath": "outputs/golden_final.mp4",
+    "clean_output_relpath": "outputs/golden_clean.mp4"
+  },
+  "assets": [],
+  "shots": [
+    {
+      "shot_id": "shot_01_intro",
+      "kind": "template",
+      "timing": {
+        "mode": "frames",
+        "start_frame": 0,
+        "end_frame": 72
+      },
+      "template_id": "atmos.starfield_drift",
+      "template_version": "1.0.0",
+      "params": {
+        "palette": [
+          "#101830",
+          "#2A4B8D",
+          "#7BDFF2"
+        ],
+        "seed": 101,
+        "grain": 0.0,
+        "camera": {
+          "motion": "push_in",
+          "amount": 0.1
+        }
+      },
+      "transition_in": {
+        "kind": "cut",
+        "frames": 0
+      }
+    },
+    {
+      "shot_id": "shot_02_chorus",
+      "kind": "template",
+      "timing": {
+        "mode": "frames",
+        "start_frame": 72,
+        "end_frame": 144
+      },
+      "template_id": "rhythm.spectrum_bars",
+      "template_version": "1.0.0",
+      "params": {
+        "palette": [
+          "#141A33",
+          "#3D5AFE",
+          "#00E5FF"
+        ],
+        "seed": 202,
+        "grain": 0.0,
+        "audio_reactive": {
+          "enabled": true,
+          "source": "beat_pulse",
+          "gain": 1.1
+        }
+      },
+      "transition_in": {
+        "kind": "dissolve",
+        "frames": 6
+      }
+    }
+  ],
+  "lyrics_overlay": {
+    "mode": "overlay_layer",
+    "font_family": "PingFang SC",
+    "font_asset_id": null,
+    "font_size_px": 46,
+    "safe_margin_ratio": {
+      "horizontal": 0.08,
+      "vertical": 0.08
+    },
+    "position": "bottom_center",
+    "colors": {
+      "primary_hex": "#FFFFFF",
+      "secondary_hex": "#D2E4FF",
+      "outline_hex": "#0B1020",
+      "outline_width_px": 3.0,
+      "shadow_opacity": 0.65
+    },
+    "animation": "fade",
+    "bilingual_layout": "stacked_below",
+    "translation_scale": 0.72
+  },
+  "qa_policy": {
+    "max_cut_beat_offset_ms": 80,
+    "black_frame_luma_max": 16.0,
+    "max_consecutive_black_frames": 12,
+    "freeze_frame_mad_max": 0.5,
+    "max_freeze_ms": 2500,
+    "silence_db_threshold": -60.0,
+    "max_silence_ms": 3000,
+    "flash_step_mad": 32.0,
+    "require_lyric_safe_margin": true,
+    "disk_budget_mb": 256,
+    "cleanup_temp_cache": true
+  }
+}

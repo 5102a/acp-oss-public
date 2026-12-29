@@ -8,8 +8,8 @@
  * Subtitles: libass `ass=...:fontsdir=...` with SHA-verified fonts staged in a private directory.
  */
 import {
-  MVAssemblyRequest, MV_FPS, MV_OUTPUT_SIZE, MV_SAMPLES_PER_FRAME, mvTransitionSpan,
-  type MVAssemblyReceipt,
+  MVAssemblyRequest, MV_FPS, MV_OUTPUT_SIZE, mvTransitionSpan,
+  type AvsFps, type MVAssemblyReceipt,
 } from '@acp/contract';
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, resolve, sep } from 'node:path';
@@ -44,19 +44,21 @@ export function planAssemblyTimeline(segments: Segments): AssemblyTimelineEntry[
   });
 }
 
-const seconds = (frames: number) => (frames / MV_FPS).toFixed(6);
+const secondsAt = (frames: number, fps: AvsFps = MV_FPS) => (frames / fps).toFixed(6);
 export interface AssemblyFilterInput {
   request: MVAssemblyRequest; crops: CropRect[];
+  /** Optional fps override (defaults to `request.fps ?? 24`). */
+  fps?: AvsFps;
   /** Filter-graph text that burns subtitles into [vsrc] and produces [vsub]; omitted when there are no subtitles. */
   subtitleFilter?: string;
 }
 /** The video filter graph. Pure; exported for tests. Outputs [vclean] and (with subtitles) [vsub]. */
 export function buildAssemblyVideoFilter(input: AssemblyFilterInput): string {
-  const { request, crops } = input, size = MV_OUTPUT_SIZE[request.aspect_ratio], timeline = planAssemblyTimeline(request.segments);
+  const { request, crops } = input, fps: AvsFps = input.fps ?? request.fps ?? MV_FPS, size = MV_OUTPUT_SIZE[request.aspect_ratio], timeline = planAssemblyTimeline(request.segments);
   const chains: string[] = [];
   request.segments.forEach((_, i) => {
     const crop = crops[i]!, span = timeline[i]!;
-    chains.push(`[${i}:v:0]trim=start_frame=${span.source_from_frame}:end_frame=${span.source_to_frame},setpts=PTS-STARTPTS,crop=${crop.width}:${crop.height}:${crop.x}:${crop.y},scale=${size.width}:${size.height}:flags=lanczos,setsar=1,fps=${MV_FPS},format=yuv420p[s${i}]`);
+    chains.push(`[${i}:v:0]trim=start_frame=${span.source_from_frame}:end_frame=${span.source_to_frame},setpts=PTS-STARTPTS,crop=${crop.width}:${crop.height}:${crop.x}:${crop.y},scale=${size.width}:${size.height}:flags=lanczos,setsar=1,fps=${fps},format=yuv420p[s${i}]`);
   });
   // Consecutive dissolve/fade joins form one group; groups are concatenated at the end.
   const groups: number[][] = [];
@@ -66,7 +68,7 @@ export function buildAssemblyVideoFilter(input: AssemblyFilterInput): string {
     let label = `s${members[0]}`, length = timeline[members[0]!]!.source_to_frame - timeline[members[0]!]!.source_from_frame;
     for (const j of members.slice(1)) {
       const { render, duration_frames: d } = request.segments[j]!.transition_in, next = `g${g}x${j}`;
-      chains.push(`[${label}][s${j}]xfade=transition=${render === 'dissolve' ? 'fade' : 'fadeblack'}:duration=${seconds(d)}:offset=${seconds(length - d)}[${next}]`);
+      chains.push(`[${label}][s${j}]xfade=transition=${render === 'dissolve' ? 'fade' : 'fadeblack'}:duration=${secondsAt(d, fps)}:offset=${secondsAt(length - d, fps)}[${next}]`);
       length += (timeline[j]!.source_to_frame - timeline[j]!.source_from_frame) - d; label = next;
     }
     groupLabels.push(label);
@@ -103,11 +105,11 @@ function newOutputDirectory(base: string, output: string): string {
   if (!out.startsWith(base + sep) || existsSync(out) || !existsSync(parent) || !(realpathSync(parent) === base || realpathSync(parent).startsWith(base + sep))) throw new Error('输出必须为job-root内的新目录');
   return out;
 }
-const ENCODE = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-r', String(MV_FPS), '-c:a', 'aac', '-b:a', '256k', '-ar', '48000', '-movflags', '+faststart'];
+const encodeArgs = (fps: AvsFps = MV_FPS) => ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-r', String(fps), '-c:a', 'aac', '-b:a', '256k', '-ar', '48000', '-movflags', '+faststart'];
 const TIMEOUT = 1_800_000;
 
 export async function renderMVAssembly(root: string, input: unknown, output: string): Promise<MVAssemblyReceipt> {
-  const request = MVAssemblyRequest.parse(input), base = realpathSync(root);
+  const request = MVAssemblyRequest.parse(input), fps: AvsFps = request.fps ?? MV_FPS, base = realpathSync(root);
   const audio = productionFile(base, request.audio.path, request.audio.sha256);
   const segmentPaths = request.segments.map(segment => productionFile(base, segment.source.path, segment.source.sha256));
   const eventPaths = request.audio_events.map(event => productionFile(base, event.source.path, event.source.sha256));
@@ -124,7 +126,7 @@ export async function renderMVAssembly(root: string, input: unknown, output: str
   for (const [i, segment] of request.segments.entries()) {
     const info = await probeMedia(segmentPaths[i]!, { countFrames: true }), v = info.video[0];
     if (info.video.length !== 1 || !v) throw new Error(`镜头 ${segment.id} 无唯一视频轨`);
-    if (Math.abs(v.fps - MV_FPS) > 0.001 || v.r_frame_rate !== `${MV_FPS}/1`) throw new Error(`镜头 ${segment.id} 须为 ${MV_FPS} fps 恒定帧率（实际 ${v.r_frame_rate}）：先在取回时重采样，不在装配时改写帧率`);
+    if (Math.abs(v.fps - fps) > 0.001 || v.r_frame_rate !== `${fps}/1`) throw new Error(`镜头 ${segment.id} 须为 ${fps} fps 恒定帧率（实际 ${v.r_frame_rate}）：先在取回时重采样，不在装配时改写帧率`);
     const expected = segment.head_frames + segment.deliver_frames + segment.tail_frames;
     if (v.frames !== expected) throw new Error(`镜头 ${segment.id} 源片 ${v.frames} 帧，与 head+deliver+tail=${expected} 不符`);
     crops.push(resolveCrop(v.width, v.height, request.aspect_ratio, segment.crop));
@@ -161,9 +163,9 @@ export async function renderMVAssembly(root: string, input: unknown, output: str
 
     // --- picture + encode (one pass, one or two outputs) ---
     const total = request.segments.reduce((sum, segment) => sum + segment.deliver_frames, 0);
-    const graph = buildAssemblyVideoFilter({ request, crops, ...(subtitleFilter ? { subtitleFilter } : {}) });
+    const graph = buildAssemblyVideoFilter({ request, crops, fps, ...(subtitleFilter ? { subtitleFilter } : {}) });
     const audioIndex = request.segments.length;
-    const encodeTo = (label: string, path: string) => ['-map', `[${label}]`, '-map', `${audioIndex}:a:0`, '-frames:v', String(total), ...ENCODE, path];
+    const encodeTo = (label: string, path: string) => ['-map', `[${label}]`, '-map', `${audioIndex}:a:0`, '-frames:v', String(total), ...encodeArgs(fps), path];
     const args = ['-v', 'error', '-nostdin', '-n', ...segmentPaths.flatMap(path => ['-i', path]), '-i', soundtrack, '-filter_complex', graph,
       ...(subtitleFilter ? [...encodeTo('vsub', outputs.mv), ...encodeTo('vclean', outputs.clean)] : encodeTo('vclean', outputs.mv))];
     await runTool('ffmpeg', args, { timeoutMs: TIMEOUT });
@@ -175,9 +177,9 @@ export async function renderMVAssembly(root: string, input: unknown, output: str
       const size = MV_OUTPUT_SIZE[request.aspect_ratio];
       if (probe.video.length !== 1 || probe.audio.length !== 1 || !v || !a) throw new Error('成片须恰有一条视频轨和一条音轨');
       if (v.width !== size.width || v.height !== size.height) throw new Error(`成片尺寸 ${v.width}x${v.height} 不是 ${size.width}x${size.height}`);
-      if (v.r_frame_rate !== `${MV_FPS}/1`) throw new Error(`成片帧率 ${v.r_frame_rate} 不是 ${MV_FPS}`);
+      if (v.r_frame_rate !== `${fps}/1`) throw new Error(`成片帧率 ${v.r_frame_rate} 不是 ${fps}`);
       if (v.frames !== total) throw new Error(`成片 ${v.frames} 帧，期望 ${total} 帧`);
-      if (Math.abs(probe.duration_seconds - total / MV_FPS) > 1 / MV_FPS + 0.025) throw new Error('成片时长核验失败');
+      if (Math.abs(probe.duration_seconds - total / fps) > 1 / fps + 0.025) throw new Error('成片时长核验失败');
       return { width: v.width, height: v.height, fps: v.fps, frames: v.frames, duration_seconds: probe.duration_seconds, audio: { codec: a.codec, sample_rate: a.sample_rate, channels: a.channels } };
     };
     const probe = await check(outputs.mv);

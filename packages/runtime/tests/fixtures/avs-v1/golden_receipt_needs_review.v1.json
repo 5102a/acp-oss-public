@@ -1,0 +1,162 @@
+{
+  "schema_version": "render_artifact_receipt.v1",
+  "job_id": "golden_offbeat_01",
+  "project_id": "acp_avs_golden",
+  "idempotency_key": "acp_avs_golden:golden_offbeat_01:v1",
+  "input_job_sha256": "d04c7bcc298836ae8d757926e584d2c871daf8845d079c566dfd9388337f5985",
+  "timeline_sha256": "30a0224df0b5a0f0c9d3677c9c86d66cb655bff94d07a4c0e10290e0c0b20eac",
+  "render_mode": "code_motion",
+  "paid": false,
+  "status": "needs_review",
+  "exit_code": 2,
+  "started_at": "2026-12-29T13:50:47.076Z",
+  "finished_at": "2026-12-29T13:50:51.441Z",
+  "next_action": "rework_offbeat_shots",
+  "errors": [
+    {
+      "code": "beat_sync_exceeded",
+      "severity": "blocker",
+      "message": "Cut at frame 75 is 106 ms from beat frame 72 (> 80 ms)",
+      "retryable": false,
+      "shot_id": "shot_02_chorus"
+    }
+  ],
+  "artifacts": [
+    {
+      "role": "final_mv",
+      "relpath": "outputs/golden_offbeat.mp4",
+      "size_bytes": 1832433,
+      "sha256": "a23e75f48794fe553d1d52e309a2ff3b3020d640c3ebc7384479b697ce67294e",
+      "plan_stamp": "avs-hybrid-v1:ceb2433425a84d711f0e502a885a644dfa53c22612171a33e06e1fe4d12bd31e"
+    },
+    {
+      "role": "preview_thumbnail",
+      "relpath": "outputs/golden_offbeat_thumb.jpg",
+      "size_bytes": 19791,
+      "sha256": "0538a245f5d0d67cb008fb87fe97a52663867a8b0e4b4c2dfc05ad1d2e94da45"
+    },
+    {
+      "role": "contact_sheet",
+      "relpath": "outputs/golden_offbeat_contact_sheet.jpg",
+      "size_bytes": 18439,
+      "sha256": "7528d79d8ddadc299eb8a32bdcefb5188fe6f88208519f53c5686bbd9eeeea48"
+    }
+  ],
+  "media_probe": {
+    "frame_count": 144,
+    "fps_int": 24,
+    "avg_fps": 24.0,
+    "width": 1920,
+    "height": 1080,
+    "duration_ms": 6000,
+    "video_codec": "h264",
+    "audio_codec": "aac",
+    "audio_sample_rate_hz": 48000,
+    "audio_channels": 2,
+    "pix_fmt": "yuv420p",
+    "color_space": "bt709",
+    "color_primaries": null,
+    "color_transfer": null,
+    "integrated_lufs": -18.19,
+    "true_peak_dbtp": -2.281,
+    "pcm_sha256": "683de7082a6d3f3260351256c8c05f156ebe7aa5b29a7904206fffceb1a7ac9b"
+  },
+  "qa": {
+    "verify_ok": false,
+    "beat_cut_sync": {
+      "threshold_ms": 80,
+      "cuts_evaluated": 1,
+      "max_offset_ms": 106,
+      "mean_offset_ms": 106,
+      "p95_offset_ms": 106,
+      "pass": false,
+      "outliers": [
+        {
+          "shot_id": "shot_02_chorus",
+          "cut_frame": 75,
+          "nearest_beat_frame": 72,
+          "offset_ms": 106
+        }
+      ]
+    },
+    "anomalies": {
+      "black_frames": {
+        "detected": false,
+        "count": 0,
+        "max_consecutive": 0,
+        "ranges": []
+      },
+      "freeze_frames": {
+        "detected": false,
+        "count": 0,
+        "max_duration_ms": 0,
+        "shot_ids": []
+      },
+      "silence_gaps": {
+        "detected": false,
+        "count": 0,
+        "max_duration_ms": 0,
+        "ranges_ms": []
+      },
+      "flash_frames": {
+        "detected": false,
+        "count": 0,
+        "frames": []
+      }
+    },
+    "lyric_safe_margin": {
+      "checked": true,
+      "mode": "overlay_layer",
+      "pass": true,
+      "min_horizontal_margin_ratio": 0.3141,
+      "min_vertical_margin_ratio": 0.087,
+      "overflow_line_ids": []
+    },
+    "unchecked": [
+      "creative_approval",
+      "real_time_listening_review"
+    ],
+    "rework_shots": [
+      {
+        "shot_id": "shot_02_chorus",
+        "severity": "blocker",
+        "reasons": [
+          "beat_sync_exceeded"
+        ],
+        "frame_range": [
+          75,
+          144
+        ],
+        "detail": "Cut at frame 75 is 106 ms from beat frame 72 (> 80 ms)"
+      }
+    ]
+  },
+  "reproducibility": {
+    "avs_version": "0.1.0.dev0",
+    "template_catalog_version": "1.0.0",
+    "templates_used": [
+      {
+        "template_id": "atmos.starfield_drift",
+        "template_version": "1.0.0",
+        "shot_count": 1
+      },
+      {
+        "template_id": "rhythm.spectrum_bars",
+        "template_version": "1.0.0",
+        "shot_count": 1
+      }
+    ],
+    "input_digests": {
+      "job": "d04c7bcc298836ae8d757926e584d2c871daf8845d079c566dfd9388337f5985",
+      "audio": "05045248105521fdf69ef14b62791b7a9f3b862e5e1a35daa46eae142b16fde7",
+      "music_timeline": "30a0224df0b5a0f0c9d3677c9c86d66cb655bff94d07a4c0e10290e0c0b20eac"
+    },
+    "ffmpeg_version": "9.1",
+    "ffprobe_version": "9.1",
+    "python_version": "3.12.16",
+    "platform": "darwin-arm64",
+    "render_elapsed_ms": 4327,
+    "peak_temp_disk_mb": 1.784,
+    "temp_cache_cleaned": true
+  }
+}

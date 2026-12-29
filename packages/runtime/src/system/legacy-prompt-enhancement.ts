@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
 import { PlatformError, type PromptEnhancement } from '@acp/contract';
+import { readSkillReference } from './skill-reference-loader.ts';
 import type { RuntimeService } from '../store.ts';
 import { materialUsableInProject } from '../assets/material-library.ts';
 import { snapshotHash } from '../execution/json-snapshot.ts';
@@ -37,7 +37,7 @@ export async function enhanceLegacyPrompt(runtime: RuntimeService, projectId: st
   const identity = snapshotHash(compiler.compile({ pipeline, inputs: { ...original, text: '__ACP_PROMPT__',
     parameters: { ...parameters, seed: 0, ...(parameters.negative_prompt !== undefined ? { negative_prompt: '__ACP_NEGATIVE__' } : {}) } } }).graph);
   const file = model === 'Krea 2' ? 'comfy-studio/SKILL.md' : model === 'Qwen-Image-2.1' ? 'prompt-enhancement/references/qwen-edit.md' : 'prompt-enhancement/references/h3.md';
-  const rules = readFileSync(new URL(`../../../../.agents/skills/${file}`, import.meta.url), 'utf8');
+  const rules = readSkillReference(file);
   const actual = structuredClone(original), receipts: PromptEnhancement[] = [];
   const context = { pipeline, references, parameters, profile_ref: original.profile_ref ?? null, workflow_id: original.workflow_id ?? null };
   const positive = await runtime.enhanceModelPrompt(projectId, `${key}:positive`, original.text, {

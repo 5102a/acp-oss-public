@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
+  HybridRenderJobV1, SeedanceRequest, SEEDANCE_TOOL,
   IMAGE_TARGET_PREFIX, IMAGE_WORK_CAP, IMAGE_WORK_CAP_FIX, SONG_ROUND_RENDER_CAP, MV_CAPS, PAID_POLICY_SCHEMA, PaidSubmissionPolicy, PaidTarget, PlatformError, imagePaidTargetKey, mvPaidTargetKey, shotOfMvPaidShotId, videoFinalTargetKey,
   type CreatePaidAuthorizationInput, type GraphNode, type PaidAuthorization, type PaidAuthorizationResult, type PaidCapView, type PaidCapsEntry, type PaidDenyReason,
   type PaidDomain, type PaidDomainPolicy, type PaidMode, type PaidQuote, type PaidReleaseResult, type PaidReviewAuthorization, type PaidSubmissionPolicyView, type PaidSubmissionRecord,
@@ -12,6 +13,9 @@ import type { Store } from "../db.ts";
 import { GraphService } from "../graph-service.ts";
 import { snapshotHash } from "./json-snapshot.ts";
 import { prepareNodeExecution } from "./node-route.ts";
+import { hasLocalMp4Video, resolveInsideAvsWorkspace, sha256Hex } from "../features/video/execution/avs-workspace.ts";
+import { HUMAN_TOKEN_HEADER, sameHumanToken } from "../api/human-only.ts";
+import { seedanceBackend, AVS_LOCAL_TOOL_IDS, findAvsPaidOrNonLocalMarker, nodeExecutionBackend, nodeProcessingClass } from "./processing-placement.ts";
 import { libraryPins } from '../music/native-comfy-yue2-source-proof.ts';
 import { hasDelegatedMVAuthorization } from './mv-delegated-authorization.ts';
 import { instrumentalGraph } from '../music/instrumental-graph.ts';
@@ -88,8 +92,82 @@ export function resolvePaidPolicy(dataDir: string): ResolvedPaidPolicy {
 export interface PaidClassification {
   paid: boolean; expected_submissions: number; domain: PaidDomain; target_key: string; song_id: string | null;
   target_source: "paid_target" | "parent_song" | "node" | "image_project"; conflict: string | null;
+  zero_paid_verified?: boolean;
 }
 type NodeLike = { id?: string; kind: string; params: Record<string, unknown>; [key: string]: unknown };
+
+/**
+ * Authoritative server-side zero-paid verification for local AVS offline nodes.
+ * Never trusts a caller-supplied `paid: false` flag on its own: requires ALL of
+ * `kind === "tool"`, whitelisted AVS tool ID, `local_processing`, `avs_local`,
+ * explicit unpaid intent and verified workspace clips for AI and mixed renders.
+ */
+export function verifyLocalAvsZeroPaidNode(raw: NodeLike, nodeId: string = String(raw.id ?? ""), workspaceDir?: string): { ok: true } | { ok: false; reason: string } {
+  const node = normalizedNode(raw, nodeId);
+  const params = isRecord(node.params) ? node.params : {};
+  const typeId = String(params.type_id ?? node.type_id ?? "");
+  if (node.kind !== "tool" || !AVS_LOCAL_TOOL_IDS.has(typeId)) {
+    return { ok: false, reason: `节点类型 ${node.kind}/${typeId || "(empty)"} 不是 AVS 本地离线工具` };
+  }
+  if (Object.keys(raw).some(key => !["id", "kind", "params", "title", "type_id", "ports"].includes(key)) ||
+      raw.type_id !== undefined && raw.type_id !== typeId) {
+    return { ok: false, reason: "AVS 路由参数必须由 params 唯一指定" };
+  }
+  const marker = findAvsPaidOrNonLocalMarker(params, typeId);
+  if (marker !== null) {
+    return { ok: false, reason: `检测到付费或非离线标识：${marker}` };
+  }
+  if (params.render_mode === "ai_video" || params.render_mode === "hybrid_composite") {
+    if (!workspaceDir) return { ok: false, reason: "缺少服务端工作区" };
+    const job = HybridRenderJobV1.parse(params.job);
+    try {
+      for (const asset of job.assets) {
+        if (asset.kind !== "video") continue;
+        const path = resolveInsideAvsWorkspace(workspaceDir, asset.relpath);
+        if (!statSync(path).isFile()) return { ok: false, reason: "本地片段必须是普通文件" };
+        const bytes = readFileSync(path);
+        if (sha256Hex(bytes) !== asset.sha256 || !hasLocalMp4Video(bytes)) {
+          return { ok: false, reason: "本地 MP4 视频文件或摘要不符" };
+        }
+      }
+    } catch {
+      return { ok: false, reason: "本地片段缺失或路径不安全" };
+    }
+  }
+  let processingClass: string;
+  let backend: string;
+  try {
+    processingClass = nodeProcessingClass(node as unknown as GraphNode);
+    backend = nodeExecutionBackend(node as unknown as GraphNode);
+  } catch (error) {
+    return { ok: false, reason: error instanceof Error ? error.message : String(error) };
+  }
+  if (processingClass !== "local_processing") {
+    return { ok: false, reason: `processing_class=${processingClass} 不是 local_processing` };
+  }
+  if (backend !== "avs_local") {
+    return { ok: false, reason: `execution_backend=${backend} 不是 avs_local` };
+  }
+  return { ok: true };
+}
+
+/** Fail-closed gate invoked before launching an offline AVS CLI job (double check alongside graph submission). */
+export function assertAvsZeroPaidAdmission(node: NodeLike, job?: unknown, workspaceDir?: string): void {
+  const bound = job !== undefined && node.params.job === undefined ? { ...node, params: { ...node.params, job } } : node;
+  const check = verifyLocalAvsZeroPaidNode(bound, undefined, workspaceDir);
+  if (!check.ok) {
+    throw new PlatformError("PAID_AUTHORIZATION_REQUIRED", `拒绝免付费执行 AVS 节点：${check.reason}`, "仅允许干净的 tool.avs.music_analyze / tool.avs.hybrid_render (paid===false) 无付费标识节点走零付费本地通道。", 403);
+  }
+  if (job !== undefined) {
+    if (!isRecord(job) || job.render_mode !== node.params.render_mode || snapshotHash(bound.params.job) !== snapshotHash(job)) {
+      throw new PlatformError("PAID_AUTHORIZATION_REQUIRED", "作业无效或与节点快照不一致", "零付费本地通道仅允许合法的 hybrid_render_job.v1 对象。", 403);
+    }
+    const jobMarker = findAvsPaidOrNonLocalMarker(job, "tool.avs.hybrid_render", "job");
+    if (jobMarker !== null) {
+      throw new PlatformError("PAID_AUTHORIZATION_REQUIRED", `拒绝免付费执行包含违禁标识或非白名单字段的作业：${jobMarker}`, "仅允许白名单模板和已核验的工作区视频片段。", 403);
+    }
+  }
+}
 
 function normalizedNode(node: NodeLike, nodeId: string): NodeLike {
   if (node.config === undefined) return node;
@@ -97,17 +175,47 @@ function normalizedNode(node: NodeLike, nodeId: string): NodeLike {
   catch { return node; }
 }
 
-/** Pure. `nodeId` is needed for plan snapshots, whose entries do not carry their id. */
-export function classifyPaidNode(raw: NodeLike, nodeId: string = String(raw.id ?? "")): PaidClassification {
+/** A/C requires a trusted workspace to verify video bytes. `nodeId` is needed for plan snapshots, whose entries do not carry their id. */
+export function classifyPaidNode(raw: NodeLike, nodeId: string = String(raw.id ?? ""), workspaceDir?: string): PaidClassification {
   const node = normalizedNode(raw, nodeId);
+  const params = isRecord(node.params) ? node.params : {};
+  const typeId = String(params.type_id ?? node.type_id ?? "");
+  const backend = seedanceBackend(raw) ?? seedanceBackend(node);
+  if (backend) {
+    const mock = backend === "seedance_mock";
+    return { paid: !mock, expected_submissions: mock ? 0 : 1, domain: "mv_generation", target_key: "seedance:" + nodeId,
+      song_id: null, target_source: "node", zero_paid_verified: mock, conflict: mock ? null : "Seedance 远端提交已锁定" };
+  }
+  const avsCheck = verifyLocalAvsZeroPaidNode(raw, nodeId, workspaceDir);
+  if (avsCheck.ok) {
+    return { paid: false, expected_submissions: 0, domain: "generic", target_key: `node:${nodeId}`, song_id: null, target_source: "node", conflict: null, zero_paid_verified: true };
+  }
+  const jobRecord = isRecord(params.job) ? params.job : null;
+  const paidFalseLike = (value: unknown): boolean =>
+    value === false || value === 0 || (typeof value === "string" && value.trim().toLowerCase() === "false");
+  const backendClaimsAvs = [raw.execution_backend, params.execution_backend, params.backend, params.preferred_backend, params.backend_id]
+    .some(value => typeof value === "string" && value.trim().toLowerCase() === "avs_local");
+  const claimsAvsOrFree = paidFalseLike(params.paid)
+    || (jobRecord !== null && paidFalseLike(jobRecord.paid))
+    || backendClaimsAvs
+    || AVS_LOCAL_TOOL_IDS.has(typeId)
+    || params.render_mode !== undefined
+    || (jobRecord !== null && jobRecord.render_mode !== undefined);
   let paid = false, count = 0;
   try {
     const prepared = prepareNodeExecution(node as unknown as GraphNode);
     paid = prepared.execution_backend === "runninghub" && prepared.processing_class === "model_task";
     count = paid ? prepared.expected_run_count : 0;
-  } catch { /* an unroutable node cannot create a provider task */ }
-  const params = isRecord(node.params) ? node.params : {};
+  } catch {
+    if (claimsAvsOrFree) { paid = true; count = 1; }
+  }
   let target: PaidTarget | null = null, conflict: string | null = null;
+  if (claimsAvsOrFree) {
+    // Fail-closed: never accept a spoofed `paid: false`, `avs_local`, or non-code_motion AVS claim on an ineligible node.
+    paid = true;
+    count = Math.max(1, count);
+    conflict = `零付费或 AVS 离线声明未通过服务端权威校验：${avsCheck.reason}`;
+  }
   if (params.paid_target !== undefined) {
     const parsed = PaidTarget.safeParse(params.paid_target);
     if (parsed.success) target = parsed.data; else conflict = "params.paid_target 不合法（需要 {song_id, shot_id?, stage?: video|keyframe|upscale, attempt?}）";
@@ -220,7 +328,19 @@ const conflict = (message: string, fix: string): never => { throw new PlatformEr
 // ---------------------------------------------------------------------------------------------------------------------------------------------
 // Gate
 // ---------------------------------------------------------------------------------------------------------------------------------------------
-export interface PaidAdmissionContext { project_id: string; node: NodeLike; node_run_id: string }
+export interface PaidAdmissionContext {
+  project_id: string; node: NodeLike; node_run_id: string;
+  /** Set only by server request handling. Never sourced from node parameters. */
+  headers?: Readonly<Record<string, unknown>>;
+}
+interface SeedancePolicy {
+  enabled: boolean;
+  humanToken: string | null;
+  /** Server budget snapshot in integer minor units. No client estimates or API keys. */
+  costPerShot: number; spent: number; budget: number;
+  usedShots: number; maxShots: number;
+}
+export const seedanceRunId = (projectId: string, key: string) => "mock_" + snapshotHash([projectId, key]);
 export interface PaidLegacyContext { project_id: string | null; submission_id: string; pipeline?: string; /** workitem idempotency key; `graph_<node_run_id>` marks a graph-originated work item */ idempotency_key?: string | null }
 export interface PaidDecision {
   mode: PaidMode; domain: PaidDomain; target_key: string; source: PaidSubmissionSource; authorization_id: string | null; decision: "allowed" | "would_deny";
@@ -237,7 +357,7 @@ type Resolution = { decision: PaidDecision; enforce: boolean; hard: boolean };
 
 export class PaidSubmissionGate {
   private ledgerChecked = false;
-  constructor(private readonly store: Store, private readonly options: { dataDir: string }) {}
+  constructor(private readonly store: Store, private readonly options: { dataDir: string; workspaceDir?: string; seedance?: SeedancePolicy }) {}
   private get db() { return this.store.db; }
 
   /** Reads can report an unavailable ledger; paid admissions must call requireReady. */
@@ -258,7 +378,7 @@ export class PaidSubmissionGate {
   private tx<T>(work: () => T): T { return this.db.isTransaction ? work() : this.store.transaction(work); }
   /** Agent-editable labels cannot change the identity already frozen in this Runtime's product records. */
   private classify(projectId: string | null, raw: NodeLike, nodeId = String(raw.id ?? '')): PaidClassification {
-    const node = normalizedNode(raw,nodeId), info = classifyPaidNode(node,nodeId), params = node.params;
+    const node = normalizedNode(raw,nodeId), info = classifyPaidNode(raw,nodeId,this.options.workspaceDir), params = node.params;
     if (!info.paid) return info;
     let serverIo:unknown;
     if(projectId&&typeof params.workflow_id==='string'&&Number.isInteger(params.workflow_revision)){
@@ -510,7 +630,8 @@ export class PaidSubmissionGate {
       const latest = this.db.prepare("SELECT storyboard_id,summary_json FROM mv_storyboards WHERE song_id=? AND aspect=? ORDER BY created_at DESC, rowid DESC LIMIT 1").get(info.song_id, item) as { storyboard_id: string; summary_json: string } | undefined;
       const confirmation = latest && this.db.prepare("SELECT actor_json FROM mv_storyboard_confirmations WHERE storyboard_id=?").get(latest.storyboard_id) as { actor_json: string } | undefined;
       if (!latest || !confirmation) return false;
-      const summary = JSON.parse(latest.summary_json) as Pick<PutMvStoryboardInput, 'preparation' | 'shots'>;
+      const summary = JSON.parse(latest.summary_json) as Pick<PutMvStoryboardInput, 'preparation' | 'shots' | 'execution_backend'>;
+      if (summary.execution_backend === "avs_local") throw denialFor("authorization_mismatch", "离线分镜确认不授权付费生成");
       const proof = summary.preparation;
       if (proof?.preflight_policy) {
         const preparations = new SqliteAutopilotStore(this.store), production = preparations.getProduction(proof.production_id), current = preparations.mvPreparation(proof.production_id);
@@ -526,11 +647,40 @@ export class PaidSubmissionGate {
       "把分镜和估算交到歌曲页面（acp mv plan …），等用户点「确认分镜」后再运行；分镜改过就要用户重新确认。", 409);
   }
 
+  /** Independent of audit/off. Phase 2 has no payable transport even after every live check. */
+  private guardSeedance(ctx: PaidAdmissionContext): void {
+    const backend = seedanceBackend(ctx.node) ?? seedanceBackend(normalizedNode(ctx.node, String(ctx.node.id ?? "")));
+    if (!backend) return;
+    const { type_id, processing_class, ...request } = ctx.node.params ?? {};
+    const parsed = SeedanceRequest.safeParse(request);
+    if (!parsed.success || type_id !== SEEDANCE_TOOL || ctx.node.kind !== "tool") throw denialFor("target_mismatch", "Seedance");
+    const r = parsed.data;
+    const prior = this.db.prepare("SELECT state FROM graph_provider_tasks WHERE node_run_id=?")
+      .get(seedanceRunId(ctx.project_id, r.idempotency_key)) as { state: string } | undefined;
+    if (prior && prior.state !== "succeeded" && prior.state !== "failed") throw denialFor("pending_unresolved", "Seedance");
+    if (backend === "seedance_mock") return;
+    if (r.paid !== true || r.execution_backend !== "seedance_live" || r.transport !== "live_http" ||
+        processing_class !== undefined && processing_class !== "model_task") throw denialFor("target_mismatch", "Seedance");
+    const policy = this.options.seedance;
+    if (policy?.enabled !== true) throw denialFor("authorization_required", "live_disabled");
+    if (!policy.humanToken || !sameHumanToken(ctx.headers?.[HUMAN_TOKEN_HEADER], policy.humanToken)) {
+      throw denialFor("authorization_required", "human_token_required");
+    }
+    const { costPerShot, spent, budget, usedShots, maxShots } = policy;
+    if (![costPerShot, spent, budget, usedShots, maxShots].every(n => Number.isSafeInteger(n) && n >= 0)
+        || costPerShot === 0 || costPerShot > budget - spent) throw denialFor("cap_exceeded", "cost_budget");
+    if (usedShots >= maxShots) throw denialFor("cap_exceeded", "shot_limit");
+    throw denialFor("authorization_required", "phase2_offline_only");
+  }
+
   /** Read-only pre-check; product guards also throw in audit/off, before any provider receipt intent. */
   assertAdmissible(ctx: PaidAdmissionContext): PaidDecision | null {
     this.requireReady();
-    this.assertStoryboardConfirmed(this.classify(ctx.project_id,ctx.node), ctx.project_id, ctx.node);
-    const node = ctx.node, resolution = this.resolve({ project_id: ctx.project_id, node_id: String(node.id ?? ""), node_run_id: ctx.node_run_id, info: this.classify(ctx.project_id,node) });
+    this.guardSeedance(ctx);
+    const info = this.classify(ctx.project_id, ctx.node);
+    if (info.zero_paid_verified) return null;
+    this.assertStoryboardConfirmed(info, ctx.project_id, ctx.node);
+    const resolution = this.resolve({ project_id: ctx.project_id, node_id: String(ctx.node.id ?? ""), node_run_id: ctx.node_run_id, info });
     if (!resolution) return null;
     if ((resolution.enforce || resolution.hard) && resolution.decision.deny_reason) throw denialFor(resolution.decision.deny_reason, resolution.decision.deny_detail ?? "", resolution.decision.domain);
     return resolution.decision;
@@ -539,8 +689,11 @@ export class PaidSubmissionGate {
   /** Called by `ProviderTaskReceipts.beginPaidCreate` in the caller's transaction, right before the receipt intent row. */
   admit(ctx: PaidAdmissionContext): PaidDecision | null {
     this.requireReady();
-    this.assertStoryboardConfirmed(this.classify(ctx.project_id,ctx.node), ctx.project_id, ctx.node);
-    const node = ctx.node, resolution = this.resolve({ project_id: ctx.project_id, node_id: String(node.id ?? ""), node_run_id: ctx.node_run_id, info: this.classify(ctx.project_id,node) });
+    this.guardSeedance(ctx);
+    const info = this.classify(ctx.project_id, ctx.node);
+    if (info.zero_paid_verified) return null;
+    this.assertStoryboardConfirmed(info, ctx.project_id, ctx.node);
+    const resolution = this.resolve({ project_id: ctx.project_id, node_id: String(ctx.node.id ?? ""), node_run_id: ctx.node_run_id, info });
     if (!resolution) return null;
     const { decision } = resolution;
     if ((resolution.enforce || resolution.hard) && decision.deny_reason) throw denialFor(decision.deny_reason, decision.deny_detail ?? "", decision.domain);
@@ -646,6 +799,7 @@ export class PaidSubmissionGate {
   }
   /** `/submit`, `/workitems` (creation and retry) with `preferred_backend: runninghub`; graph-originated work items (`graph_<run>`) are authorized by their job. */
   assertLegacySubmitAllowed(inputs: Record<string, unknown> | undefined, idempotencyKey?: string | null, pipeline?:string, projectId?:string|null): void {
+    if (inputs && seedanceBackend({ kind: "pipeline", params: inputs })) throw denialFor("target_mismatch", "Seedance");
     if (inputs?.preferred_backend !== "runninghub") return;
     this.requireReady();
     if (idempotencyKey?.startsWith("graph_")) return;

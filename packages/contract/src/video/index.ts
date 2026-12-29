@@ -1,4 +1,5 @@
 export * from './dance-motion.ts';
+export * from './avs-contract-v1.ts';
 export * from './h3-motion-sop.ts';
 export * from './mv-assembly.ts';
 export * from './mv-attachment.ts';
@@ -6,6 +7,7 @@ export * from './mv-confirmation.ts';
 export * from './mv-direction.ts';
 export * from './mv-director.ts';
 export * from './mv-excerpt.ts';
+export * from './mv-external-music.ts';
 export * from './mv-production.ts';
 export * from './mv-proposal.ts';
 export * from './mv-run.ts';
@@ -62,3 +64,4 @@ export * from "./mv-vocal-cast.ts";
 export * from "./mv-preflight.ts";
 export * from "./mv-outline.ts";
 export * from "./mv-outline-lint.ts";
+export * from "./seedance.ts";

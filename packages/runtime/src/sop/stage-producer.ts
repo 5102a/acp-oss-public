@@ -3,8 +3,8 @@ import{compileH3RefPrompt,H3_REF_COMPILER}from'./h3-ref-compiler.ts';
 import {deliveryQualifiedLineage} from './delivery-qualified-lineage.ts';
 import type { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
-import { readFileSync } from 'node:fs';
 import { promptEnhancementGuidance } from '../system/prompt-enhancement.ts';
+import { readSkillReference } from '../system/skill-reference-loader.ts';
 import { PlatformError, SopSegmentsDocument, SopStageProducerConfig, DramaSopStage, type GraphNode, type DramaSopRun, type DramaSopArtifactRef } from "@acp/contract";
 import type { SopStageExecution } from "./execution-bridge.ts";
 import type { ArtifactReader, LoadedArtifact } from "./service.ts";
@@ -246,7 +246,7 @@ export class SopStageProducer {
         instruction += '\n短镜切镜规避铁律（当前为高稳短镜网格，单段约3.75秒）：每段只保持单一稳定姿态（全程坐姿或全程站姿），严禁在单段内安排从站到坐、走入落座、转身离桌等大幅位移，这类过渡一律交由相邻段切镜自然跳过；每段所需道具（书、卡片、茶杯等）必须在该段首帧就已在桌面或已在人物手中，严禁中途从包里掏出或凭空端入；每段仅安排1个细微神态/手势动作和1句简短口语对白（6–14字，时间窗落在0.2s到duration_sec-0.2s之间），9:16竖屏中近景始终为人物头部上方留足安全空间，杜绝大推近裁头。';
       }
       if (config.stage === 'P1' && (!existing || frozenPolicy)) {
-        const rules = frozenPolicy ? '' : readFileSync(new URL('../../../../.agents/skills/prompt-enhancement/references/h3.md', import.meta.url), 'utf8');
+        const rules = frozenPolicy ? '' : readSkillReference('prompt-enhancement/references/h3.md');
         instruction += '\n' + (frozenPolicy ?? `${policyStart}\n${promptEnhancementGuidance({ point: 'sop.segment_author', model: 'MiniMax H3 Ref2VA', rules }, '按上述逐段JSON契约组织计划并增强其中的模型提示词')}\n${policyEnd}`);
       }
       const frozenGrid = config.segment_ids?.map((id, i) => ({ id, ...(config.segment_frames ? { duration_sec: config.segment_frames[i]! / config.render_config!.delivery.fps, frames: config.segment_frames[i] } : {}) }));

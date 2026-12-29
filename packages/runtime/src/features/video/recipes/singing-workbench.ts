@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { readSkillReference } from '../../../system/skill-reference-loader.ts';
 import { getNodeDefinition, portsForNodeConfig, projectLegacyNodeConfig, CreateProductionPlan, PlatformError, type GraphNode, type GraphPatchOp, type ProductionAssetRef, type CloudWorkflowReadback } from '@acp/contract';
 import { normalizeCanonicalGraphNode } from '@acp/sdk';
 import { validateSingingExecutionGraph, projectH3VideoStageConfiguration, validateH3VideoGenerationStage, validateVideoGenerationStage, withinVideoPixelBudget } from '@acp/adapter-comfyui';
@@ -268,7 +269,7 @@ export class SingingWorkbenchCompiler {
         point: 'singing.shot_prompt', binding_id: template.builtin, model: plan.profile === 'official20' ? 'MiniMax H3 Ref2VA' : 'MiniMax H3 Singularity',
         identity: snapshotHash({ graph: template.providerPrompt, profile: plan.profile, purpose: plan.purpose }), max_length: 12000,
         context: { source: plan.source, source_window: plan.source_window, character: plan.character, stage: plan.stage, stage_map: plan.stage_map, shot },
-        rules: readFileSync(new URL('../../../../../../.agents/skills/prompt-enhancement/references/h3.md', import.meta.url), 'utf8')
+        rules: readSkillReference('prompt-enhancement/references/h3.md')
           + '\n本点位输出标准六字段H3演唱提示词。Picture 1为实际首帧，Picture 2只提供人物身份；有Picture 3时是舞台空间图。保留已写歌词、台词、身份及参考职责，不更换唱歌者。续接镜头保留真实前镜latent与原音窗口的约束，不另写开场或在镜内切换场景。表演依据歌词情境自然变化，不机械重复小动作。',
         validate: async text => {
           const check = await runACPTool('check-prompt', { text, duration_seconds: shot.sampling_frames / 24, reference_counts: { Picture: plan.stage_map ? 3 : 2, Video: 0, Audio: 0 } });

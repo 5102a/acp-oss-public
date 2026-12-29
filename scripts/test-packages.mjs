@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Runs all 31 package unit tests retained in the public snapshot (self-contained, no external helpers).
+// Runs all package unit tests retained in the public snapshot (self-contained, no external helpers).
 // Tests that depended on excluded root-level scripts/fixtures or CSS asset loaders were removed in Phase3.
 import { spawn } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
@@ -30,11 +30,17 @@ const TESTS = [
   'packages/mcp/tests/sop-tools.test.ts',
   'packages/mcp/tests/surface-marker.test.ts',
   'packages/mcp/tests/video-workspace-run.test.ts',
+  'packages/runtime/tests/avs-contract-v1.test.ts',
+  'packages/runtime/tests/avs-offline-e2e.test.ts',
+  'packages/runtime/tests/avs-paid-gate-fail-closed.test.ts',
+  'packages/runtime/tests/seedance-offline.test.ts',
+  'packages/runtime/tests/external-music-import.test.ts',
   'packages/runtime/tests/h3-motion-duration-policy.test.ts',
   'packages/runtime/tests/h3-motion-sop.test.ts',
   'packages/runtime/tests/list-query-indexes.test.ts',
   'packages/runtime/tests/redos-user-text-bounds.test.ts',
   'packages/runtime/tests/runninghub-usage.test.ts',
+  'packages/runtime/tests/skill-reference-fallback.test.ts',
   'packages/runtime/tests/storyboard-image-dimensions.test.ts',
   'packages/runtime/tests/storyboard-mask-validation.test.ts',
 ];

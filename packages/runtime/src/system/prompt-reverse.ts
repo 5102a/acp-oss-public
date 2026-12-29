@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { resolveSkillReference } from './skill-reference-loader.ts';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
 import { PlatformError, PromptReverseCatalog, ReversePromptInput, PROMPT_REVERSE_MAX_BYTES, PROMPT_REVERSE_MIMES, PROMPT_REVERSE_ANALYSIS_MODEL, PROMPT_REVERSE_REPORTED_MODELS } from '@acp/contract';
@@ -90,8 +91,8 @@ export async function prepareReversePrompt(runtime: RuntimeService, raw: unknown
     if (resolve(dir).startsWith(resolve(tmpdir()) + sep)) rmSync(dir, { recursive: true, force: true });
   }
   const skillSources = skillFiles[input.model_id].map(file => {
-    const text = readFileSync(new URL('../../../../.agents/skills/' + file, import.meta.url), 'utf8');
-    return { path: '.agents/skills/' + file, text, sha256: createHash('sha256').update(text).digest('hex') };
+    const resolved = resolveSkillReference(file);
+    return { path: resolved.reference, text: resolved.text, sha256: resolved.sha256 };
   });
   const skills = skillSources.map(({ path, sha256 }) => ({ path, sha256 }));
   const source = { material_id: material.material_id, sha256, mime: mime as typeof PROMPT_REVERSE_MIMES[number],

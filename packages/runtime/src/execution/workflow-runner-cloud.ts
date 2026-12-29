@@ -17,7 +17,7 @@ import { preserveRunningHubLiteralSeeds } from "../runninghub-fixed-seeds.ts";
 import type { VideoStageSubmissionHook } from "../features/video/execution/video-stage-runtime-hook.ts";
 import { cloudWorkflowField, workflowInstanceInputs } from "./workflow-inputs.ts";
 import { requireMusicNodeCreativeAsync } from '../music/creative-admission.ts';
-import { assertPortableCloudFileInput } from "./processing-placement.ts";
+import { assertPortableCloudFileInput, AVS_LOCAL_TOOL_IDS, seedanceBackend } from "./processing-placement.ts";
 import { videoConfigurationSha256 } from "@acp/adapter-comfyui";
 import { watchComfyProgress, validateWorkflowArtifact, resolveWorkflowArtifact, safeArtifactSubfolder, safeArtifactFilename, SAFETENSORS_MIME, validateDepthExecution } from "@acp/adapter-comfyui";
 import { validateWorkflowSingingExecution } from "../workflow-runner.ts";
@@ -180,6 +180,9 @@ export class RunningHubWorkflowRunner {
     }
   }
   private async runFresh(projectId: string,node:GraphNode,inputs:Record<string,PortMaterial>,runId:string,observationOptions:{waitForDeferredObservation?:true}|undefined,boundary:{eligible:boolean;beginAttempted:boolean;queueAcquired:boolean;phase:RunningHubPreProviderProof['phase']}):Promise<NodeOutputs>{
+    if (seedanceBackend(node) || AVS_LOCAL_TOOL_IDS.has(String(node.params.type_id ?? node.type_id))) {
+      throw new PlatformError("PAID_AUTHORIZATION_REQUIRED", "离线 MV 节点不能提交到云端工作流", "使用专用离线执行器。", 403);
+    }
     const existing = this.receipts.get(runId);
     if (existing) {
       const recovered = await this.recover(projectId, node, runId, inputs);

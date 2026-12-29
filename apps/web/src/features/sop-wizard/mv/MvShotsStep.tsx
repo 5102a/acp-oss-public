@@ -13,7 +13,7 @@ import { defaultMvClient } from "../../mv/mv-client.ts";
 import { SampleCard } from "../../mv/MvDecisionCards.tsx";
 import { MvTimeline } from "./MvTimeline.tsx";
 import { AgentCommand, type MvStepProps } from "./MvStepShared.tsx";
-import { MV_SHOT_RUN_LABELS, effectiveToggles, shotKind, shotProgress, shotProgressTally, shotSeconds, shotSpan, type MvShotRunState } from "./mv-wizard-model.ts";
+import { offlineMode, MV_SHOT_RUN_LABELS, effectiveToggles, shotKind, shotProgress, shotProgressTally, shotSeconds, shotSpan, type MvShotRunState } from "./mv-wizard-model.ts";
 import "./mv-wizard.css";
 
 const TONES: Record<MvShotRunState, "done" | "run" | "neutral" | "decide"> = { done: "done", running: "run", made: "decide", queued: "neutral" };
@@ -31,8 +31,8 @@ export function MvShotsStep({ aspect, storyboard, songId, onChanged, readOnly, a
   const paged = usePagedItems(rows, storyboard?.storyboard_id ?? "");
   const stage = aspect.stages.find(item => item.key === "sample_generation");
   if (!storyboard) return <div className="mvw-body"><p className="mvw-empty">还没有分镜，镜头视频要等你确认分镜后开始。</p></div>;
-  const toggles = effectiveToggles(storyboard, null, {}), site = SITE_LABELS[storyboard.site];
-  const confirmed = Boolean(storyboard.confirmation), usage = aspect.usage;
+  const toggles = effectiveToggles(storyboard, null, {}), site = offlineMode(storyboard) ? "本地离线" : storyboard.site ? SITE_LABELS[storyboard.site] : "云端";
+  const confirmed = Boolean(storyboard.confirmation), usage = offlineMode(storyboard) ? null : aspect.usage;
   const disabled = Boolean(readOnly || busy || !confirmed || storyboard.edits?.status === "pending");
   const capped = usage?.shots.some(shot => shot.used >= shot.cap) && !usage.in_flight && stage?.state === "blocked";
   const loadPriorSample = async () => {

@@ -4,7 +4,12 @@
  */
 import { execFile } from 'node:child_process';
 import { constants as osConstants, setPriority } from 'node:os';
-import { MV_FPS, MV_OUTPUT_SIZE, type MVAspectRatio, type MVAssemblyCrop } from '@acp/contract';
+import { AVS_FPS_VALUES, MV_FPS, MV_OUTPUT_SIZE, MV_SAMPLE_RATE, type AvsFps, type MVAspectRatio, type MVAssemblyCrop } from '@acp/contract';
+
+export const MV_SUPPORTED_FPS = AVS_FPS_VALUES;
+export function samplesPerFrameForFps(fps: AvsFps = MV_FPS): number {
+  return MV_SAMPLE_RATE / fps;
+}
 
 type ExecResult = { stdout: string; stderr: string };
 type ExecBinary = { stdout: Buffer; stderr: string };
@@ -37,12 +42,40 @@ function runToolBinary(args: string[], options: { timeoutMs?: number } = {}): Pr
 
 export type VideoStreamInfo = { width: number; height: number; fps: number; r_frame_rate: string; frames: number | null; codec: string; pix_fmt: string };
 export type AudioStreamInfo = { codec: string; sample_rate: number; channels: number; samples: number | null };
-export type MediaProbe = { duration_seconds: number; video: VideoStreamInfo[]; audio: AudioStreamInfo[] };
-const rate = (value: string | undefined): number => { const [n, d] = String(value ?? '0/1').split('/').map(Number); return d ? n! / d : Number(n); };
+export type MediaProbe = {
+  duration_seconds: number;
+  duration_ms: number;
+  video_codec: string | null;
+  audio_codec: string | null;
+  pix_fmt: string | null;
+  avg_fps: number | null;
+  format_comment: string | null;
+  video: VideoStreamInfo[];
+  audio: AudioStreamInfo[];
+};
+const rate = (value: string | undefined): number => {
+  const raw = String(value ?? '0/1').trim();
+  const parts = raw.split('/');
+  if (parts.length === 2) {
+    const n = Number(parts[0]);
+    const d = Number(parts[1]);
+    return Number.isFinite(n) && Number.isFinite(d) && d !== 0 ? n / d : 0;
+  }
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : 0;
+};
+function readFormatComment(tags: unknown): string | null {
+  if (!tags || typeof tags !== 'object' || Array.isArray(tags)) return null;
+  for (const [key, value] of Object.entries(tags as Record<string, unknown>)) {
+    if (key.toLowerCase() === 'comment' && typeof value === 'string' && value.length > 0) return value;
+  }
+  return null;
+}
 
 /** ffprobe with decoded frame counts (`-count_frames`), so a truncated stream cannot pass on its header alone. */
-export async function probeMedia(path: string, options: { countFrames?: boolean } = {}): Promise<MediaProbe> {
+export async function probeMedia(path: string, options: { countFrames?: boolean; localMp4?: boolean } = {}): Promise<MediaProbe> {
   const args = ['-v', 'error', '-show_streams', '-show_format', '-of', 'json'];
+  if (options.localMp4) args.push("-protocol_whitelist", "file", "-f", "mov");
   if (options.countFrames) args.splice(2, 0, '-count_frames');
   // A crashing ffprobe build can also exit 0 with a cut-off document: that is read again (at most 3 more times) before it counts as unreadable.
   let data: any;
@@ -51,10 +84,22 @@ export async function probeMedia(path: string, options: { countFrames?: boolean 
     try { data = JSON.parse(stdout); break; } catch (error) { if (attempt >= 3) throw error; }
   }
   const streams: any[] = data.streams ?? [];
+  const rawDuration = Number(data.format?.duration ?? 0);
+  const durationSeconds = Number.isFinite(rawDuration) && rawDuration >= 0 ? rawDuration : 0;
+  const video: VideoStreamInfo[] = streams.filter(s => s.codec_type === 'video').map(s => ({ width: Number(s.width), height: Number(s.height), fps: rate(s.avg_frame_rate), r_frame_rate: String(s.r_frame_rate), frames: s.nb_read_frames !== undefined ? Number(s.nb_read_frames) : (s.nb_frames !== undefined ? Number(s.nb_frames) : null), codec: String(s.codec_name), pix_fmt: String(s.pix_fmt) }));
+  const audio: AudioStreamInfo[] = streams.filter(s => s.codec_type === 'audio').map(s => ({ codec: String(s.codec_name), sample_rate: Number(s.sample_rate), channels: Number(s.channels), samples: s.duration_ts !== undefined && String(s.time_base) === `1/${s.sample_rate}` ? Number(s.duration_ts) : null }));
+  const primaryVideo = video[0];
+  const primaryAudio = audio[0];
   return {
-    duration_seconds: Number(data.format?.duration ?? 0),
-    video: streams.filter(s => s.codec_type === 'video').map(s => ({ width: Number(s.width), height: Number(s.height), fps: rate(s.avg_frame_rate), r_frame_rate: String(s.r_frame_rate), frames: s.nb_read_frames !== undefined ? Number(s.nb_read_frames) : (s.nb_frames !== undefined ? Number(s.nb_frames) : null), codec: String(s.codec_name), pix_fmt: String(s.pix_fmt) })),
-    audio: streams.filter(s => s.codec_type === 'audio').map(s => ({ codec: String(s.codec_name), sample_rate: Number(s.sample_rate), channels: Number(s.channels), samples: s.duration_ts !== undefined && String(s.time_base) === `1/${s.sample_rate}` ? Number(s.duration_ts) : null })),
+    duration_seconds: durationSeconds,
+    duration_ms: Math.round(durationSeconds * 1000),
+    video_codec: primaryVideo && primaryVideo.codec !== 'undefined' && primaryVideo.codec.length > 0 ? primaryVideo.codec : null,
+    audio_codec: primaryAudio && primaryAudio.codec !== 'undefined' && primaryAudio.codec.length > 0 ? primaryAudio.codec : null,
+    pix_fmt: primaryVideo && primaryVideo.pix_fmt !== 'undefined' && primaryVideo.pix_fmt.length > 0 ? primaryVideo.pix_fmt : null,
+    avg_fps: primaryVideo ? primaryVideo.fps : null,
+    format_comment: readFormatComment(data.format?.tags),
+    video,
+    audio,
   };
 }
 
@@ -231,6 +276,72 @@ export async function verifyCuts(input: VerifyCutsInput): Promise<VerifyCutsRepo
     }
   }
   return { schema: 'mv-verify-cuts-v1', ok: checks.every(check => check.ok), psnr_floor: floor, compare_size: size, mask, total_frames: totalFrames, checks, skipped_blend_frames: skipped.sort((a, b) => a - b) };
+}
+
+export interface VideoVerifyExpectation {
+  width: number;
+  height: number;
+  fps?: AvsFps;
+  expectedFrames?: number;
+  expectedDurationMs?: number;
+  sampleRateHz?: number;
+  channels?: number;
+  durationToleranceMs?: number;
+  checkFullDecode?: boolean;
+  measureLoudness?: boolean;
+}
+export interface VideoVerifyResult {
+  ok: boolean;
+  issues: string[];
+  probe: MediaProbe;
+  loudness: Loudness | null;
+  full_decode: boolean;
+}
+
+/** Deterministic target-spec check for rendered MV files supporting 24/30 fps and 48kHz audio. */
+export async function verifyRenderedVideo(path: string, expect: VideoVerifyExpectation): Promise<VideoVerifyResult> {
+  const fps: AvsFps = expect.fps ?? MV_FPS;
+  const doDecode = expect.checkFullDecode !== false;
+  const issues: string[] = [];
+  let decoded = false;
+  if (doDecode) {
+    await fullDecode(path);
+    decoded = true;
+  }
+  const probe = await probeMedia(path, { countFrames: true });
+  const v = probe.video[0];
+  const a = probe.audio[0];
+  if (probe.video.length !== 1 || !v) issues.push(`视频轨数量异常：期望 1，实际 ${probe.video.length}`);
+  if (probe.audio.length !== 1 || !a) issues.push(`音轨数量异常：期望 1，实际 ${probe.audio.length}`);
+  if (v) {
+    if (v.width !== expect.width || v.height !== expect.height) {
+      issues.push(`分辨率不符：期望 ${expect.width}x${expect.height}，实际 ${v.width}x${v.height}`);
+    }
+    if (Math.abs(v.fps - fps) > 0.01 || v.r_frame_rate !== `${fps}/1`) {
+      issues.push(`帧率不符：期望 ${fps}/1，实际 ${v.r_frame_rate} (${v.fps})`);
+    }
+    if (expect.expectedFrames !== undefined && v.frames !== expect.expectedFrames) {
+      issues.push(`总帧数不符：期望 ${expect.expectedFrames}，实际 ${v.frames}`);
+    }
+  }
+  if (a) {
+    const wantedSr = expect.sampleRateHz ?? MV_SAMPLE_RATE;
+    if (a.sample_rate !== wantedSr) {
+      issues.push(`音频采样率不符：期望 ${wantedSr}Hz，实际 ${a.sample_rate}Hz`);
+    }
+    if (expect.channels !== undefined && a.channels !== expect.channels) {
+      issues.push(`音频声道数不符：期望 ${expect.channels}，实际 ${a.channels}`);
+    }
+  }
+  if (expect.expectedDurationMs !== undefined) {
+    const tolMs = expect.durationToleranceMs ?? Math.ceil(1000 / fps) + 40;
+    const actualMs = Math.round(probe.duration_seconds * 1000);
+    if (Math.abs(actualMs - expect.expectedDurationMs) > tolMs) {
+      issues.push(`时长不符：期望 ${expect.expectedDurationMs}ms ± ${tolMs}ms，实际 ${actualMs}ms`);
+    }
+  }
+  const loudness = expect.measureLoudness !== false && probe.audio.length === 1 ? await measureLoudness(path) : null;
+  return { ok: issues.length === 0, issues, probe, loudness, full_decode: decoded };
 }
 
 export { MV_FPS };

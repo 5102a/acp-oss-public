@@ -20,6 +20,7 @@ import { runACPTool } from '../../../media/acp-tools.ts';
 import type { RunningHubClient } from '@acp/adapter-runninghub';
 import { runtimeConfigDir } from '../../../system/runtime-config-dir.ts';
 import { PromptEnhancementService, promptTargetSha256, type PromptTarget } from '../../../system/prompt-enhancement.ts';
+import { readSkillReference } from '../../../system/skill-reference-loader.ts';
 
 const fail = (message: string): never => { throw new PlatformError('GRAPH_CONFLICT', message, '核对原分支、固定绑定、素材及任务；不换图、不重投unknown。', 409); };
 const sha = (v: Buffer | string) => createHash('sha256').update(v).digest('hex');
@@ -141,7 +142,7 @@ async function validateDepthPrompt(prompt: string, format: string, b: DepthMotio
 function depthPromptTarget(input: ReturnType<typeof PrepareDepthMotionInput.parse>, b: DepthMotionBinding): PromptTarget {
   return { point: 'video.depth_motion', binding_id: b.binding_id, model: 'MiniMax H3', identity: snapshotHash(b), max_length: 12000,
     context: { references: Object.fromEntries(roles.map(role => [role, input[role]])), duration_seconds: b.sample.frames / 24, prompt_format: input.prompt_format },
-    rules: readFileSync(new URL('../../../../../../.agents/skills/prompt-enhancement/references/h3.md', import.meta.url), 'utf8')
+    rules: readSkillReference('prompt-enhancement/references/h3.md')
       + '\n当前为深度动作迁移，严格采用指定格式。Picture 1为无人背景，Picture 2为人物规范卡，Video 1为无声深度动作，Audio 1为原音。没有首帧，不新增Guide、RGB或额外参考。保留用户动作、原音节奏与自然表情，不改原歌词、台词、时长或参数。',
     validate: prompt => validateDepthPrompt(prompt, input.prompt_format, b),
   };

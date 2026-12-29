@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AvsTemplateId, AvsTemplateParams } from "./avs-contract-v1.ts";
 import { MvOutlineStructure } from "./mv-outline.ts";
 
 const Time = z.number().finite().nonnegative();
@@ -133,6 +134,10 @@ export const MVDirectionSourceV2 = z.object({
   srt: z.object({ sha256: Sha256, aligned_master_sha256: Sha256 }).strict(),
 }).strict();
 
+export const MV_SHOT_ROUTES = ["h3_singing_single", "avs_code_motion", "seedance_video"] as const;
+export const MVShotRoute = z.enum(MV_SHOT_ROUTES);
+export type MVShotRoute = z.infer<typeof MVShotRoute>;
+
 export const MVLipDriveTrack = z.enum(["song_mix", "song_vocal", "dialogue", "none"]);
 export const MVEditIntent = z.enum(["match_action", "match_eyeline", "graphic_match", "light_match", "sound_bridge", "plain"]);
 export const MvOutline = z.object({
@@ -174,7 +179,11 @@ export const MVShotV2 = z.object({
    * same clock. none: the instrumental stem slice (an act shot has no lip target).
    */
   lip_drive: z.object({ track: MVLipDriveTrack, start_sample: SampleNumber, duration_samples: z.number().int().safe().positive() }).strict(),
-  route: z.literal("h3_singing_single"),
+  route: MVShotRoute,
+  /** Deterministic AVS template settings used when `route === "avs_code_motion"`. */
+  template_id: AvsTemplateId.optional(),
+  template_params: AvsTemplateParams.optional(),
+  seed: z.number().int().nonnegative().optional(),
   /** The first frame is always a registered material (made in the image workspace). The qwen21_t2i route is removed: Qwen Image 2.1 only edits (user 2026-11-07). */
   keyframe: z.discriminatedUnion("route", [
     z.object({ route: z.literal("supplied"), ref: z.object({ material_id: NonEmpty, sha256: Sha256 }).strict() }).strict(),
@@ -301,8 +310,13 @@ export const MVDirectionPlanV2 = z.object({
     cursor = Math.max(cursor, end);
 
     const { head_frames: head, tail_frames: tail } = shot.handles, length = deliver + head + tail;
-    if (deliver > MV_H3_GRID.max_deliver_frames) error(`交付帧数不可超过 ${MV_H3_GRID.max_deliver_frames}`, [...path, "deliver"]);
-    if (!isH3SamplingLength(length)) error(`生成帧数 L=${length}（交付+头尾余量）必须满足 22 ≤ L ≤ 362 且 (L−5)%17==0`, [...path, "handles"]);
+    if (shot.route === "h3_singing_single") {
+      if (deliver > MV_H3_GRID.max_deliver_frames) error(`交付帧数不可超过 ${MV_H3_GRID.max_deliver_frames}`, [...path, "deliver"]);
+      if (!isH3SamplingLength(length)) error(`生成帧数 L=${length}（交付+头尾余量）必须满足 22 ≤ L ≤ 362 且 (L−5)%17==0`, [...path, "handles"]);
+    } else if (shot.route === "avs_code_motion") {
+      if (shot.lip_drive.track !== "none") error("avs_code_motion 镜头免口型，lip_drive.track 必须是 none", [...path, "lip_drive", "track"]);
+      if (shot.performance !== "act") error("avs_code_motion 镜头仅支持 performance=act", [...path, "performance"]);
+    }
     if (start - head < 0 || end + tail > songFrames) error("生成窗口（含头尾余量）越出母带", [...path, "handles"]);
 
     // performance / audio mode / drive

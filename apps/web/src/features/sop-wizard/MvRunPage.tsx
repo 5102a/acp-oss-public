@@ -4,6 +4,7 @@ import { Alert, Button, EmptyState, Loading } from "../../design-system/index.ts
 import { defaultMvClient, type MvClient } from "../mv/mv-client.ts";
 import { MV_POLL_MS, NO_MV_TEXT, failureText, presentAspects, type MVAspectRatio } from "../mv/mv-model.ts";
 import { MV_STEP_BODIES, MvStoryboardStep } from "./mv/MvStepBodies.tsx";
+import { offlineMode } from "./mv/mv-wizard-model.ts";
 import { useMvStoryboardController } from "./mv/use-mv-storyboard-controller.ts";
 import { MV_BODY_DECISION_STEPS, mvAspectIsOver, mvWizardRun } from "./mv-run-model.ts";
 import { MusicPipelineClient } from "../music/music-pipeline-client.ts";
@@ -21,6 +22,14 @@ const LEADS: Record<string, string> = {
   samples: "把全部镜头拼成样片给你看。你认可的镜头直接定为成片镜头，不再付费；不满意就点名镜头不认可。",
   review: "从头看一遍成片。满意就「确认 MV」；不满意点名镜头不认可，Agent 返修后再给你看。",
   delivery: "成片确认后存平台草稿；正式发布由你在平台上点。",
+};
+
+const OFFLINE_LEADS: Record<string, string> = {
+  song: "零付费离线视觉 MV 支持导入外部成品歌（单轨母带 + 可选歌词），免人声分轨、免口型对齐（0 金币）。",
+  storyboard: "核对每个乐段的模板或本地片段。可切换整片模式，也可逐镜调整来源。",
+  shots: "本地 AVS 合成镜头，费用为 0 金币。遇到未决任务请先核对原回执。",
+  samples: "观看离线合成样片及 80ms 切点-拍点偏差、安全边距与待返修告警；满意即可定稿，不满意可指定返修镜头。",
+  review: "从头审看成片与 AVS 质检结果；满意后确认 MV，不满意可标记镜头返修。",
 };
 
 export interface MvRunPageProps {
@@ -73,10 +82,12 @@ function MvRunLoaded({ songId, active, title, reload, refreshing, error, request
   const props = { aspect: active, storyboard, songId, onChanged: step.id === "cast" ? () => { returnLive(); changed(); } : changed, client, readOnly: !live, versionId: active.version_id };
   const Body = MV_STEP_BODIES[step.id as keyof typeof MV_STEP_BODIES];
   const ackBlocker = isStoryboard && userTurn && controller.needsAck && !controller.ack ? [{ message: `勾选「${controller.ackText ?? "花费以实际为准"}」` }] : [];
+  const isOffline = offlineMode(storyboard) ?? offlineMode(active);
+  const lead = (isOffline ? OFFLINE_LEADS[step.id] : undefined) ?? LEADS[step.id] ?? "";
   return <div className="sw-page" data-kind="mv">
     <WizardRunHeader run={run} viewedIndex={viewedIndex} onOpenStep={open} onReturnLive={returnLive} onRefresh={() => void reload()} refreshing={refreshing} />
     {error && <Alert tone="warn" role="status">刷新没有成功，下面显示的是上一次读到的内容：{error}</Alert>}
-    <WizardStepFrame run={run} viewedIndex={viewedIndex} lead={LEADS[step.id] ?? ""} onOpenStep={open} onReturnLive={returnLive}
+    <WizardStepFrame run={run} viewedIndex={viewedIndex} lead={lead} onOpenStep={open} onReturnLive={returnLive}
       pageDecision={isStoryboard} bodyDecision={!isStoryboard && MV_BODY_DECISION_STEPS.includes(step.id)}
       onDecision={isStoryboard ? () => void controller.confirm() : scrollToDecision} decisionBusy={isStoryboard && controller.busy}
       extraBlockers={ackBlocker}>
