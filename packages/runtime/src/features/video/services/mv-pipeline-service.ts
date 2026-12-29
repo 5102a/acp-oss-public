@@ -94,15 +94,15 @@ export class MvPipelineService {
     return song;
   }
 
-  /** Allows external finished songs (`MVExternalSourceLock`, `human_finalized: false`) for zero-paid `code_motion` offline MV runs. */
+  /** Allows external finished songs (`MVExternalSourceLock`, `human_finalized: false`) for zero-paid AVS offline MV runs. */
   private songForStoryboard(songId: string, input: Pick<PutMvStoryboardInput, "version_id" | "render_mode" | "execution_backend" | "lip_sync_mode" | "external_source_lock">): { song: Song; versionId: string; isExternal: boolean } {
-    const isCodeMotion = input.render_mode === "code_motion" || input.execution_backend === "avs_local";
+    const isOffline = input.render_mode === "code_motion" || input.execution_backend === "avs_local";
     if (!input.external_source_lock) {
       const song = this.song(songId, input.version_id);
       return { song, versionId: song.finalized_version_id!, isExternal: false };
     }
-    if (!isCodeMotion) {
-      refuse("外部成品歌当前仅放行零付费离线 code_motion 流程", "设置 render_mode=code_motion 与 execution_backend=avs_local。");
+    if (!isOffline) {
+      refuse("外部成品歌当前仅放行零付费离线 AVS 流程", "设置离线渲染模式与 execution_backend=avs_local。");
     }
     if (input.lip_sync_mode === "sing" && !input.external_source_lock.vocal) {
       invalid("外部单轨成品歌未提供人声分轨，不支持 lip_sync_mode=sing", "改为 lip_sync_mode=none 或 ambient（免口型氛围叙事模式）。");
@@ -115,9 +115,9 @@ export class MvPipelineService {
     return { song, versionId: input.version_id, isExternal: true };
   }
 
-  /** Resolves the song for existing storyboards/samples, allowing external code_motion runs without human finalization. */
-  private songForExisting(songId: string, storyboardSummary?: { render_mode?: string; external_source?: boolean } | null): Song {
-    if (storyboardSummary?.external_source && storyboardSummary.render_mode === "code_motion") {
+  /** Resolves the song for existing storyboards/samples, allowing external offline AVS runs without human finalization. */
+  private songForExisting(songId: string, storyboardSummary?: { render_mode?: string; execution_backend?: string; external_source?: boolean } | null): Song {
+    if (storyboardSummary?.external_source && storyboardSummary.execution_backend === "avs_local") {
       const song = new SongService(this.runtime).get(songId);
       if (this.runtime.getProject(song.project_id).status !== "active") refuse("歌曲所属项目不是活动状态", "恢复项目后再继续 MV。");
       return song;
@@ -202,9 +202,9 @@ export class MvPipelineService {
     const aspect = aspectOfParam(tag), input = parse(CreateMvCastConfirmationInput, raw, "只允许提交页面上人物与场景对应的 plan_digest。");
     const [latest] = this.storyboardRows(songId, aspect, true);
     if (!latest) return refuse("人物与场景还没有准备好", "等准备完成后在人物与场景页查看并确认。");
-    const summary = json<{ render_mode?: string; external_source?: boolean }>(latest.summary_json, "分镜");
+    const summary = json<{ render_mode?: string; execution_backend?: string; external_source?: boolean }>(latest.summary_json, "分镜");
     const song = this.songForExisting(songId, summary);
-    if (latest.plan_digest !== input.plan_digest || (!(summary.external_source && summary.render_mode === "code_motion") && latest.version_id !== song.finalized_version_id)) return stale("人物与场景对应的方案或定稿版本已变化");
+    if (latest.plan_digest !== input.plan_digest || (!(summary.external_source && summary.execution_backend === "avs_local") && latest.version_id !== song.finalized_version_id)) return stale("人物与场景对应的方案或定稿版本已变化");
     const existing = this.castConfirmation(latest.storyboard_id);
     if (existing) return existing;
     this.runtime.assertProjectWritable(song.project_id);
@@ -226,7 +226,7 @@ export class MvPipelineService {
     this.ready();
     const aspect = aspectOfParam(tag), input = parse(PutMvStoryboardInput, raw, "请求体见 PutMvStoryboardInput。");
     const { song, versionId, isExternal } = this.songForStoryboard(songId, input);
-    const isCodeMotion = input.render_mode === "code_motion" || input.execution_backend === "avs_local";
+    const isOffline = input.render_mode === "code_motion" || input.execution_backend === "avs_local";
     verifyPreparedStoryboard(this.runtime, songId, aspect, input);
     const [latest] = this.storyboardRows(songId, aspect, true);
     if (latest && latest.plan_digest === input.plan_digest) return this.storyboardView(latest, true);
@@ -242,10 +242,10 @@ export class MvPipelineService {
       if (card.version !== input.singer.card_version) invalid(`歌手 ${input.singer.name} 的人物规范卡已是第 ${card.version} 版，方案按第 ${input.singer.card_version} 版写`, "按最新的人物规范卡重新写方案。");
     }
     let final: { width: number; height: number };
-    if (isCodeMotion) {
+    if (isOffline) {
       const expected = AVS_RESOLUTION_BY_ASPECT[aspect];
       if (input.sample.width !== expected.width || input.sample.height !== expected.height) {
-        invalid(`code_motion 目标画幅 ${aspect} 尺寸须为 ${expected.width}x${expected.height}，实际为 ${input.sample.width}x${input.sample.height}`, "设置与 aspect 对应的标准交付分辨率（16:9 为 1920x1080，9:16 为 1080x1920）。");
+        invalid(`AVS 目标画幅 ${aspect} 尺寸须为 ${expected.width}x${expected.height}，实际为 ${input.sample.width}x${input.sample.height}`, "设置与 aspect 对应的标准交付分辨率（16:9 为 1920x1080，9:16 为 1080x1920）。");
       }
       final = { width: expected.width, height: expected.height };
     } else {
@@ -257,13 +257,13 @@ export class MvPipelineService {
     }
     this.assertEditsApplied(latest, input.shots);
     // The lip-sync warnings are the Runtime's own result over the pushed shots and vocal segments (never the caller's list): confirmation reads this stored list.
-    const lipSync = { ...input.lip_sync, shot_warnings: isCodeMotion ? [] : mvLipSyncShotWarnings(input.shots, input.vocal_segments ?? null) };
-    const history = isCodeMotion || !input.runninghub_workflow_id || !input.site ? [] : readMvCoinHistory(this.db, input.runninghub_workflow_id, input.site);
+    const lipSync = { ...input.lip_sync, shot_warnings: isOffline ? [] : mvLipSyncShotWarnings(input.shots, input.vocal_segments ?? null) };
+    const history = isOffline || !input.runninghub_workflow_id || !input.site ? [] : readMvCoinHistory(this.db, input.runninghub_workflow_id, input.site);
     const estimate = mvEstimate({ ...input, final }, history);
     const row: StoryboardRow = { storyboard_id: `mvsb_${randomUUID()}`, song_id: songId, aspect, version_id: versionId, plan_digest: input.plan_digest, estimate_digest: estimateDigest(estimate),
       summary_json: canonical({ plan_version: input.plan_version, scope: input.scope, duration_seconds: input.duration_seconds, run_root: input.run_root, mv_project_id: input.mv_project_id, singer: input.singer, preparation: input.preparation,
         site: input.site, runninghub_workflow_id: input.runninghub_workflow_id,
-        execution_backend: isCodeMotion ? "avs_local" : input.execution_backend,
+        execution_backend: isOffline ? "avs_local" : input.execution_backend,
         render_mode: input.render_mode,
         lip_sync_mode: input.lip_sync_mode,
         external_source: isExternal,
@@ -305,6 +305,9 @@ export class MvPipelineService {
       const shot = byId.get(edit.shot_id);
       if (!shot) return [];
       const issues: string[] = [];
+      if (edit.render_strategy && (shot.kind === "prerendered_clip" ? "ai_video" : "code_motion") !== edit.render_strategy) {
+        issues.push("镜头 " + edit.shot_id + " 未按指定来源重排");
+      }
       if (edit.template_id !== undefined && shot.template_id !== edit.template_id) issues.push(`镜头 ${edit.shot_id} 没有应用指定模板 ${edit.template_id}`);
       if (edit.seed !== undefined && shot.seed !== edit.seed) issues.push(`镜头 ${edit.shot_id} 没有应用指定种子 ${edit.seed}`);
       if (edit.template_params !== undefined && canonical(shot.template_params ?? {}) !== canonical(edit.template_params)) issues.push(`镜头 ${edit.shot_id} 没有应用指定模板参数`);
@@ -346,10 +349,10 @@ export class MvPipelineService {
     const aspect = aspectOfParam(tag), input = parse(PutMvStoryboardEditsInput, raw, "请求体见 PutMvStoryboardEditsInput（页面上看到的 storyboard_id、plan_digest 和逐镜修改）。");
     const [latest] = this.storyboardRows(songId, aspect, true);
     if (!latest) return refuse("还没有分镜", "由 Agent 提交分镜后再修改。");
-    const summary = json<Pick<PutMvStoryboardInput, "shots" | "vocal_segments" | "preparation" | "mv_project_id" | "render_mode"> & { external_source?: boolean }>(latest.summary_json, "分镜");
+    const summary = json<Pick<PutMvStoryboardInput, "shots" | "vocal_segments" | "preparation" | "mv_project_id" | "render_mode" | "execution_backend"> & { external_source?: boolean }>(latest.summary_json, "分镜");
     const song = this.songForExisting(songId, summary);
     if (latest.storyboard_id !== input.storyboard_id || latest.plan_digest !== input.plan_digest) return stale("页面上的分镜已不是最新一版");
-    if (!(summary.external_source && summary.render_mode === "code_motion") && latest.version_id !== song.finalized_version_id) return stale("这版分镜针对的不是当前定稿版本");
+    if (!(summary.external_source && summary.execution_backend === "avs_local") && latest.version_id !== song.finalized_version_id) return stale("这版分镜针对的不是当前定稿版本");
     if (this.storyboardConfirmation(latest.storyboard_id) && !summary.preparation) return refuse("这版分镜你已经确认了，不能再改", "确认之后分镜就定了；要改请让 Agent 重新出方案。");
     if (summary.preparation) {
       const store = new SqliteAutopilotStore(this.runtime.getStore()), production = store.getProduction(summary.preparation.production_id);
@@ -363,6 +366,7 @@ export class MvPipelineService {
     const unknown = input.shots.filter(edit => !known.has(edit.shot_id)).map(edit => edit.shot_id);
     if (unknown.length) invalid(`分镜里没有镜头 ${unknown.join("、")}`, `只能改分镜里的镜头：${[...known.keys()].join("、")}`);
     for (const edit of input.shots) {
+      if (edit.render_strategy && summary.execution_backend !== "avs_local") invalid("仅离线分镜支持切换来源", "核对本地执行通道。");
       if ((edit.person_asset_id !== undefined || edit.supporting_person_asset_ids !== undefined || edit.scene_asset_id !== undefined || edit.regenerate_frame || edit.regenerate_video) && !summary.preparation) invalid("旧流程不接受逐镜资产引用与重新生成请求", "保留原有歌手流程，或新建制作。");
       if (edit.regenerate_video) {
         if (!this.storyboardConfirmation(latest.storyboard_id)) return refuse("请先确认分镜及费用", "在分镜页面查看并确认。");
@@ -383,7 +387,8 @@ export class MvPipelineService {
       const person = edit.person_asset_id !== undefined && edit.person_asset_id !== (before.assets?.person?.asset_id ?? null) ? edit.person_asset_id : undefined;
       const scene = edit.scene_asset_id !== undefined && edit.scene_asset_id !== before.assets?.scene.asset_id ? edit.scene_asset_id : undefined;
       const supporting = edit.supporting_person_asset_ids !== undefined && JSON.stringify(edit.supporting_person_asset_ids) !== JSON.stringify((before.assets?.supporting_people ?? []).map(person => person.asset_id)) ? edit.supporting_person_asset_ids : undefined;
-      if (lipSync !== undefined || edit.note !== undefined || person !== undefined || supporting !== undefined || scene !== undefined || edit.regenerate_frame || edit.regenerate_video || edit.template_id !== undefined || edit.template_params !== undefined || edit.seed !== undefined) shots.push({ shot_id: edit.shot_id, ...(person !== undefined ? { person_asset_id: person, ...(person === null ? { lip_sync: false } : {}) } : {}), ...(supporting !== undefined ? { supporting_person_asset_ids: supporting } : {}), ...(scene !== undefined ? { scene_asset_id: scene } : {}), ...(edit.regenerate_frame ? { regenerate_frame: true } : {}), ...(edit.regenerate_video ? { regenerate_video: true } : {}), ...(lipSync !== undefined ? { lip_sync: lipSync } : {}), ...(edit.note !== undefined ? { note: edit.note } : {}), ...(edit.template_id !== undefined ? { template_id: edit.template_id } : {}), ...(edit.template_params !== undefined ? { template_params: edit.template_params } : {}), ...(edit.seed !== undefined ? { seed: edit.seed } : {}) });
+      const strategy = edit.render_strategy !== (before.kind === "prerendered_clip" ? "ai_video" : "code_motion") ? edit.render_strategy : undefined;
+      if (strategy || lipSync !== undefined || edit.note !== undefined || person !== undefined || supporting !== undefined || scene !== undefined || edit.regenerate_frame || edit.regenerate_video || edit.template_id !== undefined || edit.template_params !== undefined || edit.seed !== undefined) shots.push({ shot_id: edit.shot_id, ...(strategy ? { render_strategy: strategy } : {}), ...(person !== undefined ? { person_asset_id: person, ...(person === null ? { lip_sync: false } : {}) } : {}), ...(supporting !== undefined ? { supporting_person_asset_ids: supporting } : {}), ...(scene !== undefined ? { scene_asset_id: scene } : {}), ...(edit.regenerate_frame ? { regenerate_frame: true } : {}), ...(edit.regenerate_video ? { regenerate_video: true } : {}), ...(lipSync !== undefined ? { lip_sync: lipSync } : {}), ...(edit.note !== undefined ? { note: edit.note } : {}), ...(edit.template_id !== undefined ? { template_id: edit.template_id } : {}), ...(edit.template_params !== undefined ? { template_params: edit.template_params } : {}), ...(edit.seed !== undefined ? { seed: edit.seed } : {}) });
     }
     const note = input.note || null;
     return this.runtime.getStore().transaction(() => {
@@ -410,7 +415,7 @@ export class MvPipelineService {
     const summary = json(latest.summary_json, "分镜");
     const song = this.songForExisting(songId, summary);
     if (latest.plan_digest !== input.plan_digest || latest.estimate_digest !== input.estimate_digest) return stale("页面上的分镜或费用估算已不是最新一版");
-    if (!(summary.external_source && summary.render_mode === "code_motion") && latest.version_id !== song.finalized_version_id) return stale("这版分镜针对的不是当前定稿版本");
+    if (!(summary.external_source && summary.execution_backend === "avs_local") && latest.version_id !== song.finalized_version_id) return stale("这版分镜针对的不是当前定稿版本");
     verifyPreparedStoryboard(this.runtime, songId, aspect, { ...summary, version_id: latest.version_id, plan_digest: latest.plan_digest } as PutMvStoryboardInput);
     const existing = this.storyboardConfirmation(latest.storyboard_id);
     if (existing) return existing;
@@ -420,7 +425,7 @@ export class MvPipelineService {
     const warnings = json<{ lip_sync?: { shot_warnings?: MvShotWarning[] } }>(latest.summary_json, "分镜").lip_sync?.shot_warnings ?? [];
     if (warnings.length)
       conflict("MV_STORYBOARD_WARNINGS", `分镜还有 ${warnings.length} 条对口型提示没处理：${warnings.slice(0, 4).map(warning => warning.message).join("；")}${warnings.length > 4 ? "……" : ""}`, "关掉这些镜头的对口型，或让镜头里有人物；Agent 按修改重排后再确认。");
-    if (!summary.preparation && summary.render_mode !== "code_motion" && !this.castConfirmation(latest.storyboard_id)) return refuse("人物与场景还没有经你确认，不能进入分镜确认", "先到「人物与场景」查看并由你本人确认。");
+    if (!summary.preparation && summary.execution_backend !== "avs_local" && !this.castConfirmation(latest.storyboard_id)) return refuse("人物与场景还没有经你确认，不能进入分镜确认", "先到「人物与场景」查看并由你本人确认。");
     const review = summary.preparation?.preflight_policy ? requireMvPreflight(input.review, "frames", summary.shots.map((s: { id: string }) => ({ id: s.id }))) : undefined;
     const record = MvStoryboardConfirmation.parse({ ...(review ? { review } : {}), confirmation_id: `mvsbc_${randomUUID()}`, storyboard_id: latest.storyboard_id, song_id: songId, aspect, plan_digest: latest.plan_digest,
       estimate_digest: latest.estimate_digest, actor: { ...MV_PAGE_ACTOR }, created_at: this.iso() });
@@ -504,15 +509,18 @@ export class MvPipelineService {
     const aspect = aspectOfParam(tag), input = parse(RegisterMvSampleInput, raw, "请求体见 RegisterMvSampleInput。");
     const storyboard = this.storyboard(songId, tag);
     if (!storyboard || !storyboard.confirmation) return refuse("分镜还没有你的确认，不能登记样片", "先让用户在 MV 页面确认分镜。");
-    const song = this.songForExisting(songId, { render_mode: storyboard.render_mode, external_source: storyboard.external_source });
+    const song = this.songForExisting(songId, storyboard);
     if (storyboard.version_id !== input.version_id) return stale("样片版本与已确认分镜不一致");
     if (storyboard.plan_digest !== input.plan_digest) return stale("样片对应的分镜不是用户确认的最新一版");
     const wanted = storyboard.shots.map(shot => shot.id).sort().join(","), got = input.shots.map(shot => shot.shot_id).sort().join(",");
     if (wanted !== got) invalid(`样片须包含分镜的全部镜头且每个镜头一条（分镜：${wanted}；收到：${got}）`, "样片 MV 由每个镜头选定的样片版本合成。");
     const mv = this.runtime.getMaterialV2(input.mv_material_id);
     if (mv.project_id !== song.project_id || mv.type_id !== "video" || mv.sha256 !== input.mv_sha256) invalid("样片 MV 须是歌曲项目里登记的视频，SHA 与请求一致", "先把样片 MV 登记为歌曲项目的视频素材。");
-    const isCodeMotionSample = storyboard.render_mode === "code_motion" && input.paid === false;
-    if (isCodeMotionSample) {
+    const isOfflineSample = storyboard.execution_backend === "avs_local";
+    if (isOfflineSample && (input.paid !== false || input.render_mode !== storyboard.render_mode)) {
+      invalid("离线样片模式或付费声明不符", "与已确认分镜保持一致，并显式声明 paid=false。");
+    }
+    if (isOfflineSample) {
       for (const shot of input.shots) {
         const material = this.runtime.getMaterialV2(shot.sample_material_id);
         if (material.project_id !== song.project_id || material.type_id !== "video" || material.sha256 !== shot.sample_sha256) {
@@ -527,7 +535,7 @@ export class MvPipelineService {
     if (existing) return this.sampleView(existing, this.sampleRows(songId, aspect)[0]!.sample_id === existing.sample_id, storyboard);
     const row: SampleRow = { sample_id: `mvsample_${randomUUID()}`, song_id: songId, aspect, version_id: input.version_id, plan_digest: input.plan_digest, sample_digest: digest, mv_project_id: input.mv_project_id,
       mv_material_id: input.mv_material_id, mv_sha256: input.mv_sha256, summary_json: canonical({ assembly: input.assembly, duration_seconds: input.duration_seconds, qc_notes: input.qc_notes, shots: input.shots,
-        render_mode: isCodeMotionSample ? "code_motion" : input.render_mode, paid: isCodeMotionSample ? false : input.paid, qa: input.qa, avs_receipt_sha256: input.avs_receipt_sha256,
+        render_mode: input.render_mode, paid: isOfflineSample ? false : input.paid, qa: input.qa, avs_receipt_sha256: input.avs_receipt_sha256,
         graph_revision: this.runtime.getStore().getGraphPointer(input.mv_project_id)?.current_revision }),
       created_at: this.stamp("mv_sample_proposals", songId, aspect) };
     this.db.prepare("INSERT INTO mv_sample_proposals (sample_id,song_id,aspect,version_id,plan_digest,sample_digest,mv_project_id,mv_material_id,mv_sha256,summary_json,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)")
@@ -790,7 +798,7 @@ export class MvPipelineService {
       ...(storyboard?.execution_backend ? { execution_backend: storyboard.execution_backend } : {}),
       ...(storyboard?.render_mode ? { render_mode: storyboard.render_mode } : {}),
       ...(storyboard?.lip_sync_mode ? { lip_sync_mode: storyboard.lip_sync_mode } : {}),
-      ...(storyboard?.render_mode === "code_motion" ? { paid: false } : {}),
+      ...(storyboard?.execution_backend === "avs_local" ? { paid: false } : {}),
       ...(ended ? { closure: ended } : {}) });
   }
 
@@ -801,7 +809,7 @@ export class MvPipelineService {
   private usage(song: Song, aspect: MVAspectRatio, storyboard: MvStoryboardView | null, run: RunRow | undefined, capsByProject: Map<string, PaidCapsEntry[]>): MvAspectUsage | null {
     const mvProjectId = storyboard?.mv_project_id ?? run?.mv_project_id ?? null;
     if (!mvProjectId) return null;
-    if (storyboard?.render_mode === "code_motion") {
+    if (storyboard?.execution_backend === "avs_local") {
       const shots = storyboard.shots.map(shot => ({ shot_id: shot.id, used: 0, cap: MV_CAPS.shot_video_successful_versions, in_flight: 0 }));
       return { used: 0, cap: shots.reduce((sum, shot) => sum + shot.cap, 0), in_flight: 0, shots, coins_total: 0,
         estimate: { expected_coins: 0, max_coins: 0, basis: "estimate", note: storyboard.estimate.history.note } };

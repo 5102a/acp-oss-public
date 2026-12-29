@@ -6,12 +6,12 @@
  * Both writes are page buttons only: the saves go through putMvStoryboardEdits and the confirmation through the existing MvClient.confirmStoryboard; agents never call them.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { MvAspectView, MvStoryboardEdits, MvStoryboardView } from "@acp/contract/video";
+import type { AvsRenderMode, MvAspectView, MvStoryboardEdits, MvStoryboardView } from "@acp/contract/video";
 import { aspectTagOf, storyboardConfirmGate } from "../../mv/mv-model.ts";
 import { defaultMvClient, type MvClient } from "../../mv/mv-client.ts";
 import { useAction } from "../../mv/MvDecisionCards.tsx";
 import { getMvStoryboardEdits, putMvStoryboardEdits, type MvEditsTransport } from "./mv-edits-client.ts";
-import { buildEditsInput, buildMvWizardModel, newestEdits, savedNote, savedNotes, type AvsShotTemplateDraft, type MvWizardModel } from "./mv-wizard-model.ts";
+import { strategiesForMode, buildEditsInput, buildMvWizardModel, newestEdits, savedNote, savedNotes, type AvsShotTemplateDraft, type MvWizardModel } from "./mv-wizard-model.ts";
 
 type Outcome = { tone: "ok" | "warn" | "danger"; text: string } | null;
 interface DraftState { toggles: Record<string, boolean>; notes: Record<string, string>; note: string | undefined; templates: Record<string, AvsShotTemplateDraft> }
@@ -30,6 +30,7 @@ export interface MvStoryboardController {
   setNote: (shotId: string, text: string) => void;
   setOverallNote: (text: string) => void;
   templateDrafts: Record<string, AvsShotTemplateDraft>;
+  setOfflineMode: (mode: AvsRenderMode) => void;
   setTemplateEdit: (shotId: string, patch: AvsShotTemplateDraft) => void;
   /** Puts a note on the shot asking the agent to add a person (it goes with the next save). */
   askAgent: (shotId: string) => void;
@@ -118,6 +119,12 @@ export function useMvStoryboardController({ aspect, storyboard, songId, onChange
     ...current,
     templates: { ...current.templates, [shotId]: { ...current.templates[shotId], ...patch } },
   })), []);
+  const setOfflineMode = (mode: AvsRenderMode) => {
+    if (!storyboard) return;
+    const choices = strategiesForMode(storyboard.shots, mode);
+    setDraft(current => ({ ...current, templates: Object.fromEntries(Object.entries(choices).map(([id, render_strategy]) =>
+      [id, { ...current.templates[id], render_strategy }])) }));
+  };
   const notes = useMemo(() => ({ ...savedNotes(storyboard, edits), ...draft.notes }), [storyboard, edits, draft.notes]);
   const note = draft.note ?? savedNote(storyboard, edits);
 
@@ -140,7 +147,7 @@ export function useMvStoryboardController({ aspect, storyboard, songId, onChange
   };
 
   return {
-    model, edits, toggles: model.toggles, notes, note, setLipSync, turnOff: shotId => setLipSync(shotId, false), setNote, setOverallNote, templateDrafts: draft.templates, setTemplateEdit, askAgent, discard: () => setDraft(EMPTY),
+    model, edits, toggles: model.toggles, notes, note, setLipSync, turnOff: shotId => setLipSync(shotId, false), setNote, setOverallNote, templateDrafts: draft.templates, setTemplateEdit, setOfflineMode, askAgent, discard: () => setDraft(EMPTY),
     preflightPreviewReady, setPreflightPreviewReady, preflightReview, setPreflightReview, save, confirm, busy: action.busy, outcome: action.outcome, clearOutcome: action.clear, needsAck, ackText: needsAck ? gate.ackText : null, ack, setAck, canConfirm,
   };
 }

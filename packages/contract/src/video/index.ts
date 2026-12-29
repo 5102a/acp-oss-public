@@ -64,3 +64,4 @@ export * from "./mv-vocal-cast.ts";
 export * from "./mv-preflight.ts";
 export * from "./mv-outline.ts";
 export * from "./mv-outline-lint.ts";
+export * from "./seedance.ts";

@@ -17,10 +17,11 @@ import {
   type RenderMediaProbeV1,
   type RenderReworkShotItemV1,
 } from "@acp/contract";
+import { assertAvsZeroPaidAdmission } from "../../../execution/paid-submission-gate.ts";
 import type { Store } from "../../../db.ts";
 import type { RuntimeService } from "../../../store.ts";
 import { probeMedia, verifyRenderedVideo, type VideoVerifyResult } from "../media/mv-verify.ts";
-import { assertSafeAvsWorkspaceRoot, resolveInsideAvsWorkspace, sha256Hex } from "./avs-offline-adapter.ts";
+import { assertSafeAvsWorkspaceRoot, resolveInsideAvsWorkspace, sha256Hex } from "./avs-workspace.ts";
 
 export type AvsIngestErrorCode =
   | "RECEIPT_INVALID"
@@ -287,10 +288,12 @@ export function computeExpectedAvsInputDigests(input: {
 export function computeExpectedAvsPlanStamp(input: {
   jobSha256: string;
   timelineSha256: string;
+  role: "final_mv" | "clean_mv" | "shot_clip";
   inputDigests: Readonly<Record<string, string>>;
 }): { canonical_json: string; plan_stamp: string } {
   const payload = {
     digests: input.inputDigests,
+    role: input.role,
     job: input.jobSha256,
     timeline: input.timelineSha256,
   };
@@ -563,16 +566,28 @@ function advanceShotLedgers(input: {
     // Idempotent replay check: match the attempt carrying this exact receipt's job idempotency_key.
     const existingAttempt = ledger.attempts.find(a => a.job_id === input.job.idempotency_key);
     if (existingAttempt) {
+      const version = ledger.versions.find(item => item.attempt === existingAttempt.attempt);
+      if (version?.review.report_sha256 !== input.receiptSha256) {
+        throw new AvsReceiptIngestError("JOB_MISMATCH", "同一幂等键已绑定不同回执", "请使用新作业键提交修订。");
+      }
       anyReplayed = true;
       return ledger;
     }
 
+    const sourceSha = shot.kind === "prerendered_clip" ? input.receipt.reproducibility.input_digests["asset:" + shot.asset_id] : undefined;
+    ledger.render_strategy = shot.kind === "template" ? "code_motion" : "ai_video";
+    ledger.input_hash = sha256Hex(JSON.stringify({ timeline_sha256: input.receipt.timeline_sha256, shot, sourceSha }));
     const shotReworks = reworkByShot.get(shot.shot_id) ?? [];
     const needsRework = shotReworks.length > 0;
-    const needsReview = needsRework || input.receipt.status === "needs_review";
+    const needsReview = needsRework || (input.receipt.status === "needs_review" && reworkByShot.size === 0);
+    // A new assembly can repair a single shot. Preserve a matching, already
+    // selected version on the other shots, including on replay of the repair.
+    if (input.job.render_mode !== "code_motion" && !needsReview && prior?.selected && prior.input_hash === ledger.input_hash) {
+      return ledger;
+    }
     const attemptNo = (ledger.attempts.at(-1)?.attempt ?? 0) + 1;
     const versionNo = (ledger.versions.at(-1)?.version ?? 0) + 1;
-    const shotSha = input.artifactShaByShot.get(shot.shot_id) ?? input.finalMvSha256;
+    const shotSha = input.artifactShaByShot.get(shot.shot_id) ?? sourceSha ?? input.finalMvSha256;
 
     ledger.attempts.push({
       attempt: attemptNo,
@@ -733,8 +748,8 @@ export async function ingestAvsReceipt(input: IngestAvsReceiptInput): Promise<In
   if (receipt.job_id !== job.job_id || receipt.project_id !== job.project_id || receipt.idempotency_key !== job.idempotency_key || receipt.render_mode !== job.render_mode) {
     throw new AvsReceiptIngestError("JOB_MISMATCH", "回执的 job_id、project_id、idempotency_key 或 render_mode 与渲染作业不一致", "只接入与当前作业严格匹配的回执。");
   }
-  if (job.render_mode === "code_motion" && receipt.paid !== false) {
-    throw new AvsReceiptIngestError("PAID_POLICY_VIOLATION", "code_motion 离线回执 paid 必须为 false", "检查付费门禁配置，禁止伪造零付费状态。");
+  if (receipt.paid !== false) {
+    throw new AvsReceiptIngestError("PAID_POLICY_VIOLATION", "AVS 离线回执 paid 必须为 false", "检查付费门禁配置，禁止伪造零付费状态。");
   }
 
   // P1-4: Verify timeline and normalized audio digests against REAL file bytes.
@@ -743,9 +758,14 @@ export async function ingestAvsReceipt(input: IngestAvsReceiptInput): Promise<In
   if (!existsSync(timelineFile)) {
     throw new AvsReceiptIngestError("TIMELINE_SHA_MISMATCH", `缺少真实 music_timeline 文件：${job.inputs.music_timeline.relpath}`, "先生成并保留真实时间轴文件再接入回执。");
   }
-  const actualTimelineSha = sha256Hex(readFileSync(timelineFile));
+  const timelineBytes = readFileSync(timelineFile);
+  const actualTimelineSha = sha256Hex(timelineBytes);
   if (actualTimelineSha !== input.timelineSha256 || job.inputs.music_timeline.sha256 !== actualTimelineSha) {
     throw new AvsReceiptIngestError("TIMELINE_SHA_MISMATCH", `timeline 文件字节摘要与声明不符：actual=${actualTimelineSha}，input=${input.timelineSha256}，job=${job.inputs.music_timeline.sha256}`, "重新执行 music-analyze 与 hybrid-render 保持摘要一致。");
+  }
+
+  if (canonicalJson(MusicTimelineV1.parse(JSON.parse(timelineBytes.toString("utf8")))) !== canonicalJson(timeline)) {
+    throw new AvsReceiptIngestError("TIMELINE_SHA_MISMATCH", "传入时间轴与落盘版本不一致", "从已核验的文件重新读取时间轴。");
   }
 
   const audioFile = resolveInsideAvsWorkspace(workspaceReal, job.inputs.audio.relpath, "audio");
@@ -820,6 +840,13 @@ export async function ingestAvsReceipt(input: IngestAvsReceiptInput): Promise<In
     timelineSha256: actualTimelineSha,
     audioSha256: actualAudioSha,
   });
+  if (job.render_mode !== "code_motion") {
+    assertAvsZeroPaidAdmission({ kind: "tool", params: { type_id: "tool.avs.hybrid_render", paid: false, render_mode: job.render_mode } }, job, workspaceReal);
+  }
+  const shotIds = new Set(job.shots.map(shot => shot.shot_id));
+  if (receipt.qa.rework_shots.some(item => !shotIds.has(item.shot_id))) {
+    throw new AvsReceiptIngestError("JOB_MISMATCH", "返工镜头不在本作业中", "核对镜头 ID。");
+  }
   const expectedKeys = Object.keys(expectedInputDigests).sort(compareUnicodeCodePoints);
   const actualDigests = receipt.reproducibility.input_digests;
   const actualKeys = Object.keys(actualDigests).sort(compareUnicodeCodePoints);
@@ -841,11 +868,12 @@ export async function ingestAvsReceipt(input: IngestAvsReceiptInput): Promise<In
       "拒绝接入输入摘要集合或哈希不匹配的回执；未写入任何素材或账本。",
     );
   }
-  const { plan_stamp: expectedPlanStamp } = computeExpectedAvsPlanStamp({
+  const expectedStamp = (role: "final_mv" | "clean_mv" | "shot_clip") => computeExpectedAvsPlanStamp({
+    role,
     jobSha256: expectedJobSha,
     timelineSha256: actualTimelineSha,
     inputDigests: expectedInputDigests,
-  });
+  }).plan_stamp;
 
   // Step 2: verify EVERY artifact exists on disk with exact size, real SHA-256, and verified MIME/magic BEFORE touching the database.
   const verifiedFiles: Array<{ artifact: RenderArtifactV1; absPath: string; bytes: Buffer; sha256: string; type_id: "video" | "image"; mime_type: string }> = [];
@@ -872,15 +900,20 @@ export async function ingestAvsReceipt(input: IngestAvsReceiptInput): Promise<In
   }
   const cleanMvEntry = verifiedFiles.find(item => item.artifact.role === "clean_mv");
 
-  // Bind receipt plan_stamp for final_mv, clean_mv (when present), and tagged shot_clips unconditionally (even if verifyMedia=false).
-  assertArtifactPlanStampMatchesExpected(finalMvEntry.artifact, expectedPlanStamp);
-  if (cleanMvEntry) {
-    assertArtifactPlanStampMatchesExpected(cleanMvEntry.artifact, expectedPlanStamp);
-  }
-  for (const entry of verifiedFiles) {
-    if (entry.artifact.role === "shot_clip" && typeof entry.artifact.plan_stamp === "string" && entry.artifact.plan_stamp.length > 0) {
-      assertArtifactPlanStampMatchesExpected(entry.artifact, expectedPlanStamp);
+  // A fast ingest may skip full decode, never role or container identity.
+  for (const { artifact, absPath } of verifiedFiles) {
+    const role = artifact.role;
+    if (role !== "final_mv" && role !== "clean_mv" && !(role === "shot_clip" && artifact.plan_stamp != null)) continue;
+    const stamp = expectedStamp(role);
+    assertArtifactPlanStampMatchesExpected(artifact, stamp);
+    if (role !== "shot_clip" && input.verifyMedia !== false) continue;
+    let comment: string | null;
+    try {
+      comment = (await probeMedia(absPath)).format_comment;
+    } catch {
+      throw new AvsReceiptIngestError("MEDIA_VERIFY_FAILED", "无法读取视频容器注释", "检查媒体文件完整性。");
     }
+    assertEmbeddedPlanStamp(artifact, comment, stamp);
   }
 
   // Step 3: deterministic mv-verify.ts full decode + embedded plan_stamp + real ffprobe cross-check (before DB writes).
@@ -914,22 +947,11 @@ export async function ingestAvsReceipt(input: IngestAvsReceiptInput): Promise<In
       }
     };
     const finalRes = await verifyOne(finalMvEntry);
-    assertEmbeddedPlanStamp(finalMvEntry.artifact, finalRes.probe.format_comment, expectedPlanStamp);
+    assertEmbeddedPlanStamp(finalMvEntry.artifact, finalRes.probe.format_comment, expectedStamp("final_mv"));
     assertMediaProbeMatchesFfprobe(receipt.media_probe, finalRes);
     const cleanRes = cleanMvEntry ? await verifyOne(cleanMvEntry) : null;
     if (cleanMvEntry && cleanRes) {
-      assertEmbeddedPlanStamp(cleanMvEntry.artifact, cleanRes.probe.format_comment, expectedPlanStamp);
-    }
-    for (const entry of verifiedFiles) {
-      if (entry.artifact.role === "shot_clip" && typeof entry.artifact.plan_stamp === "string" && entry.artifact.plan_stamp.length > 0) {
-        let clipComment: string | null;
-        try {
-          clipComment = (await probeMedia(entry.absPath)).format_comment;
-        } catch (error) {
-          throw new AvsReceiptIngestError("MEDIA_VERIFY_FAILED", `${entry.artifact.role}（${entry.artifact.relpath}）ffprobe 核验失败：${error instanceof Error ? error.message : String(error)}`, "检查视频文件完整性；未写入任何素材或账本。");
-        }
-        assertEmbeddedPlanStamp(entry.artifact, clipComment, expectedPlanStamp);
-      }
+      assertEmbeddedPlanStamp(cleanMvEntry.artifact, cleanRes.probe.format_comment, expectedStamp("clean_mv"));
     }
     verification = { final_mv: finalRes, clean_mv: cleanRes };
   }
@@ -944,6 +966,7 @@ export async function ingestAvsReceipt(input: IngestAvsReceiptInput): Promise<In
   const derivedFrom = [
     `timeline:${actualTimelineSha}`,
     `audio_normalized:${actualAudioSha}`,
+    ...job.assets.map(asset => "asset:" + asset.asset_id + ":" + asset.sha256),
     ...(timeline.lyrics.source_sha256 ? [`lyrics:${timeline.lyrics.source_sha256}`] : []),
   ];
   const artifactShaByShot = new Map<string, string>();
@@ -976,7 +999,9 @@ export async function ingestAvsReceipt(input: IngestAvsReceiptInput): Promise<In
         "SELECT material_id FROM materials_v2 WHERE sha256=? AND project_id=? AND mime_type=? AND metadata_json=? LIMIT 1",
       ).get(item.sha256, input.projectId, mime_type, JSON.stringify(metadata)) as { material_id: string } | undefined;
 
-      const material = input.runtime.registerMaterial({
+      // Several jobs can share identical thumbnail bytes. Reuse this exact descriptor
+      // instead of falling back to the first historical descriptor for the SHA.
+      const material = priorBySha ? input.runtime.getMaterialV2(priorBySha.material_id) : input.runtime.registerMaterial({
         type_id,
         mime_type,
         project_id: input.projectId,
@@ -1069,8 +1094,8 @@ export async function ingestAvsReceipt(input: IngestAvsReceiptInput): Promise<In
     const persistedByShot = new Map(persisted.map(rec => [rec.shot_id, rec]));
     for (const ledger of advanced.ledgers) {
       const prevRec = persistedByShot.get(ledger.shot_id);
-      const isShotReplay = prevRec?.latest_idempotency_key === job.idempotency_key;
-      if (isShotReplay) continue;
+      const isShotReplay = prevRec?.ledger.attempts.some(a => a.job_id === job.idempotency_key);
+      if (isShotReplay || ledger.attempts.at(-1)?.job_id !== job.idempotency_key) continue;
       const shotReworks = advanced.reworkByShot.get(ledger.shot_id) ?? [];
       upsert.run(
         input.projectId,

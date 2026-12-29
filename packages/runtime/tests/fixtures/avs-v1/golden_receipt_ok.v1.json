@@ -19,14 +19,14 @@
       "relpath": "outputs/golden_final.mp4",
       "size_bytes": 1788193,
       "sha256": "232ca12f252e98921ecd19b7c360348f49917c42551aff505eb2b9b93ecc6255",
-      "plan_stamp": "avs-hybrid-v1:c70fcd95350891bea107018087e3cda4de270f0f7d2b99a2388771883b095233"
+      "plan_stamp": "avs-hybrid-v1:8b930830e4c45e19dbb547f70550d42251aae78a8c76748179890ecfd7992651"
     },
     {
       "role": "clean_mv",
       "relpath": "outputs/golden_clean.mp4",
       "size_bytes": 1707374,
       "sha256": "bced6748f4c59e774d9adca0fcd92796fcfe8bc157206475231f3de338244511",
-      "plan_stamp": "avs-hybrid-v1:c70fcd95350891bea107018087e3cda4de270f0f7d2b99a2388771883b095233"
+      "plan_stamp": "avs-hybrid-v1:833eba44bd7a082ed769a60e57065c84fe4498eec5c5cb6f78cce7583bab9f17"
     },
     {
       "role": "preview_thumbnail",

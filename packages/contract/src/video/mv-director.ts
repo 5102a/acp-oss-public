@@ -1,7 +1,10 @@
 import { mvVocalCastIssue } from "./mv-vocal-cast.ts";
+import { SeedanceClip, type MvRenderStrategy } from "./seedance.ts";
 import { z } from "zod";
 import {
   AVS_DEFAULT_FPS,
+  AVS_BEAT_CUT_SYNC_THRESHOLD_MS,
+  type AvsRenderMode,
   AVS_HYBRID_RENDER_JOB_SCHEMA,
   AVS_RESOLUTION_BY_ASPECT,
   AVS_SAMPLE_RATE_HZ,
@@ -241,7 +244,7 @@ export const AVS_DEFAULT_QA_POLICY: Readonly<HybridRenderQaPolicyV1> = {
   cleanup_temp_cache: true,
 };
 
-/** Compiles an AVS `music_timeline.v1` directly into a validated zero-paid `hybrid_render_job.v1` (Phase 1 `code_motion`). */
+/** Compiles an AVS `music_timeline.v1` directly into a validated zero-paid `hybrid_render_job.v1`. */
 export function buildHybridRenderJobFromTimeline(input: {
   job_id: string;
   project_id?: string;
@@ -256,7 +259,11 @@ export function buildHybridRenderJobFromTimeline(input: {
   preview_thumbnail_relpath?: string;
   preview_sheet_relpath?: string;
   assets?: HybridRenderAssetEntryV1[];
+  render_mode?: AvsRenderMode;
+  clips?: readonly SeedanceClip[];
+  section_strategies?: Partial<Record<AvsSectionLabel, MvRenderStrategy>>;
   shot_overrides?: Readonly<Record<string, {
+    render_strategy?: MvRenderStrategy;
     template_id?: AvsTemplateId;
     template_version?: string;
     params?: AvsTemplateParams;
@@ -271,19 +278,56 @@ export function buildHybridRenderJobFromTimeline(input: {
   const rawFps = input.fps ?? input.timeline.timing.fps;
   const fps: AvsFps = rawFps === 30 ? 30 : AVS_DEFAULT_FPS;
   const resolution = AVS_RESOLUTION_BY_ASPECT[input.aspect_preset];
-  const totalFrames = input.timeline.timing.total_frames;
-
-  // Build contiguous frame boundaries from sections covering the full timeline.
+  const mode = input.render_mode ?? "code_motion";
+  const assets = [...input.assets ?? []];
+  const clips = new Map<string, SeedanceClip>();
+  for (const raw of input.clips ?? []) {
+    const clip = SeedanceClip.parse(raw);
+    if (clips.has(clip.shot_id)) throw new RangeError("重复的镜头片段 " + clip.shot_id);
+    clips.set(clip.shot_id, clip);
+  }
   const sections = input.timeline.sections;
+  const totalFrames = Math.round(input.timeline.timing.total_frames * fps / input.timeline.timing.fps);
+  const tolerance = input.qa_policy?.max_cut_beat_offset_ms ?? AVS_BEAT_CUT_SYNC_THRESHOLD_MS;
+  if (mode !== "code_motion" && tolerance > AVS_BEAT_CUT_SYNC_THRESHOLD_MS) throw new RangeError("切点容差不得超过 80ms");
+  // Use the output grid for all cuts. Keep an in-tolerance cut, otherwise snap to the
+  // closest representable beat without collapsing the previous or the next shot.
+  let boundary = 0;
   const shots = sections.map((section, index) => {
     const shotId = `S${String(index + 1).padStart(2, "0")}`;
-    const startFrame = index === 0 ? 0 : Math.min(totalFrames - 1, sections[index - 1]!.end_frame);
-    const endFrame = index === sections.length - 1 ? totalFrames : Math.max(startFrame + 1, Math.min(totalFrames, section.end_frame));
+    const startFrame = boundary;
+    const last = index === sections.length - 1;
+    let endFrame = last ? totalFrames : Math.round(section.end_frame * fps / input.timeline.timing.fps);
+    if (!last && mode !== "code_motion") {
+      const cut = endFrame * 1000 / fps;
+      const beat = input.timeline.beats.reduce<number | undefined>((best, b) =>
+        best == null || Math.abs(b.time_ms - cut) < Math.abs(best - cut) ? b.time_ms : best, undefined);
+      if (beat === undefined) throw new RangeError("缺少对齐切点的拍点");
+      if (Math.abs(beat - cut) > tolerance) endFrame = Math.round(beat * fps / 1000);
+      if (Math.abs(beat - endFrame * 1000 / fps) > tolerance) throw new RangeError("无法在目标帧率内对齐拍点");
+    }
+    if (endFrame <= startFrame || (!last && endFrame >= totalFrames)) throw new RangeError("乐段无法形成连续镜头");
+    boundary = endFrame;
     const startMs = Math.round((startFrame * 1000) / fps);
     const endMs = index === sections.length - 1 ? input.timeline.audio.duration_ms : Math.max(startMs + 1, Math.round((endFrame * 1000) / fps));
     const hasLyrics = input.timeline.lyrics.lines.some(line => line.start_ms < endMs && line.end_ms > startMs);
     const auto = selectAvsTemplateForSection({ label: section.label, index, mean_energy: section.mean_energy, hasLyrics });
     const override = input.shot_overrides?.[shotId];
+    const configured = override?.render_strategy ?? input.section_strategies?.[section.label];
+    const strategy = configured ?? (mode === "hybrid_composite" ? (section.label === "chorus" ? "ai_video" : "code_motion") : mode);
+    if (mode !== "hybrid_composite" && strategy !== mode) throw new RangeError("渲染模式与镜头策略不符 " + shotId);
+    if (strategy === "ai_video") {
+      const clip = clips.get(shotId);
+      if (!clip) throw new RangeError("缺少本地片段 " + shotId);
+      assets.push({ kind: "video", asset_id: clip.asset_id, relpath: clip.relpath, sha256: clip.sha256, source_tag: "offline_mock" });
+      return {
+        shot_id: shotId, kind: "prerendered_clip" as const, asset_id: clip.asset_id,
+        timing: { mode: "frames" as const, start_frame: startFrame, end_frame: endFrame },
+        fit: "cover" as const, in_frame: 0, out_frame: clip.frames, speed: 1, mute_source_audio: true,
+        loop_policy: clip.frames * fps < (endFrame - startFrame) * clip.fps ? "loop" as const : "once" as const,
+        transition_in: { kind: "cut" as const, frames: 0 },
+      };
+    }
     const seed = override?.seed ?? override?.params?.seed ?? auto.seed;
     const baseParams: AvsTemplateParams = override?.params
       ? { ...override.params, grain: override.params.grain ?? 0.0, seed }
@@ -307,6 +351,11 @@ export function buildHybridRenderJobFromTimeline(input: {
       transition_in: { kind: "cut" as const, frames: 0 },
     };
   });
+
+  if (new Set(assets.map(a => a.asset_id)).size !== assets.length) throw new RangeError("重复的资产 ID");
+  if (mode === "hybrid_composite" && new Set(shots.map(shot => shot.kind)).size !== 2) {
+    throw new RangeError("混合模式须同时包含模板和本地片段");
+  }
 
   const hasLyricsTrack = input.timeline.lyrics.source_format !== "none";
   const overlayEnabled = input.lyrics_overlay_enabled ?? hasLyricsTrack;
@@ -339,7 +388,7 @@ export function buildHybridRenderJobFromTimeline(input: {
     job_id: input.job_id,
     project_id: input.project_id ?? "acp_avs_project",
     idempotency_key: input.idempotency_key,
-    render_mode: "code_motion",
+    render_mode: mode,
     paid: false,
     inputs: {
       audio: {
@@ -368,7 +417,7 @@ export function buildHybridRenderJobFromTimeline(input: {
       ...(input.preview_thumbnail_relpath ? { preview_thumbnail_relpath: input.preview_thumbnail_relpath } : {}),
       ...(input.preview_sheet_relpath ? { preview_sheet_relpath: input.preview_sheet_relpath } : {}),
     },
-    assets: input.assets ?? [],
+    assets,
     shots,
     lyrics_overlay: lyricsOverlay,
     qa_policy: {

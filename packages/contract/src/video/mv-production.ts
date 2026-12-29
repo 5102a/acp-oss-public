@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { AvsRenderMode, AvsSectionLabel, AvsTemplateId, AvsTemplateParams, RenderQaReportV1 } from "./avs-contract-v1.ts";
+import { MvRenderStrategy } from "./seedance.ts";
+import { AvsSafeId, AvsRenderMode, AvsSectionLabel, AvsTemplateId, AvsTemplateParams, RenderQaReportV1 } from "./avs-contract-v1.ts";
 import { MVExternalSourceLock, MVLipSyncMode } from "./mv-external-music.ts";
 import { MvPreflightReview } from "./mv-preflight.ts";
 import { MVAspectRatio, MVShotId, MVShotRoute, MvProductionPreparation, MvShotAssets, MvShotConnection, type MVDirectionPlanV2 } from "./mv-direction.ts";
@@ -155,7 +156,10 @@ export const MvStoryboardShot = z.object({
   /** Somebody is on screen in this shot (optional so older pushes still parse; unknown = no no_person warning). */
   has_person: z.boolean().optional(),
   assets: MvShotAssets.optional(),
-  /** Optional AVS code-motion metadata (present on `route === "avs_code_motion"` shots). */
+  /** Source of the frozen offline shot. Legacy templates omit kind. */
+  kind: z.enum(["template", "prerendered_clip"]).optional(),
+  asset_id: AvsSafeId.optional(),
+  render_strategy: MvRenderStrategy.optional(),
   route: MVShotRoute.optional(),
   template_id: AvsTemplateId.optional(),
   template_params: AvsTemplateParams.optional(),
@@ -203,8 +207,25 @@ const PutMvStoryboardInputShape = z.object({
 
 /** The agent pushes the frozen plan; the Runtime computes the estimate from history and stores both for the user to confirm on the page. */
 export const PutMvStoryboardInput = PutMvStoryboardInputShape.superRefine((input, ctx) => {
-  const isCodeMotion = input.render_mode === "code_motion" || input.execution_backend === "avs_local";
-  if (!isCodeMotion) {
+  const isOffline = input.render_mode === "code_motion" || input.execution_backend === "avs_local";
+  if (isOffline) {
+    if (input.site || input.runninghub_workflow_id || input.execution_backend && input.execution_backend !== "avs_local") {
+      ctx.addIssue({ code: "custom", path: ["execution_backend"], message: "本地分镜不能混用云端工作流" });
+    }
+    const kinds = new Set(input.shots.map(shot => shot.kind ?? "template"));
+    if (input.render_mode === "hybrid_composite" ? kinds.size !== 2 :
+        kinds.size !== 1 || !kinds.has(input.render_mode === "ai_video" ? "prerendered_clip" : "template")) {
+      ctx.addIssue({ code: "custom", path: ["shots"], message: "镜头来源与离线模式不匹配" });
+    }
+    for (const [i, shot] of input.shots.entries()) {
+      const clip = shot.kind === "prerendered_clip";
+      if ((clip ? !shot.asset_id || shot.template_id !== undefined || shot.template_params !== undefined :
+           shot.asset_id !== undefined || input.render_mode === "hybrid_composite" && !shot.template_id) ||
+          (shot.render_strategy && shot.render_strategy !== (clip ? "ai_video" : "code_motion"))) {
+        ctx.addIssue({ code: "custom", path: ["shots", i], message: "请核对镜头来源、素材和模板 ID" });
+      }
+    }
+  } else {
     if (!input.site) ctx.addIssue({ code: "custom", path: ["site"], message: "云端 H3/RunningHub 分镜必须指定 site" });
     if (!input.runninghub_workflow_id) ctx.addIssue({ code: "custom", path: ["runninghub_workflow_id"], message: "云端 H3/RunningHub 分镜必须指定 runninghub_workflow_id" });
   }
@@ -247,11 +268,11 @@ export type MvStoryboardConfirmation = z.infer<typeof MvStoryboardConfirmation>;
  * The user's per-shot changes to a pushed storyboard (the lip-sync toggle and a note per shot). They do not change the frozen plan: the agent replans the changed shots
  * (a new plan version, new estimate), pushes it, and the edits read `applied`. Edits made against an older storyboard read `stale`.
  */
-export const MvStoryboardShotEdit = z.object({ shot_id: MVShotId, lip_sync: z.boolean().optional(), note: z.string().trim().min(1).max(500).optional(),
+export const MvStoryboardShotEdit = z.object({ shot_id: MVShotId, render_strategy: MvRenderStrategy.optional(), lip_sync: z.boolean().optional(), note: z.string().trim().min(1).max(500).optional(),
   person_asset_id: id.nullable().optional(), scene_asset_id: id.optional(), regenerate_frame: z.literal(true).optional(), regenerate_video: z.literal(true).optional(),
   supporting_person_asset_ids: z.array(id).max(2).refine(ids => new Set(ids).size === ids.length, "配角不可重复").optional(),
   template_id: AvsTemplateId.optional(), template_params: AvsTemplateParams.optional(), seed: z.number().int().nonnegative().optional(),
-}).strict().refine(value => value.lip_sync !== undefined || value.note !== undefined || value.person_asset_id !== undefined || value.supporting_person_asset_ids !== undefined || value.scene_asset_id !== undefined || value.regenerate_frame || value.regenerate_video || value.template_id !== undefined || value.template_params !== undefined || value.seed !== undefined, "每条修改至少指定一项内容");
+}).strict().refine(value => value.render_strategy !== undefined || value.lip_sync !== undefined || value.note !== undefined || value.person_asset_id !== undefined || value.supporting_person_asset_ids !== undefined || value.scene_asset_id !== undefined || value.regenerate_frame || value.regenerate_video || value.template_id !== undefined || value.template_params !== undefined || value.seed !== undefined, "每条修改至少指定一项内容");
 export type MvStoryboardShotEdit = z.infer<typeof MvStoryboardShotEdit>;
 export function mvUnappliedVisualEdits(edits: readonly MvStoryboardShotEdit[], shots: ReadonlyArray<Pick<MvStoryboardShot, "id" | "assets" | "video_revision">>, previous?: ReadonlyArray<Pick<MvStoryboardShot, "id" | "video_revision">>): string[] {
   const byId = new Map(shots.map(shot => [shot.id, shot]));

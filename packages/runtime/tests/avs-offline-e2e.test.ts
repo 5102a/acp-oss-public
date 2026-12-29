@@ -31,7 +31,7 @@ import {
 } from "../src/features/video/execution/avs-receipt-ingest.ts";
 import { probeMedia, verifyRenderedVideo } from "../src/features/video/media/mv-verify.ts";
 import { MvPipelineService } from "../src/features/video/services/mv-pipeline-service.ts";
-import { buildEditsInput, buildMvWizardModel, isDirty, mvCoins } from "../../../apps/web/src/features/sop-wizard/mv/mv-wizard-model.ts";
+import { buildEditsInput, buildMvWizardModel, isDirty, mvCoins, offlineMode, strategiesForMode } from "../../../apps/web/src/features/sop-wizard/mv/mv-wizard-model.ts";
 import { validateAgainstDraft202012 } from "./helpers/json-schema-2020-12.ts";
 
 const FIXTURES_DIR = join(dirname(fileURLToPath(import.meta.url)), "fixtures/avs-v1");
@@ -227,10 +227,11 @@ test("computeExpectedAvsPlanStamp matches AVS golden vector, assets[], and non-A
   const goldenTimelineSha = "30a0224df0b5a0f0c9d3677c9c86d66cb655bff94d07a4c0e10290e0c0b20eac";
   const goldenAudioSha = "05045248105521fdf69ef14b62791b7a9f3b862e5e1a35daa46eae142b16fde7";
   const expectedGoldenCanon =
-    '{"digests":{"audio":"05045248105521fdf69ef14b62791b7a9f3b862e5e1a35daa46eae142b16fde7","job":"0b01dfb0e9ded7fcdd1a4e66908123970d860857b1f2c2a08adeb9389b72164d","music_timeline":"30a0224df0b5a0f0c9d3677c9c86d66cb655bff94d07a4c0e10290e0c0b20eac"},"job":"0b01dfb0e9ded7fcdd1a4e66908123970d860857b1f2c2a08adeb9389b72164d","timeline":"30a0224df0b5a0f0c9d3677c9c86d66cb655bff94d07a4c0e10290e0c0b20eac"}';
-  const expectedGoldenStamp = "avs-hybrid-v1:c70fcd95350891bea107018087e3cda4de270f0f7d2b99a2388771883b095233";
+    '{"digests":{"audio":"05045248105521fdf69ef14b62791b7a9f3b862e5e1a35daa46eae142b16fde7","job":"0b01dfb0e9ded7fcdd1a4e66908123970d860857b1f2c2a08adeb9389b72164d","music_timeline":"30a0224df0b5a0f0c9d3677c9c86d66cb655bff94d07a4c0e10290e0c0b20eac"},"job":"0b01dfb0e9ded7fcdd1a4e66908123970d860857b1f2c2a08adeb9389b72164d","role":"final_mv","timeline":"30a0224df0b5a0f0c9d3677c9c86d66cb655bff94d07a4c0e10290e0c0b20eac"}';
+  const expectedGoldenStamp = "avs-hybrid-v1:8b930830e4c45e19dbb547f70550d42251aae78a8c76748179890ecfd7992651";
 
   const golden = computeExpectedAvsPlanStamp({
+    role: "final_mv",
     jobSha256: goldenJobSha,
     timelineSha256: goldenTimelineSha,
     inputDigests: {
@@ -242,9 +243,15 @@ test("computeExpectedAvsPlanStamp matches AVS golden vector, assets[], and non-A
   assert.equal(golden.canonical_json, expectedGoldenCanon);
   assert.equal(golden.canonical_json.endsWith("\n"), false);
   assert.equal(golden.plan_stamp, expectedGoldenStamp);
+  const clean = computeExpectedAvsPlanStamp({
+    role: "clean_mv", jobSha256: goldenJobSha, timelineSha256: goldenTimelineSha,
+    inputDigests: { music_timeline: goldenTimelineSha, job: goldenJobSha, audio: goldenAudioSha },
+  });
+  assert.equal(clean.plan_stamp, "avs-hybrid-v1:833eba44bd7a082ed769a60e57065c84fe4498eec5c5cb6f78cce7583bab9f17");
 
   // Non-ASCII keys/values (\uxxxx lowercase escaping + Unicode code point sort: U+1F3B5 > U+FF5A)
   const nonAscii = computeExpectedAvsPlanStamp({
+    role: "final_mv",
     jobSha256: goldenJobSha,
     timelineSha256: goldenTimelineSha,
     inputDigests: {
@@ -257,11 +264,12 @@ test("computeExpectedAvsPlanStamp matches AVS golden vector, assets[], and non-A
     },
   });
   const expectedNonAsciiCanon =
-    '{"digests":{"asset:\\u5c01\\u9762\\ud83c\\udfb5":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","asset:\\uff5a":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","asset:\\ud83c\\udfb5":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","audio":"05045248105521fdf69ef14b62791b7a9f3b862e5e1a35daa46eae142b16fde7","job":"0b01dfb0e9ded7fcdd1a4e66908123970d860857b1f2c2a08adeb9389b72164d","music_timeline":"30a0224df0b5a0f0c9d3677c9c86d66cb655bff94d07a4c0e10290e0c0b20eac"},"job":"0b01dfb0e9ded7fcdd1a4e66908123970d860857b1f2c2a08adeb9389b72164d","timeline":"30a0224df0b5a0f0c9d3677c9c86d66cb655bff94d07a4c0e10290e0c0b20eac"}';
+    '{"digests":{"asset:\\u5c01\\u9762\\ud83c\\udfb5":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","asset:\\uff5a":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","asset:\\ud83c\\udfb5":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","audio":"05045248105521fdf69ef14b62791b7a9f3b862e5e1a35daa46eae142b16fde7","job":"0b01dfb0e9ded7fcdd1a4e66908123970d860857b1f2c2a08adeb9389b72164d","music_timeline":"30a0224df0b5a0f0c9d3677c9c86d66cb655bff94d07a4c0e10290e0c0b20eac"},"job":"0b01dfb0e9ded7fcdd1a4e66908123970d860857b1f2c2a08adeb9389b72164d","role":"final_mv","timeline":"30a0224df0b5a0f0c9d3677c9c86d66cb655bff94d07a4c0e10290e0c0b20eac"}';
   assert.equal(nonAscii.canonical_json, expectedNonAsciiCanon);
-  assert.equal(nonAscii.plan_stamp, "avs-hybrid-v1:e8416b5607acd1fa4c746580d99bb3b0cc8e5823348c62fc923c3a14d8776539");
+  assert.equal(nonAscii.plan_stamp, "avs-hybrid-v1:8459eba091bb58b6f79910df602ab430f99c4d9f988e407a951a8d83abf0866a");
 
   const nonAsciiVal = computeExpectedAvsPlanStamp({
+    role: "final_mv",
     jobSha256: goldenJobSha,
     timelineSha256: goldenTimelineSha,
     inputDigests: {
@@ -277,6 +285,7 @@ test("computeExpectedAvsPlanStamp matches AVS golden vector, assets[], and non-A
   // golden_receipt_needs_review.v1.json cross-check
   const goldenReviewReceipt = JSON.parse(readFileSync(join(FIXTURES_DIR, "golden_receipt_needs_review.v1.json"), "utf8")) as any;
   const reviewComputed = computeExpectedAvsPlanStamp({
+    role: "final_mv",
     jobSha256: goldenReviewReceipt.input_job_sha256,
     timelineSha256: goldenReviewReceipt.timeline_sha256,
     inputDigests: goldenReviewReceipt.reproducibility.input_digests,
@@ -452,13 +461,15 @@ test("offline E2E: authoritative schemas, P1-3/P1-4 tamper checks, P1-5 cross-re
       timelineSha256: analyzed.timeline_sha256,
       audioSha256: normSha,
     });
-    const okPlanStamp = computeExpectedAvsPlanStamp({
+    const okPlanStampInput = {
       jobSha256: jobSha,
       timelineSha256: analyzed.timeline_sha256,
       inputDigests: okDigests,
-    }).plan_stamp;
+    };
+    const okPlanStamp = computeExpectedAvsPlanStamp({ ...okPlanStampInput, role: "final_mv" }).plan_stamp;
+    const okCleanStamp = computeExpectedAvsPlanStamp({ ...okPlanStampInput, role: "clean_mv" }).plan_stamp;
     const jobFinalBytes = remuxMp4WithComment(fx.finalMp4Path, join(workspace, "outputs/final_stamped.mp4"), okPlanStamp);
-    const jobCleanBytes = remuxMp4WithComment(fx.cleanMp4Path, join(workspace, "outputs/clean_stamped.mp4"), okPlanStamp);
+    const jobCleanBytes = remuxMp4WithComment(fx.cleanMp4Path, join(workspace, "outputs/clean_stamped.mp4"), okCleanStamp);
     writeFileSync(fx.finalMp4Path, jobFinalBytes);
     writeFileSync(fx.cleanMp4Path, jobCleanBytes);
     const jobFinalSha = sha256Hex(jobFinalBytes);
@@ -472,6 +483,7 @@ test("offline E2E: authoritative schemas, P1-3/P1-4 tamper checks, P1-5 cross-re
       jobBytesSha = jobSha,
       opts?: {
         planStamp?: string;
+        cleanStamp?: string;
         finalBuf?: Buffer;
         cleanBuf?: Buffer;
         thumbRel?: string;
@@ -521,7 +533,7 @@ test("offline E2E: authoritative schemas, P1-3/P1-4 tamper checks, P1-5 cross-re
             relpath: jobObj.output_spec.clean_output_relpath ?? "outputs/clean.mp4",
             size_bytes: cBuf.byteLength,
             sha256: sha256Hex(cBuf),
-            plan_stamp: stamp,
+            plan_stamp: opts?.cleanStamp ?? okCleanStamp,
           },
           fileEntry("preview_thumbnail", tRel, tBuf),
           fileEntry("contact_sheet", sRel, sBuf),
@@ -742,7 +754,7 @@ test("offline E2E: authoritative schemas, P1-3/P1-4 tamper checks, P1-5 cross-re
     const jobReviewText = JSON.stringify(jobReview, null, 2);
     const jobReviewSha = sha256Hex(jobReviewText);
     writeFileSync(join(workspace, "work/job_review.json"), jobReviewText);
-    const reviewPlanStamp = computeExpectedAvsPlanStamp({
+    const reviewPlanStampInput = {
       jobSha256: jobReviewSha,
       timelineSha256: analyzed.timeline_sha256,
       inputDigests: computeExpectedAvsInputDigests({
@@ -752,13 +764,16 @@ test("offline E2E: authoritative schemas, P1-3/P1-4 tamper checks, P1-5 cross-re
         timelineSha256: analyzed.timeline_sha256,
         audioSha256: normSha,
       }),
-    }).plan_stamp;
+    };
+    const reviewPlanStamp = computeExpectedAvsPlanStamp({ ...reviewPlanStampInput, role: "final_mv" }).plan_stamp;
+    const reviewCleanStamp = computeExpectedAvsPlanStamp({ ...reviewPlanStampInput, role: "clean_mv" }).plan_stamp;
     const reviewFinalBytes = remuxMp4WithComment(fx.finalMp4Path, join(workspace, "outputs/review_final.mp4"), reviewPlanStamp);
-    const reviewCleanBytes = remuxMp4WithComment(fx.cleanMp4Path, join(workspace, "outputs/review_clean.mp4"), reviewPlanStamp);
+    const reviewCleanBytes = remuxMp4WithComment(fx.cleanMp4Path, join(workspace, "outputs/review_clean.mp4"), reviewCleanStamp);
     const reviewThumbBytes = makeSolidJpeg(join(workspace, "outputs/review_final_thumb.jpg"), "0x553311");
     const reviewSheetBytes = makeSolidJpeg(join(workspace, "outputs/review_final_contact_sheet.jpg"), "0x113355");
     const reviewReceipt = makeReceipt(2, jobReview, jobReviewSha, {
       planStamp: reviewPlanStamp,
+      cleanStamp: reviewCleanStamp,
       finalBuf: reviewFinalBytes,
       cleanBuf: reviewCleanBytes,
       thumbRel: "outputs/review_final_thumb.jpg",
@@ -1027,6 +1042,46 @@ test("offline E2E: authoritative schemas, P1-3/P1-4 tamper checks, P1-5 cross-re
     assert.equal(aspectAfter.render_mode, "code_motion");
     assert.equal(aspectAfter.execution_backend, "avs_local");
     assert.equal(aspectAfter.lip_sync_mode, "ambient");
+
+    // The wizard uses the existing human edit/replan boundary. A changed selector
+    // cannot silently authorize a different source or apply an unchanged plan.
+    const modeDraft = (board: typeof sb, mode: "ai_video" | "hybrid_composite" | "code_motion") =>
+      Object.fromEntries(Object.entries(strategiesForMode(board.shots, mode)).map(([id, render_strategy]) => [id, { render_strategy }]));
+    const fresh = mvService.putStoryboard(songRow.song_id, "9x16", {
+      ...storyboardInput, plan_digest: "d".repeat(64), plan_version: 3,
+    });
+    const mixed = modeDraft(fresh, "hybrid_composite");
+    const edit = buildEditsInput({ storyboard: fresh, edits: null, draft: {}, draft_templates: mixed });
+    assert.deepEqual(edit.shots, [{ shot_id: "S02", render_strategy: "ai_video" }]);
+    const saved = mvService.putStoryboardEdits(songRow.song_id, "9x16", edit);
+    assert.equal(saved.shots[0]?.render_strategy, "ai_video");
+    const pending = buildMvWizardModel({ aspect: aspectAfter, storyboard: fresh, edits: saved, draft: {} });
+    assert.equal(pending.can_confirm_storyboard, false);
+    assert.throws(() => mvService.confirmStoryboard(songRow.song_id, "9x16", { plan_digest: fresh.plan_digest, estimate_digest: fresh.estimate_digest }));
+    assert.throws(() => mvService.putStoryboard(songRow.song_id, "9x16", { ...storyboardInput, plan_digest: "e".repeat(64), plan_version: 4 }));
+    const asClip = (s: typeof storyboardInput.shots[number]) => ({
+      ...s, kind: "prerendered_clip", asset_id: "clip_" + s.id, render_strategy: "ai_video",
+      route: undefined, template_id: undefined, template_params: undefined, seed: undefined,
+    });
+    const hybrid = mvService.putStoryboard(songRow.song_id, "9x16", {
+      ...storyboardInput, render_mode: "hybrid_composite", plan_digest: "e".repeat(64), plan_version: 4,
+      shots: [storyboardInput.shots[0], asClip(storyboardInput.shots[1]!)],
+    });
+    assert.equal(offlineMode(hybrid), "hybrid_composite");
+    assert.equal(hybrid.shots[1]!.asset_id, "clip_S02");
+    const allAi = buildEditsInput({ storyboard: hybrid, edits: null, draft: {}, draft_templates: modeDraft(hybrid, "ai_video") });
+    assert.deepEqual(allAi.shots, [{ shot_id: "S01", render_strategy: "ai_video" }]);
+    mvService.putStoryboardEdits(songRow.song_id, "9x16", allAi);
+    const ai = mvService.putStoryboard(songRow.song_id, "9x16", {
+      ...storyboardInput, render_mode: "ai_video", plan_digest: "f".repeat(64), plan_version: 5,
+      shots: storyboardInput.shots.map(asClip),
+    });
+    assert.equal(offlineMode(ai), "ai_video");
+    assert.equal(ai.estimate.total.expected_coins, 0);
+    assert.deepEqual(buildEditsInput({ storyboard: ai, edits: null, draft: {}, draft_templates: modeDraft(ai, "code_motion") }).shots,
+      ai.shots.map(s => ({ shot_id: s.id, render_strategy: "code_motion" })));
+    mvService.confirmStoryboard(songRow.song_id, "9x16", { plan_digest: ai.plan_digest, estimate_digest: ai.estimate_digest });
+    assert.equal(mvService.pipeline(songRow.song_id).aspects.find(a => a.aspect === "9:16")!.paid, false);
   } finally {
     store.close();
     rmSync(root, { recursive: true, force: true });
@@ -1137,12 +1192,15 @@ test("adversarial ingest closure: output_spec binding, embedded plan_stamp, P1-3
         timelineSha256: timelineSha,
         audioSha256: normSha,
       });
-      const planStamp = computeExpectedAvsPlanStamp({
+      const planStampInput = {
         jobSha256: sha,
         timelineSha256: timelineSha,
         inputDigests: digests,
-      }).plan_stamp;
-      return { relpath, sha, digests, planStamp };
+      };
+      const planStamp = computeExpectedAvsPlanStamp({ ...planStampInput, role: "final_mv" }).plan_stamp;
+      const cleanStamp = computeExpectedAvsPlanStamp({ ...planStampInput, role: "clean_mv" }).plan_stamp;
+      const clipStamp = computeExpectedAvsPlanStamp({ ...planStampInput, role: "shot_clip" }).plan_stamp;
+      return { relpath, sha, digests, planStamp, cleanStamp, clipStamp };
     };
 
     const baseJob = buildHybridRenderJobFromTimeline({
@@ -1168,7 +1226,7 @@ test("adversarial ingest closure: output_spec binding, embedded plan_stamp, P1-3
     const fullJobSha = fullMeta.sha;
     const fullPlanStamp = fullMeta.planStamp;
     const fullFinalBytes = remuxMp4WithComment(fx.finalMp4Path, join(workspace, "outputs/final.mp4"), fullPlanStamp);
-    const fullCleanBytes = remuxMp4WithComment(fx.cleanMp4Path, join(workspace, "outputs/clean.mp4"), fullPlanStamp);
+    const fullCleanBytes = remuxMp4WithComment(fx.cleanMp4Path, join(workspace, "outputs/clean.mp4"), fullMeta.cleanStamp);
     const derivedThumbBytes = makeSolidJpeg(join(workspace, "outputs/final_thumb.jpg"), "0x772211");
     const derivedSheetBytes = makeSolidJpeg(join(workspace, "outputs/final_contact_sheet.jpg"), "0x114477");
 
@@ -1249,7 +1307,7 @@ test("adversarial ingest closure: output_spec binding, embedded plan_stamp, P1-3
     };
     const filmCMeta = writeJobWithStamp("work/job_film_c.json", jobFilmC);
     const filmCBytes = remuxMp4WithComment(fx.finalMp4Path, join(workspace, "outputs/film_c_samepath.mp4"), filmCMeta.planStamp);
-    const filmCCleanBytes = remuxMp4WithComment(fx.cleanMp4Path, join(workspace, "outputs/clean_c_samepath.mp4"), filmCMeta.planStamp);
+    const filmCCleanBytes = remuxMp4WithComment(fx.cleanMp4Path, join(workspace, "outputs/clean_c_samepath.mp4"), filmCMeta.cleanStamp);
     assert.notEqual(filmCMeta.planStamp, fullPlanStamp);
 
     const makeOkReceipt = (jobObj: typeof fullJob | typeof noCleanNoSheetJob, jobSha: string, artifacts: any[], inputDigests?: Record<string, string>) => ({
@@ -1332,7 +1390,7 @@ test("adversarial ingest closure: output_spec binding, embedded plan_stamp, P1-3
 
     const fullArtifacts = [
       fileEntry("final_mv", "outputs/final.mp4", fullFinalBytes, { plan_stamp: fullPlanStamp }),
-      fileEntry("clean_mv", "outputs/clean.mp4", fullCleanBytes, { plan_stamp: fullPlanStamp }),
+      fileEntry("clean_mv", "outputs/clean.mp4", fullCleanBytes, { plan_stamp: fullMeta.cleanStamp }),
       fileEntry("contact_sheet", "outputs/sheet.png", sheetPngBytes),
       fileEntry("preview_thumbnail", "outputs/final_thumb.jpg", derivedThumbBytes),
     ];
@@ -1343,6 +1401,29 @@ test("adversarial ingest closure: output_spec binding, embedded plan_stamp, P1-3
       ledgers: Number((store.db.prepare("SELECT COUNT(*) n FROM mv_shot_ledgers WHERE project_id=?").get(project.project_id) as { n: number }).n),
     });
     assert.deepEqual(countRows(), { mats: 0, lins: 0, ledgers: 0 });
+
+    for (const swap of [false, true]) {
+      for (const syncStamp of [false, true]) {
+        const attack = (swap ? "X2" : "X1") + (syncStamp ? " synchronized" : " original");
+        writeFileSync(join(workspace, "outputs/final.mp4"), fullCleanBytes);
+        if (swap) writeFileSync(join(workspace, "outputs/clean.mp4"), fullFinalBytes);
+        const artifacts = [
+          fileEntry("final_mv", "outputs/final.mp4", fullCleanBytes, { plan_stamp: syncStamp ? fullMeta.cleanStamp : fullPlanStamp }),
+          fileEntry("clean_mv", "outputs/clean.mp4", swap ? fullFinalBytes : fullCleanBytes, { plan_stamp: swap && syncStamp ? fullPlanStamp : fullMeta.cleanStamp }),
+          ...fullArtifacts.slice(2),
+        ];
+        for (const verifyMedia of [true, false]) {
+          await assert.rejects(ingestAvsReceipt({
+            runtime, projectId: project.project_id, workspaceDir: workspace, runTag: "adv_roles",
+            jobRelpath: fullMeta.relpath, timeline, timelineSha256: timelineSha, cliExitCode: 0, verifyMedia,
+            receiptRaw: makeOkReceipt(fullJob, fullJobSha, artifacts),
+          }), (err: unknown) => err instanceof AvsReceiptIngestError && err.reason === "PLAN_STAMP_MISMATCH", attack);
+          assert.deepEqual(countRows(), { mats: 0, lins: 0, ledgers: 0 }, attack);
+        }
+        writeFileSync(join(workspace, "outputs/final.mp4"), fullFinalBytes);
+        writeFileSync(join(workspace, "outputs/clean.mp4"), fullCleanBytes);
+      }
+    }
 
     const advCases: Array<{
       name: string;
@@ -1376,7 +1457,7 @@ test("adversarial ingest closure: output_spec binding, embedded plan_stamp, P1-3
         jobRelpath: "work/full_job.json",
         receipt: makeOkReceipt(fullJob, fullJobSha, [
           ...fullArtifacts,
-          fileEntry("clean_mv", "outputs/clean.mp4", fullCleanBytes, { plan_stamp: fullPlanStamp }),
+          fileEntry("clean_mv", "outputs/clean.mp4", fullCleanBytes, { plan_stamp: fullMeta.cleanStamp }),
         ]),
       },
       {
@@ -1403,7 +1484,7 @@ test("adversarial ingest closure: output_spec binding, embedded plan_stamp, P1-3
         jobRelpath: "work/full_job.json",
         receipt: makeOkReceipt(fullJob, fullJobSha, [
           fullArtifacts[0],
-          fileEntry("clean_mv", "outputs/final.mp4", fullFinalBytes, { plan_stamp: fullPlanStamp }),
+          fileEntry("clean_mv", "outputs/final.mp4", fullFinalBytes, { plan_stamp: fullMeta.cleanStamp }),
           ...fullArtifacts.slice(2),
         ]),
       },
@@ -1454,7 +1535,7 @@ test("adversarial ingest closure: output_spec binding, embedded plan_stamp, P1-3
         jobRelpath: "work/minimal_job.json",
         receipt: makeOkReceipt(noCleanNoSheetJob, noCleanNoSheetSha, [
           fileEntry("final_mv", "outputs/final.mp4", fullFinalBytes, { plan_stamp: minMeta.planStamp }),
-          fileEntry("clean_mv", "outputs/clean.mp4", fullCleanBytes, { plan_stamp: minMeta.planStamp }),
+          fileEntry("clean_mv", "outputs/clean.mp4", fullCleanBytes, { plan_stamp: minMeta.cleanStamp }),
           fileEntry("preview_thumbnail", "outputs/final_thumb.jpg", derivedThumbBytes),
           fileEntry("contact_sheet", "outputs/final_contact_sheet.jpg", derivedSheetBytes),
         ]),
@@ -1544,7 +1625,7 @@ test("adversarial ingest closure: output_spec binding, embedded plan_stamp, P1-3
         jobRelpath: "work/full_job.json",
         receipt: makeOkReceipt(fullJob, fullJobSha, [
           fileEntry("final_mv", "outputs/final.mp4", filmCBytes, { plan_stamp: filmCMeta.planStamp }),
-          fileEntry("clean_mv", "outputs/clean.mp4", filmCCleanBytes, { plan_stamp: filmCMeta.planStamp }),
+          fileEntry("clean_mv", "outputs/clean.mp4", filmCCleanBytes, { plan_stamp: filmCMeta.cleanStamp }),
           ...fullArtifacts.slice(2),
         ]),
       },
@@ -1554,7 +1635,7 @@ test("adversarial ingest closure: output_spec binding, embedded plan_stamp, P1-3
         jobRelpath: "work/full_job.json",
         receipt: makeOkReceipt(fullJob, fullJobSha, [
           fullArtifacts[0],
-          fileEntry("clean_mv", "outputs/clean.mp4", filmCCleanBytes, { plan_stamp: filmCMeta.planStamp }),
+          fileEntry("clean_mv", "outputs/clean.mp4", filmCCleanBytes, { plan_stamp: filmCMeta.cleanStamp }),
           ...fullArtifacts.slice(2),
         ]),
       },
@@ -1603,7 +1684,7 @@ test("adversarial ingest closure: output_spec binding, embedded plan_stamp, P1-3
         jobRelpath: "work/no_comment_job.json",
         receipt: makeOkReceipt(jobNoComment, noCommentMeta.sha, [
           fileEntry("final_mv", finalNoComment.relpath, finalNoComment.bytes, { plan_stamp: noCommentMeta.planStamp }),
-          fileEntry("clean_mv", "outputs/clean.mp4", fullCleanBytes, { plan_stamp: noCommentMeta.planStamp }),
+          fileEntry("clean_mv", "outputs/clean.mp4", fullCleanBytes, { plan_stamp: noCommentMeta.cleanStamp }),
           ...fullArtifacts.slice(2),
         ]),
       },
@@ -1613,7 +1694,7 @@ test("adversarial ingest closure: output_spec binding, embedded plan_stamp, P1-3
         jobRelpath: "work/wrong_comment_job.json",
         receipt: makeOkReceipt(jobWrongComment, wrongCommentMeta.sha, [
           fileEntry("final_mv", finalWrongComment.relpath, finalWrongComment.bytes, { plan_stamp: wrongCommentMeta.planStamp }),
-          fileEntry("clean_mv", "outputs/clean.mp4", fullCleanBytes, { plan_stamp: wrongCommentMeta.planStamp }),
+          fileEntry("clean_mv", "outputs/clean.mp4", fullCleanBytes, { plan_stamp: wrongCommentMeta.cleanStamp }),
           ...fullArtifacts.slice(2),
         ]),
       },
@@ -1632,7 +1713,7 @@ test("adversarial ingest closure: output_spec binding, embedded plan_stamp, P1-3
         jobRelpath: "work/clean_wrong_comment_job.json",
         receipt: makeOkReceipt(jobCleanWrongComment, cleanWrongCommentMeta.sha, [
           fileEntry("final_mv", "outputs/final.mp4", fullFinalBytes, { plan_stamp: cleanWrongCommentMeta.planStamp }),
-          fileEntry("clean_mv", cleanWrongComment.relpath, cleanWrongComment.bytes, { plan_stamp: cleanWrongCommentMeta.planStamp }),
+          fileEntry("clean_mv", cleanWrongComment.relpath, cleanWrongComment.bytes, { plan_stamp: cleanWrongCommentMeta.cleanStamp }),
           ...fullArtifacts.slice(2),
         ]),
       },
@@ -1642,7 +1723,7 @@ test("adversarial ingest closure: output_spec binding, embedded plan_stamp, P1-3
         jobRelpath: "work/full_job.json",
         receipt: makeOkReceipt(fullJob, fullJobSha, [
           ...fullArtifacts,
-          fileEntry("shot_clip", clipWrongComment.relpath, clipWrongComment.bytes, { shot_id: "S01", plan_stamp: fullPlanStamp }),
+          fileEntry("shot_clip", clipWrongComment.relpath, clipWrongComment.bytes, { shot_id: "S01", plan_stamp: fullMeta.clipStamp }),
         ]),
       },
 
@@ -1747,7 +1828,7 @@ test("adversarial ingest closure: output_spec binding, embedded plan_stamp, P1-3
         jobRelpath: "work/fake_png_sheet_job.json",
         receipt: makeOkReceipt(jobFakePngSheet, fakePngSheetMeta.sha, [
           fileEntry("final_mv", "outputs/final.mp4", fullFinalBytes, { plan_stamp: fakePngSheetMeta.planStamp }),
-          fileEntry("clean_mv", "outputs/clean.mp4", fullCleanBytes, { plan_stamp: fakePngSheetMeta.planStamp }),
+          fileEntry("clean_mv", "outputs/clean.mp4", fullCleanBytes, { plan_stamp: fakePngSheetMeta.cleanStamp }),
           fileEntry("contact_sheet", "outputs/fake_png.png", thumbJpgBytes),
           fileEntry("preview_thumbnail", "outputs/final_thumb.jpg", derivedThumbBytes),
         ]),
@@ -1767,7 +1848,7 @@ test("adversarial ingest closure: output_spec binding, embedded plan_stamp, P1-3
         jobRelpath: "work/corrupt_jpg_sheet_job.json",
         receipt: makeOkReceipt(jobCorruptJpgSheet, corruptJpgSheetMeta.sha, [
           fileEntry("final_mv", "outputs/final.mp4", fullFinalBytes, { plan_stamp: corruptJpgSheetMeta.planStamp }),
-          fileEntry("clean_mv", "outputs/clean.mp4", fullCleanBytes, { plan_stamp: corruptJpgSheetMeta.planStamp }),
+          fileEntry("clean_mv", "outputs/clean.mp4", fullCleanBytes, { plan_stamp: corruptJpgSheetMeta.cleanStamp }),
           fileEntry("contact_sheet", "outputs/corrupt.jpg", Buffer.from([0x00, 0x11, 0x22, 0x33, 0x44, 0x55])),
           fileEntry("preview_thumbnail", "outputs/final_thumb.jpg", derivedThumbBytes),
         ]),
@@ -1787,7 +1868,7 @@ test("adversarial ingest closure: output_spec binding, embedded plan_stamp, P1-3
         jobRelpath: "work/wrong_ext_webp_sheet_job.json",
         receipt: makeOkReceipt(jobWrongExtWebpSheet, wrongExtWebpSheetMeta.sha, [
           fileEntry("final_mv", "outputs/final.mp4", fullFinalBytes, { plan_stamp: wrongExtWebpSheetMeta.planStamp }),
-          fileEntry("clean_mv", "outputs/clean.mp4", fullCleanBytes, { plan_stamp: wrongExtWebpSheetMeta.planStamp }),
+          fileEntry("clean_mv", "outputs/clean.mp4", fullCleanBytes, { plan_stamp: wrongExtWebpSheetMeta.cleanStamp }),
           fileEntry("contact_sheet", "outputs/wrong_ext.webp", sheetPngBytes),
           fileEntry("preview_thumbnail", "outputs/final_thumb.jpg", derivedThumbBytes),
         ]),
@@ -1812,7 +1893,7 @@ test("adversarial ingest closure: output_spec binding, embedded plan_stamp, P1-3
         tc.receipt.input_job_sha256 = meta.sha;
         tc.receipt.reproducibility.input_digests.job = meta.sha;
         tc.receipt.artifacts[0].plan_stamp = meta.planStamp;
-        tc.receipt.artifacts[1].plan_stamp = meta.planStamp;
+        tc.receipt.artifacts[1].plan_stamp = meta.cleanStamp;
       }
     }
 
@@ -1891,11 +1972,11 @@ test("adversarial ingest closure: output_spec binding, embedded plan_stamp, P1-3
     const allExplicitMeta = writeJobWithStamp("work/all_explicit_job.json", allExplicitJob);
     assert.equal(allExplicitMeta.digests["asset:bg_01"], bgAssetSha);
     const explicitFinalBytes = remuxMp4WithComment(fx.finalMp4Path, join(workspace, "outputs/explicit_final.mp4"), allExplicitMeta.planStamp);
-    const explicitCleanBytes = remuxMp4WithComment(fx.cleanMp4Path, join(workspace, "outputs/explicit_clean.mp4"), allExplicitMeta.planStamp);
+    const explicitCleanBytes = remuxMp4WithComment(fx.cleanMp4Path, join(workspace, "outputs/explicit_clean.mp4"), allExplicitMeta.cleanStamp);
     const customThumbBytes = makeSolidJpeg(join(workspace, "outputs/custom_thumb.jpg"), "0x993322");
     const allExplicitArtifacts = [
       fileEntry("final_mv", "outputs/explicit_final.mp4", explicitFinalBytes, { plan_stamp: allExplicitMeta.planStamp }),
-      fileEntry("clean_mv", "outputs/explicit_clean.mp4", explicitCleanBytes, { plan_stamp: allExplicitMeta.planStamp }),
+      fileEntry("clean_mv", "outputs/explicit_clean.mp4", explicitCleanBytes, { plan_stamp: allExplicitMeta.cleanStamp }),
       fileEntry("preview_thumbnail", "outputs/custom_thumb.jpg", customThumbBytes),
       fileEntry("contact_sheet", "outputs/sheet.png", sheetPngBytes),
     ];
@@ -2056,7 +2137,7 @@ test("adversarial ingest closure: output_spec binding, embedded plan_stamp, P1-3
     };
     const webpMeta = writeJobWithStamp("work/webp_job.json", webpJob);
     const webpFinal = remuxMp4WithComment(fx.finalMp4Path, join(workspace, "outputs/webp_final.mp4"), webpMeta.planStamp);
-    const webpClean = remuxMp4WithComment(fx.cleanMp4Path, join(workspace, "outputs/webp_clean.mp4"), webpMeta.planStamp);
+    const webpClean = remuxMp4WithComment(fx.cleanMp4Path, join(workspace, "outputs/webp_clean.mp4"), webpMeta.cleanStamp);
     const webpThumb = makeSolidJpeg(join(workspace, "outputs/webp_final_thumb.jpg"), "0x554422");
     const webpRes = await ingestAvsReceipt({
       runtime,
@@ -2068,7 +2149,7 @@ test("adversarial ingest closure: output_spec binding, embedded plan_stamp, P1-3
       timelineSha256: timelineSha,
       receiptRaw: makeOkReceipt(webpJob, webpMeta.sha, [
         fileEntry("final_mv", "outputs/webp_final.mp4", webpFinal, { plan_stamp: webpMeta.planStamp }),
-        fileEntry("clean_mv", "outputs/webp_clean.mp4", webpClean, { plan_stamp: webpMeta.planStamp }),
+        fileEntry("clean_mv", "outputs/webp_clean.mp4", webpClean, { plan_stamp: webpMeta.cleanStamp }),
         fileEntry("preview_thumbnail", "outputs/webp_final_thumb.jpg", webpThumb),
         fileEntry("contact_sheet", "outputs/real_sheet.webp", webpBytes),
       ]),

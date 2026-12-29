@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MvRenderStrategy } from "./seedance.ts";
 import { AvsFps } from "./avs-contract-v1.ts";
 import { MVAspectRatio, MVShotId } from "./mv-direction.ts";
 
@@ -236,6 +237,7 @@ export type MVShotVersion = z.infer<typeof MVShotVersion>;
 
 export const MVShotLedger = z.object({
   schema: z.literal("mv-shot-ledger-v1"),
+  render_strategy: MvRenderStrategy.optional(),
   shot_id: MVShotId, performance: z.enum(["sing", "act", "speak"]),
   /** Hash of prompt sha + keyframe sha + drive-audio sha + deliver window + aspect + seed; a change invalidates the shot. */
   input_hash: Sha256.nullable(),

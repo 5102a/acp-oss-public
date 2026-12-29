@@ -36,7 +36,7 @@ export function mvEstimate(
         median_coins: 0,
         coins_per_frame: 0,
         workflow: "avs_local",
-        note: "本地离线确定性渲染（AVS code_motion）：0 金币，不调用任何付费云端 API",
+        note: "本地 AVS 离线合成：0 金币，不调用任何付费云端 API",
       },
       versions_cap: cap,
       shots,

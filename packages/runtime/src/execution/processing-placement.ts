@@ -1,7 +1,7 @@
-import { AVS_TEMPLATE_IDS, PlatformError, type GraphNode } from "@acp/contract";
+import { AVS_TEMPLATE_IDS, HybridRenderJobV1, SEEDANCE_TOOL, SeedanceRequest, PlatformError, type GraphNode } from "@acp/contract";
 
 export type ProcessingClass = "local_processing" | "model_task";
-export type ExecutionBackend = "comfyui" | "runninghub" | "avs_local";
+export type ExecutionBackend = "comfyui" | "runninghub" | "avs_local" | "seedance_mock" | "seedance_live";
 export interface ModelExecutionCandidate {
   backend: ExecutionBackend;
   region?: "cn" | "international";
@@ -43,7 +43,7 @@ const AVS_FORBIDDEN_KEY_SUBSTRINGS = [
   "h3_singing",
   "comfyui",
   "cloud",
-  "api_key",
+  "api_key", "authorization", "endpoint", "live_http", "url",
   "billing",
   "consume_coins",
   "credits",
@@ -62,11 +62,10 @@ const AVS_FORBIDDEN_KEY_SUBSTRINGS = [
 ] as const;
 
 const AVS_FORBIDDEN_VALUE_SUBSTRINGS = [
+  "api_key", "authorization", "endpoint", "live_http", "://",
   "runninghub",
   "seedance",
   "prerendered_clip",
-  "ai_video",
-  "hybrid_composite",
   "native_comfy",
   "workflow_id",
   "h3_singing",
@@ -81,6 +80,8 @@ const AVS_ALLOWED_NODE_PARAM_KEYS: ReadonlySet<string> = new Set([
   "backend",
   "preferred_backend",
   "backend_id",
+  "execution_backend",
+  "processing_class",
   "job",
   "shots",
   "workspace",
@@ -152,6 +153,8 @@ const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
 
 function matchForbiddenKey(key: string): string | null {
   const lower = key.toLowerCase();
+  if (lower === "execution_backend") return null;
+  if (/apikey|workflowid|nativecomfy|livehttp/.test(lower.replace(/[^a-z]/g, ""))) return "remote";
   for (const token of AVS_FORBIDDEN_KEY_SUBSTRINGS) {
     if (lower.includes(token)) return token;
   }
@@ -159,7 +162,8 @@ function matchForbiddenKey(key: string): string | null {
 }
 
 function matchForbiddenValue(value: string): string | null {
-  const lower = value.toLowerCase();
+  const lower = value.toLowerCase().replaceAll("seedance_mock", "offline_mock");
+  if (/apikey|workflowid|nativecomfy|livehttp/.test(lower.replace(/[^a-z]/g, "")) || value.includes("//")) return "remote";
   for (const token of AVS_FORBIDDEN_VALUE_SUBSTRINGS) {
     if (lower.includes(token)) return token;
   }
@@ -178,6 +182,7 @@ export function scanAvsForbiddenDeep(
 ): string | null {
   if (depth > MAX_SCAN_DEPTH) return `${path}:exceeded_max_depth`;
   if (typeof value === "string") {
+    if (/^(?:params(?:\.job)?|job)\.shots\[\d+\]\.kind$/.test(path) && value === "prerendered_clip") return null;
     const hit = matchForbiddenValue(value);
     if (hit) return `${path}:forbidden_value(${hit})`;
     return null;
@@ -185,6 +190,7 @@ export function scanAvsForbiddenDeep(
   if (!value || typeof value !== "object") return null;
   if (seen.has(value)) return `${path}:cyclic_object`;
   seen.add(value);
+  if (!Array.isArray(value) && ![Object.prototype, null].includes(Object.getPrototypeOf(value))) return path + ":prototype";
   if (Array.isArray(value)) {
     for (let i = 0; i < value.length; i++) {
       const hit = scanAvsForbiddenDeep(value[i], `${path}[${i}]`, seen, depth + 1);
@@ -239,6 +245,19 @@ function validateJobAllowlist(job: Record<string, unknown>, scopeName: string): 
   if (typeof job.paid !== "boolean" || job.paid !== false) {
     return `${scopeName}.paid:must_be_strict_false`;
   }
+  if (job.render_mode === "ai_video" || job.render_mode === "hybrid_composite") {
+    const parsed = HybridRenderJobV1.safeParse(job);
+    if (!parsed.success) return scopeName + ":invalid_job";
+    const { assets, shots } = parsed.data;
+    const videos = new Set(assets.filter(a => a.kind === "video").map(a => a.asset_id));
+    if (new Set(assets.map(a => a.asset_id)).size !== assets.length) return scopeName + ":duplicate_asset";
+    const clips = shots.filter(s => s.kind === "prerendered_clip");
+    if (!clips.length || (job.render_mode === "ai_video" ? clips.length !== shots.length : clips.length === shots.length)) {
+      return scopeName + ":strategy_mismatch";
+    }
+    if (clips.some(c => !videos.has(c.asset_id) || (c.out_frame != null && c.out_frame <= c.in_frame))) return scopeName + ":invalid_clip";
+    return null;
+  }
   if (job.render_mode !== "code_motion") {
     return `${scopeName}.render_mode=${String(job.render_mode)}`;
   }
@@ -250,7 +269,7 @@ function validateJobAllowlist(job: Record<string, unknown>, scopeName: string): 
 }
 
 /**
- * Returns the reason string of any paid / cloud / non-`code_motion` / non-allowlisted marker
+ * Returns the reason string of any paid / cloud / non-allowlisted marker
  * present on a node (or job) claiming to be a local zero-paid AVS execution, or null if strictly clean.
  *
  * Enforces:
@@ -287,7 +306,7 @@ export function findAvsPaidOrNonLocalMarker(
   }
 
   // 5. Backend claim check (if present, must be strictly "avs_local").
-  for (const backendKey of ["preferred_backend", "backend_id", "backend"] as const) {
+  for (const backendKey of ["preferred_backend", "backend_id", "backend", "execution_backend"] as const) {
     if (Object.prototype.hasOwnProperty.call(params, backendKey) && params[backendKey] !== undefined) {
       if (params[backendKey] !== "avs_local") {
         return `params.${backendKey}=${String(params[backendKey])}`;
@@ -295,13 +314,13 @@ export function findAvsPaidOrNonLocalMarker(
     }
   }
 
-  // 6. render_mode check (mandatory "code_motion" on hybrid_render; if provided on music_analyze, must be "code_motion").
+  if (params.processing_class !== undefined && params.processing_class !== "local_processing") return "params.processing_class";
   if (typeId === "tool.avs.hybrid_render") {
     if (params.render_mode !== "code_motion") {
-      return `params.render_mode=${String(params.render_mode)}`;
+      if (!isPlainRecord(params.job) || params.shots !== undefined || params.assets !== undefined) return "params.job:required";
     }
   } else if (params.render_mode !== undefined && params.render_mode !== "code_motion") {
-    return `params.render_mode=${String(params.render_mode)}`;
+    return "params.render_mode";
   }
 
   // 7. Nested shots & job closed allowlists.
@@ -311,11 +330,49 @@ export function findAvsPaidOrNonLocalMarker(
   }
   if (params.job !== undefined) {
     if (!isPlainRecord(params.job)) return "params.job:not_object";
+    if (params.job.render_mode !== params.render_mode || typeId !== "tool.avs.hybrid_render") return "params.job:mode_mismatch";
     const jobHit = validateJobAllowlist(params.job, "params.job");
     if (jobHit) return jobHit;
   }
 
   return null;
+}
+
+type PlacementNode = { kind: string; params: Record<string, unknown>; [key: string]: unknown };
+
+// Inspect routing fields even in wrapped request/config objects. Ordinary text (prompts,
+// lyrics, titles) on unrelated nodes must not accidentally become a model selection.
+const routeFields = new Set(["typeid", "executionbackend", "backend", "backendid", "preferredbackend", "model", "modelid", "provider", "transport"]);
+function hasSeedanceIntent(value: unknown, depth = 0, seen = new WeakSet<object>()): boolean {
+  if (!value || typeof value !== "object" || seen.has(value) || depth > MAX_SCAN_DEPTH) return false;
+  seen.add(value);
+  for (const [key, child] of Object.entries(value)) {
+    const field = key.toLowerCase().replace(/[^a-z]/g, "");
+    if (field === "seedancelive" || field === "seedancemock" || field === "livehttp") return true;
+    if (routeFields.has(field) && typeof child === "string" && /seedance|live[_-]?http|offline_mock/i.test(child)) return true;
+    if (hasSeedanceIntent(child, depth + 1, seen)) return true;
+  }
+  return false;
+}
+
+/** A backend, model or transport claim is enough to enter the hard gate, never enough to get out. */
+export function seedanceBackend(node: PlacementNode): "seedance_live" | "seedance_mock" | null {
+  const p = node.params ?? {};
+  if (!hasSeedanceIntent(node)) return null;
+  const { type_id, processing_class, ...request } = p;
+  if (node.kind !== "tool" || type_id !== SEEDANCE_TOOL || (processing_class !== undefined && processing_class !== "local_processing") ||
+      node.config !== undefined || Object.keys(node).some(k => !["id", "kind", "params", "title", "type_id", "ports"].includes(k)) ||
+      (node.type_id !== undefined && node.type_id !== type_id)) return "seedance_live";
+  if (!Object.hasOwn(p, "paid") || ![Object.prototype, null].includes(Object.getPrototypeOf(p))) return "seedance_live";
+  const parsed = SeedanceRequest.safeParse(request);
+  if (!parsed.success || parsed.data.paid !== false || parsed.data.transport !== "offline_mock" ||
+      parsed.data.execution_backend !== "seedance_mock") return "seedance_live";
+  // Only data fields from the strict contract remain. Do not treat the model name or a
+  // namespace in a local idempotency key as a transport.
+  const { prompt, first_frame, reference_images, idempotency_key } = parsed.data;
+  const text = [prompt, parsed.data.shot_id, first_frame?.relpath, ...(reference_images?.map(i => i.relpath) ?? []), idempotency_key].join(" ");
+  if (/(?:\/\/|runninghub|seedance[_. -]?live|live[_. -]?http|cloud|api[_. -]?key|endpoint|authorization|workflow[_. -]?id|native[_. -]?comfy)/i.test(text)) return "seedance_live";
+  return "seedance_mock";
 }
 
 const localTools = new Set([
@@ -332,6 +389,8 @@ const localTools = new Set([
 /** This is operator placement, not a claim that a model has passed acceptance. */
 export function nodeProcessingClass(node: GraphNode): ProcessingClass {
   const type = String(node.params.type_id ?? node.type_id ?? "");
+  const seedance = seedanceBackend(node);
+  if (seedance) return seedance === "seedance_mock" ? "local_processing" : "model_task";
   if (node.kind === "workflow" || node.kind === "pipeline") return "model_task";
   if (node.kind === "tool") {
     if (AVS_LOCAL_TOOL_IDS.has(type)) {
@@ -352,6 +411,12 @@ export function nodeProcessingClass(node: GraphNode): ProcessingClass {
 /** Pure preparation only. Never call again after an ambiguous cloud submission. */
 export function selectProcessingPlacement(kind: ProcessingClass, candidates: readonly ModelExecutionCandidate[], explicit?: ExecutionBackend): ProcessingPlacement {
   const base = { policy: "local_required_cloud_first_v1" as const, processing_class: kind };
+  if (explicit === "seedance_mock" || explicit === "seedance_live") {
+    if ((explicit === "seedance_mock") !== (kind === "local_processing")) {
+      throw new PlatformError("VALIDATION_FAILED", "Seedance 处理类别与执行后端不符", "核对离线通道。", 422);
+    }
+    return { ...base, backend: explicit, reason: "seedance_isolated" };
+  }
   if (kind === "local_processing") {
     const backend = explicit === "avs_local" ? "avs_local" : "comfyui";
     return { ...base, backend, reason: "non_model_processing_must_be_local" };
@@ -368,6 +433,8 @@ export function selectProcessingPlacement(kind: ProcessingClass, candidates: rea
  * not permission to retry a submitted/unknown provider task on another backend. */
 export function nodeExecutionBackend(node: GraphNode): ExecutionBackend {
   const type = String(node.params.type_id ?? node.type_id ?? "");
+  const seedance = seedanceBackend(node);
+  if (seedance) return seedance;
   if (nodeProcessingClass(node) === "local_processing") {
     return node.kind === "tool" && AVS_LOCAL_TOOL_IDS.has(type) ? "avs_local" : "comfyui";
   }
@@ -375,7 +442,7 @@ export function nodeExecutionBackend(node: GraphNode): ExecutionBackend {
   if (raw === "comfyui" || raw === "local") return "comfyui";
   if (raw === "runninghub" || raw === "cloud") return "runninghub";
   if (raw === "avs_local") {
-    throw new PlatformError("ADAPTER_UNAVAILABLE", "非 AVS 本地零付费节点不可声明 backend=avs_local", "只有干净的 tool.avs.music_analyze / tool.avs.hybrid_render (code_motion) 节点允许使用 avs_local。", 403);
+    throw new PlatformError("ADAPTER_UNAVAILABLE", "非 AVS 本地零付费节点不可声明 backend=avs_local", "只有干净的 tool.avs.music_analyze / tool.avs.hybrid_render 节点允许使用 avs_local。", 403);
   }
   if (raw !== undefined) throw new PlatformError("ADAPTER_UNAVAILABLE", `未知执行后端 ${String(raw)}`, "选择本地或RunningHub，不替换已选工作流。", 503);
   if (/^\d{12,25}$/.test(String(node.params.runninghub_workflow_id ?? ""))) return "runninghub";

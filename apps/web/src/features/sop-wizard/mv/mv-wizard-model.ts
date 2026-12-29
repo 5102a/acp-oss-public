@@ -10,7 +10,7 @@ import type { SopWizardStepState } from "@acp/contract/sop";
 import type { PipelineJob } from "@acp/contract/pipeline";
 import {
   AVS_TEMPLATE_IDS, AvsTemplateParams, MV_FPS, MV_TYPE_LABELS, mvLipSyncShotWarnings, mvSampleShotForProgress,
-  type AvsTemplateId, type MvAspectView, type MvShotWarning, type MvStageKey, type MvStageView, type MvStoryboardEdits, type MvStoryboardShot, type MvStoryboardView, type MvType,
+  type AvsRenderMode, type MvRenderStrategy, type AvsTemplateId, type MvAspectView, type MvShotWarning, type MvStageKey, type MvStageView, type MvStoryboardEdits, type MvStoryboardShot, type MvStoryboardView, type MvType,
   type PutMvStoryboardEditsInput,
 } from "@acp/contract/video";
 import { mvPipelineStages } from "../../mv/mv-pipeline-view.ts";
@@ -67,7 +67,29 @@ export interface MvWizardModel {
   /** Added: why the changes cannot be saved yet (lip-sync over an instrumental gap or without a person). */
   save_blockers: string[];
 }
+export const OFFLINE_MODES: Record<AvsRenderMode, string> = {
+  code_motion: "代码模板", ai_video: "AI 片段", hybrid_composite: "混合编排",
+};
+
+export function offlineMode(value?: { render_mode?: AvsRenderMode; execution_backend?: string } | null) {
+  return value?.execution_backend === "avs_local" || value?.render_mode === "code_motion" ? value.render_mode ?? "code_motion" : undefined;
+}
+
+export const shotStrategy = (shot: MvStoryboardShot): MvRenderStrategy =>
+  shot.kind === "prerendered_clip" ? "ai_video" : "code_motion";
+
+export function strategiesForMode(shots: readonly MvStoryboardShot[], mode: AvsRenderMode): Record<string, MvRenderStrategy> {
+  const chorus = shots.filter(shot => shot.section_label === "chorus").length;
+  const hasMix = new Set(shots.map(shotStrategy)).size === 2;
+  return Object.fromEntries(shots.map((shot, index) => {
+    const useClip = chorus && chorus < shots.length ? shot.section_label === "chorus" : index % 2 === 1;
+    const mixed = hasMix ? shotStrategy(shot) : useClip ? "ai_video" : "code_motion";
+    return [shot.id, mode === "hybrid_composite" ? mixed : mode];
+  }));
+}
+
 export interface AvsShotTemplateDraft {
+  render_strategy?: MvRenderStrategy;
   template_id?: AvsTemplateId;
   seed?: number;
   template_params_text?: string;
@@ -140,6 +162,8 @@ export function isDirty(storyboard: MvStoryboardView | null, edits: MvStoryboard
       const tpl = draftTemplates[shot.id];
       if (!tpl) continue;
       const savedEdit = activeEdits(storyboard, edits)?.shots.find(entry => entry.shot_id === shot.id);
+      if (tpl.render_strategy !== undefined && tpl.render_strategy !== (savedEdit?.render_strategy ?? shotStrategy(shot))) return true;
+      if ((tpl.render_strategy ?? savedEdit?.render_strategy ?? shotStrategy(shot)) === "ai_video") continue;
       if (tpl.template_id !== undefined && tpl.template_id !== (savedEdit?.template_id ?? shot.template_id)) return true;
       if (tpl.seed !== undefined && tpl.seed !== (savedEdit?.seed ?? shot.seed)) return true;
       if (tpl.template_params_text !== undefined) {
@@ -180,6 +204,7 @@ export function buildEditsInput(input: {
     const saved = activeEdits(storyboard, edits)?.shots.find(edit => edit.shot_id === shot.id);
     const assets = saved ? { ...(saved.person_asset_id !== undefined ? { person_asset_id: saved.person_asset_id } : {}), ...(saved.supporting_person_asset_ids !== undefined ? { supporting_person_asset_ids: saved.supporting_person_asset_ids } : {}), ...(saved.scene_asset_id ? { scene_asset_id: saved.scene_asset_id } : {}), ...(saved.regenerate_frame ? { regenerate_frame: true as const } : {}), ...(saved.regenerate_video ? { regenerate_video: true as const } : {}) } : {};
     const draftTpl = input.draft_templates?.[shot.id];
+    const strategy = draftTpl?.render_strategy ?? saved?.render_strategy ?? shotStrategy(shot);
     const templateId = draftTpl?.template_id ?? saved?.template_id;
     const seed = draftTpl?.seed ?? saved?.seed;
     let templateParams = saved?.template_params;
@@ -188,9 +213,12 @@ export function buildEditsInput(input: {
       if (checked.ok) templateParams = checked.value;
     }
     const tplPatch = {
-      ...(templateId !== undefined && templateId !== shot.template_id ? { template_id: templateId } : {}),
-      ...(seed !== undefined && seed !== shot.seed ? { seed } : {}),
-      ...(templateParams !== undefined && JSON.stringify(templateParams) !== JSON.stringify(shot.template_params ?? {}) ? { template_params: templateParams } : {}),
+      ...(strategy !== shotStrategy(shot) ? { render_strategy: strategy } : {}),
+      ...(strategy === "ai_video" ? {} : {
+        ...(templateId !== undefined && templateId !== shot.template_id ? { template_id: templateId } : {}),
+        ...(seed !== undefined && seed !== shot.seed ? { seed } : {}),
+        ...(templateParams !== undefined && JSON.stringify(templateParams) !== JSON.stringify(shot.template_params ?? {}) ? { template_params: templateParams } : {}),
+      }),
     };
     if (lip === shot.lip_sync && !text && !Object.keys(assets).length && !Object.keys(tplPatch).length) continue;
     shots.push({ shot_id: shot.id, ...assets, ...tplPatch, ...(lip !== shot.lip_sync ? { lip_sync: lip } : {}), ...(text ? { note: text.slice(0, 500) } : {}) });
@@ -224,7 +252,7 @@ function stageLead(aspect: MvAspectView, id: MvWizardStepId): Lead {
 /** 选歌与类型, 选段, 人物与场景: no Runtime stage; done once the run has a storyboard or its phase is past them. */
 function earlyLead(aspect: MvAspectView, storyboard: MvStoryboardView | null, id: "song" | "window" | "cast"): Lead {
   const phase = aspect.phase, owner = NOMINAL_OWNERS[id];
-  if (id === "cast" && storyboard?.render_mode === "code_motion") return { state: "done", owner, stage: null };
+  if (id === "cast" && offlineMode(storyboard)) return { state: "done", owner, stage: null };
   if (id === "cast" && storyboard && !storyboard.cast_confirmation && !storyboard.confirmation && !aspect.closure) return { state: "waiting_user", owner: "user", stage: null };
   const windowDone = Boolean(storyboard) || phaseAtLeast(phase, "window_selected"), castDone = storyboard ? Boolean(storyboard.cast_confirmation || storyboard.confirmation) : phaseAtLeast(phase, "plan_frozen");
   const done = id === "song" ? aspect.started : id === "window" ? windowDone : castDone;
@@ -397,6 +425,7 @@ export function buildMvWizardModel(input: MvWizardInput): MvWizardModel {
   const templateBlockers: string[] = [];
   if (input.draft_templates) {
     for (const [shotId, tpl] of Object.entries(input.draft_templates)) {
+      if (tpl.render_strategy === "ai_video") continue;
       if (tpl.template_id !== undefined && !(AVS_TEMPLATE_IDS as readonly string[]).includes(tpl.template_id)) {
         templateBlockers.push(`镜头 ${shotId} 的模板 ID 不在 AVS 14 项白名单内`);
       }
@@ -420,15 +449,16 @@ export function buildMvWizardModel(input: MvWizardInput): MvWizardModel {
 // ---- header lines -----------------------------------------------------------------------------------------------------------------------------------
 /** The sub-line under the title: type, aspect, window, singer. The page adds the song name and version. */
 export function mvSubtitle(aspect: MvAspectView, storyboard: MvStoryboardView | null): string {
-  const parts = [storyboard?.render_mode === "code_motion" ? "零付费离线视觉 MV" : MV_TYPE_LABELS[mvTypeOf(aspect, storyboard)], aspectLabel(aspect.aspect)];
+  const mode = offlineMode(storyboard);
+  const parts = [mode ? OFFLINE_MODES[mode] + " · 离线 MV" : MV_TYPE_LABELS[mvTypeOf(aspect, storyboard)], aspectLabel(aspect.aspect)];
   const range = windowRange(storyboard);
   if (storyboard) parts.push(storyboard.scope === "full" ? "整曲" : range ? `选段 ${range}` : "节选");
-  if (storyboard) parts.push(storyboard.render_mode === "code_motion" ? (storyboard.lip_sync_mode === "none" ? "免口型纯视觉" : "氛围叙事免口型") : storyboard.singer ? `歌手 ${storyboard.singer.name}` : "不出歌手");
+  if (storyboard) parts.push(offlineMode(storyboard) ? (storyboard.lip_sync_mode === "none" ? "免口型纯视觉" : "氛围叙事免口型") : storyboard.singer ? `歌手 ${storyboard.singer.name}` : "不出歌手");
   return parts.join(" · ");
 }
 /** The spend line of the header: coins used (null = unknown) and the estimate of the whole run (marked 估算 on the page), never a quote. */
-export function mvCoins(aspect: Pick<MvAspectView, "usage" | "render_mode">, storyboard: Pick<MvStoryboardView, "estimate" | "render_mode"> | null): { spent: number | null; estimate: number | null; estimateMax: number | null } {
-  if (storyboard?.render_mode === "code_motion" || aspect.render_mode === "code_motion") {
+export function mvCoins(aspect: Pick<MvAspectView, "usage" | "render_mode" | "execution_backend">, storyboard: Pick<MvStoryboardView, "estimate" | "render_mode" | "execution_backend"> | null): { spent: number | null; estimate: number | null; estimateMax: number | null } {
+  if (offlineMode(storyboard) || offlineMode(aspect)) {
     return { spent: 0, estimate: 0, estimateMax: 0 };
   }
   return { spent: aspect.usage?.coins_total ?? null, estimate: storyboard?.estimate.total.expected_coins ?? aspect.usage?.estimate?.expected_coins ?? null, estimateMax: storyboard?.estimate.total.max_coins ?? aspect.usage?.estimate?.max_coins ?? null };
@@ -465,7 +495,7 @@ export function shotProgress(aspect: Pick<MvAspectView, "usage" | "sample">, sto
     const output = mvSampleShotForProgress(sample, storyboard.plan_digest, shot.id) ?? null, usage = aspect.usage?.shots.find(item => item.shot_id === shot.id) ?? null;
     const state: MvShotRunState = output ? "done" : usage?.in_flight ? "running" : usage?.used ? "made" : "queued";
     return { id: shot.id, state, used: usage?.used ?? output?.version ?? 0, cap: usage?.cap ?? null, in_flight: usage?.in_flight ?? 0, version: output?.version ?? null, sample_material_id: output?.sample_material_id ?? null,
-      syncnet: storyboard.render_mode === "code_motion" ? "免口型离线渲染，不做口型校时" : shot.lip_sync ? "口型校时：等 Agent 同步校时结果，页面不推断通过" : "不对口型，不做口型校时" };
+      syncnet: offlineMode(storyboard) ? "免口型离线渲染，不做口型校时" : shot.lip_sync ? "口型校时：等 Agent 同步校时结果，页面不推断通过" : "不对口型，不做口型校时" };
   });
 }
 export function shotProgressTally(rows: readonly MvShotProgress[]): { total: number; done: number; running: number; made: number; queued: number; percent: number } {

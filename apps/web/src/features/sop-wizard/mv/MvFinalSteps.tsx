@@ -10,7 +10,7 @@ import { DRAFT_PLATFORM_LABELS, formatSeconds, longestSubtitleFragment, mvConfir
 import { AvsCodeMotionSummary } from "./AvsCodeMotionSummary.tsx";
 import { MvTimeline } from "./MvTimeline.tsx";
 import { AgentCommand, LockedNote, MvMedia, type MvStepProps } from "./MvStepShared.tsx";
-import { effectiveToggles } from "./mv-wizard-model.ts";
+import { effectiveToggles, offlineMode } from "./mv-wizard-model.ts";
 import "./mv-wizard.css";
 
 const pending = (what: string, detail: string | undefined, command: string | null): JSX.Element =>
@@ -43,11 +43,11 @@ export function MvSamplesStep({ aspect, storyboard, songId, onChanged, client, r
   if (!sample) return pending("样片还没有登记", stage?.detail, aspect.resume_command);
   const decided = Boolean(sample.confirmation), look = Boolean(readOnly) || decided;
   const running = aspect.stages.some(item => item.state === "running");
-  const isCodeMotion = sample.render_mode === "code_motion" || storyboard?.render_mode === "code_motion";
+  const mode = offlineMode(storyboard) ?? offlineMode(aspect);
   return <div className="mvw-body">
-    {isCodeMotion && <AvsCodeMotionSummary lipSyncMode={storyboard?.lip_sync_mode ?? aspect.lip_sync_mode} qa={sample.qa ?? storyboard?.qa_summary} />}
+    {mode && <AvsCodeMotionSummary mode={mode} lipSyncMode={storyboard?.lip_sync_mode ?? aspect.lip_sync_mode} qa={sample.qa ?? storyboard?.qa_summary} />}
     {look ? <Card as="section" variant="block" className="ds-stack mvw-card" aria-label="样片">
-      <header className="ds-inline is-between mvw-card-head"><h4 className="mvw-title">样片</h4><span className="mvw-hint">第 {sample.assembly} 次合成 · {formatSeconds(sample.duration_seconds)} · {sample.shots.length} 个镜头{isCodeMotion ? " · 0 金币离线渲染" : ""}</span></header>
+      <header className="ds-inline is-between mvw-card-head"><h4 className="mvw-title">样片</h4><span className="mvw-hint">第 {sample.assembly} 次合成 · {formatSeconds(sample.duration_seconds)} · {sample.shots.length} 个镜头{mode ? " · 0 金币离线渲染" : ""}</span></header>
       <MvMedia storyboard={storyboard} materialId={sample.mv_material_id} label="样片 MV" />
       {sample.qc_notes.length > 0 && <ul className="mv-notes" aria-label="技术检查">{sample.qc_notes.map(note => <li key={note}>{note}</li>)}</ul>}
       {sample.confirmation && <Alert tone={sample.confirmation.decision === "approve" ? "ok" : "warn"} title={sample.confirmation.decision === "approve" ? "你已确认这版样片" : "你已不认可这版样片"}>
@@ -68,9 +68,9 @@ export function MvReviewStep({ aspect, storyboard, songId, onChanged, client, re
   const decided = aspect.proposal?.decision !== null && aspect.proposal?.decision !== undefined, look = Boolean(readOnly) || decided;
   const toggles = storyboard ? effectiveToggles(storyboard, null, {}) : {};
   const size = MV_OUTPUT_SIZE[aspect.aspect];
-  const isCodeMotion = aspect.render_mode === "code_motion" || storyboard?.render_mode === "code_motion";
+  const mode = offlineMode(storyboard) ?? offlineMode(aspect);
   return <div className="mvw-body">
-    {isCodeMotion && <AvsCodeMotionSummary lipSyncMode={storyboard?.lip_sync_mode ?? aspect.lip_sync_mode} qa={aspect.sample?.qa ?? storyboard?.qa_summary} />}
+    {mode && <AvsCodeMotionSummary mode={mode} lipSyncMode={storyboard?.lip_sync_mode ?? aspect.lip_sync_mode} qa={aspect.sample?.qa ?? storyboard?.qa_summary} />}
     {look ? <Card as="section" variant="block" className="ds-stack mvw-card" aria-label="成片">
       <header className="ds-inline is-between mvw-card-head"><h4 className="mvw-title">成片</h4><span className="mvw-hint">{size.width}×{size.height} · 技术检查：{proposal.qc_verdict ?? "未给出"}</span></header>
       <MvMedia storyboard={storyboard} materialId={proposal.mv_material_id} label="成片 MV" />

@@ -1,4 +1,4 @@
-import { PlatformError, type GraphNode } from "@acp/contract";
+import { SEEDANCE_TOOL, PlatformError, type GraphNode } from "@acp/contract";
 import { AVS_LOCAL_TOOL_IDS, nodeExecutionBackend, nodeProcessingClass, type ExecutionBackend, type ProcessingClass } from "./processing-placement.ts";
 
 export type NodeExecutionFamily =
@@ -34,6 +34,7 @@ export interface PreparedNodeExecution extends NodeExecutionRoute {
 }
 
 const supportedTools = new Set([
+  SEEDANCE_TOOL,
   "tool.sop.stage_producer",
   "tool.avs.music_analyze",
   "tool.avs.hybrid_render",
@@ -98,6 +99,7 @@ export function prepareNodeExecution(node: GraphNode): PreparedNodeExecution {
 export function isRestartRepeatableLocalNode(node: GraphNode): boolean {
   const route = routeNodeExecution(node);
   const typeId = String(node.params.type_id ?? "");
+  if (typeId === SEEDANCE_TOOL) return false; // Recovery reads the durable provider receipt only.
   if (route.family === "timeline") return nodeProcessingClass(node) === "local_processing";
   if (route.family === "tool" && AVS_LOCAL_TOOL_IDS.has(typeId)) {
     return nodeProcessingClass(node) === "local_processing" && nodeExecutionBackend(node) === "avs_local";

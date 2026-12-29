@@ -73,8 +73,9 @@ function readFormatComment(tags: unknown): string | null {
 }
 
 /** ffprobe with decoded frame counts (`-count_frames`), so a truncated stream cannot pass on its header alone. */
-export async function probeMedia(path: string, options: { countFrames?: boolean } = {}): Promise<MediaProbe> {
+export async function probeMedia(path: string, options: { countFrames?: boolean; localMp4?: boolean } = {}): Promise<MediaProbe> {
   const args = ['-v', 'error', '-show_streams', '-show_format', '-of', 'json'];
+  if (options.localMp4) args.push("-protocol_whitelist", "file", "-f", "mov");
   if (options.countFrames) args.splice(2, 0, '-count_frames');
   // A crashing ffprobe build can also exit 0 with a cut-off document: that is read again (at most 3 more times) before it counts as unreadable.
   let data: any;

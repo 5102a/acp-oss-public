@@ -1,6 +1,7 @@
 import React from "react";
 import { Alert, Card, StatusChip } from "../../../design-system/index.ts";
-import type { MVLipSyncMode, RenderQaReportV1 } from "@acp/contract/video";
+import { OFFLINE_MODES } from "./mv-wizard-model.ts";
+import type { AvsRenderMode, MVLipSyncMode, RenderQaReportV1 } from "@acp/contract/video";
 import "./mv-wizard.css";
 
 const LIP_SYNC_MODE_LABELS: Record<MVLipSyncMode, string> = {
@@ -18,6 +19,7 @@ const OVERLAY_MODE_LABELS = {
 export interface AvsCodeMotionSummaryProps {
   lipSyncMode?: MVLipSyncMode | undefined;
   qa?: RenderQaReportV1 | undefined;
+  mode?: AvsRenderMode | undefined;
   compact?: boolean;
 }
 
@@ -26,7 +28,7 @@ export interface AvsCodeMotionSummaryProps {
  * frozen render_artifact_receipt.v1 (80ms beat-cut sync, 4 anomaly categories,
  * lyric safe margin, structured rework_shots[], verify_ok, and unchecked items).
  */
-export function AvsCodeMotionSummary({ lipSyncMode = "ambient", qa, compact = false }: AvsCodeMotionSummaryProps): JSX.Element {
+export function AvsCodeMotionSummary({ mode = "code_motion", lipSyncMode = "ambient", qa, compact = false }: AvsCodeMotionSummaryProps): JSX.Element {
   const beatSync = qa?.beat_cut_sync;
   const margin = qa?.lyric_safe_margin;
   const rework = qa?.rework_shots ?? [];
@@ -56,13 +58,14 @@ export function AvsCodeMotionSummary({ lipSyncMode = "ambient", qa, compact = fa
 
   return <Card as="section" variant="block" className="ds-stack mvw-card" aria-label="零付费离线渲染与节奏质检">
     <header className="ds-inline is-between mvw-card-head">
-      <h4 className="mvw-title">{compact ? "离线质检" : "零付费离线渲染（AVS code_motion）"}</h4>
+      <h4 className="mvw-title">{compact ? "离线质检" : OFFLINE_MODES[mode] + " · 离线质检"}</h4>
       <span className="ds-inline">
-        <StatusChip tone="done">0 金币 · 离线确定性渲染</StatusChip>
+        <StatusChip tone="done">本地合成 · 0 金币</StatusChip>
+        {mode !== "code_motion" && <StatusChip tone="neutral">Seedance 2.6 Flash · 离线 Mock 压测</StatusChip>}
         <StatusChip tone="neutral">{LIP_SYNC_MODE_LABELS[lipSyncMode]}</StatusChip>
       </span>
     </header>
-    {!compact && <p className="mvw-hint">本次由本地 AVS 确定性视觉模板引擎离线渲染，不提交任何付费云端视频任务，不做口型对齐评分（SyncNet: not_applicable）。</p>}
+    {!compact && <p className="mvw-hint">付费门禁（PaidSubmissionGate）已阻止远端提交。仅使用本地模板和已核验片段，跳过口型评分。</p>}
     {!qa && <p className="mvw-hint">暂无 AVS 质检回执；离线渲染完成后这里会展示 80ms 切点-拍点同步偏差、歌词安全边距与四类画面/音频异常告警。</p>}
     {qa && <>
       <dl className="ds-info-list mvw-kv">

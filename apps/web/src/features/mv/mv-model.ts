@@ -168,7 +168,7 @@ const blocked = (reason: string): ConfirmGate => ({ allowed: false, reason, need
 export function storyboardConfirmGate(storyboard: MvStoryboardView | null | undefined): ConfirmGate {
   if (!storyboard) return blocked("还没有分镜方案：等 Agent 提交分镜和费用估算");
   if (storyboard.confirmation) return blocked("你已确认过这份分镜");
-  if (!storyboard.cast_confirmation && !storyboard.preparation) return blocked("请先在「人物与场景」查看并确认本次制作的人物与场景");
+  if (storyboard.execution_backend !== "avs_local" && !storyboard.cast_confirmation && !storyboard.preparation) return blocked("请先在「人物与场景」查看并确认本次制作的人物与场景");
   if (!storyboard.current) return blocked("这份分镜已不是最新一版：刷新页面，确认最新的分镜");
   if (!storyboard.shots.length) return blocked("分镜里没有镜头：等 Agent 重新提交分镜");
   if (!storyboard.estimate) return blocked("还没有费用估算：等 Agent 重新提交分镜");
