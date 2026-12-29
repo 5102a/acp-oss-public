@@ -275,8 +275,9 @@ export function buildHybridRenderJobFromTimeline(input: {
   lyrics_overlay?: HybridRenderLyricsOverlayV1;
   qa_policy?: Partial<HybridRenderQaPolicyV1>;
 }): HybridRenderJobV1 {
-  const rawFps = input.fps ?? input.timeline.timing.fps;
-  const fps: AvsFps = rawFps === 30 ? 30 : AVS_DEFAULT_FPS;
+  const { fps: timelineFps, total_frames: totalFrames } = input.timeline.timing;
+  const fps = input.fps ?? (timelineFps === 30 ? 30 : AVS_DEFAULT_FPS);
+  if (fps !== timelineFps) throw new RangeError(`fps_mismatch: output_spec.fps=${fps}, timeline.timing.fps=${timelineFps}`);
   const resolution = AVS_RESOLUTION_BY_ASPECT[input.aspect_preset];
   const mode = input.render_mode ?? "code_motion";
   const assets = [...input.assets ?? []];
@@ -287,7 +288,6 @@ export function buildHybridRenderJobFromTimeline(input: {
     clips.set(clip.shot_id, clip);
   }
   const sections = input.timeline.sections;
-  const totalFrames = Math.round(input.timeline.timing.total_frames * fps / input.timeline.timing.fps);
   const tolerance = input.qa_policy?.max_cut_beat_offset_ms ?? AVS_BEAT_CUT_SYNC_THRESHOLD_MS;
   if (mode !== "code_motion" && tolerance > AVS_BEAT_CUT_SYNC_THRESHOLD_MS) throw new RangeError("切点容差不得超过 80ms");
   // Use the output grid for all cuts. Keep an in-tolerance cut, otherwise snap to the
@@ -297,7 +297,7 @@ export function buildHybridRenderJobFromTimeline(input: {
     const shotId = `S${String(index + 1).padStart(2, "0")}`;
     const startFrame = boundary;
     const last = index === sections.length - 1;
-    let endFrame = last ? totalFrames : Math.round(section.end_frame * fps / input.timeline.timing.fps);
+    let endFrame = last ? totalFrames : section.end_frame;
     if (!last && mode !== "code_motion") {
       const cut = endFrame * 1000 / fps;
       const beat = input.timeline.beats.reduce<number | undefined>((best, b) =>
@@ -319,12 +319,14 @@ export function buildHybridRenderJobFromTimeline(input: {
     if (strategy === "ai_video") {
       const clip = clips.get(shotId);
       if (!clip) throw new RangeError("缺少本地片段 " + shotId);
+      // AVS applies trims after CFR conversion. Leave the end open and allow one frame of rounding loss.
+      const availableFrames = clip.fps === fps ? clip.frames : Math.max(0, Math.floor(clip.frames * fps / clip.fps) - 1);
       assets.push({ kind: "video", asset_id: clip.asset_id, relpath: clip.relpath, sha256: clip.sha256, source_tag: "offline_mock" });
       return {
         shot_id: shotId, kind: "prerendered_clip" as const, asset_id: clip.asset_id,
         timing: { mode: "frames" as const, start_frame: startFrame, end_frame: endFrame },
-        fit: "cover" as const, in_frame: 0, out_frame: clip.frames, speed: 1, mute_source_audio: true,
-        loop_policy: clip.frames * fps < (endFrame - startFrame) * clip.fps ? "loop" as const : "once" as const,
+        fit: "cover" as const, in_frame: 0, out_frame: null, speed: 1, mute_source_audio: true,
+        loop_policy: availableFrames < endFrame - startFrame ? "loop" as const : "once" as const,
         transition_in: { kind: "cut" as const, frames: 0 },
       };
     }

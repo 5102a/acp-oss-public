@@ -194,12 +194,52 @@ const schema = (name: string, doc: unknown) => {
   assert.deepEqual(validateAgainstDraft202012(fixtureJson(name + ".v1.schema.json"), doc), []);
 };
 
+for (const fps of [24, 30] as const) {
+  const timeline = MusicTimelineV1.parse(fixtureJson("golden_music_timeline.v1.json"));
+  const frame = (ms: number) => Math.round(ms * fps / 1000);
+  timeline.timing.fps = fps;
+  timeline.timing.total_frames = frame(timeline.audio.duration_ms);
+  for (const beat of [...timeline.beats, ...timeline.downbeats]) beat.frame = frame(beat.time_ms);
+  for (const span of [...timeline.sections, ...timeline.lyrics.lines, ...(timeline.timing.tempo_map ?? [])]) {
+    span.start_frame = frame(span.start_ms);
+    span.end_frame = frame(span.end_ms);
+  }
+  const input = { timeline, timeline_relpath: "work/timeline.json", timeline_sha256: sha256Hex(JSON.stringify(timeline)),
+    aspect_preset: "16:9", job_id: "offline", idempotency_key: "local:job", final_output_relpath: "outputs/final.mp4" } as const;
+
+  test(`fps_mismatch: reject ${fps}fps timeline on a different output grid before resolving clips`, () => {
+    assert.throws(() => buildHybridRenderJobFromTimeline({ ...input, render_mode: "ai_video", fps: fps === 24 ? 30 : 24 }),
+      { name: "RangeError", message: /fps_mismatch/ });
+  });
+
+  test(`whole clips on a ${fps}fps grid reserve one frame only when resampling`, () => {
+    // The chorus lasts 3s. At 24fps, 76 frames at 25fps provide only 72.96 frames before CFR rounding.
+    for (const [sourceFps, frames, policy] of [
+      [16, 48, "loop"], [25, 75, "loop"], [30, 90, fps === 30 ? "once" : "loop"],
+      [25, 76, fps === 24 ? "loop" : "once"], [16, 49, "once"],
+      [25, 74, "loop"], [fps, 3 * fps - 1, "loop"], [24, 72, fps === 24 ? "once" : "loop"],
+    ] as const) {
+      const clip = { shot_id: "S02", asset_id: "local", relpath: "clips/local.mp4", sha256: "a".repeat(64),
+        width: 1280, height: 720, fps: sourceFps, frames, duration_ms: Math.round(frames * 1000 / sourceFps) };
+      const job = buildHybridRenderJobFromTimeline({ ...input, render_mode: "hybrid_composite", clips: [clip] });
+      const shot = job.shots[1]!;
+      assert.equal(job.output_spec.fps, fps);
+      assert.equal(shot.kind, "prerendered_clip");
+      assert.deepEqual(shot.timing, { mode: "frames", start_frame: 3 * fps, end_frame: 6 * fps });
+      assert.equal(shot.out_frame, null);
+      assert.equal(shot.loop_policy, policy, `${frames} frames at ${sourceFps}fps`);
+      schema("hybrid_render_job", job);
+      assert.deepEqual(HybridRenderJobV1.parse(job), job);
+    }
+  });
+}
+
 async function synthesize(f: ReturnType<typeof fixture>) {
   const adapter = f.adapter();
   const clips: SeedanceClip[] = [];
   for (const request of [
     base,
-    { ...base, shot_id: "S02", width: 720, height: 1280, fps: 30, aspect_ratio: "9:16", duration_ms: 500, idempotency_key: "offline:S02" },
+    { ...base, shot_id: "S02", width: 720, height: 1280, fps: 30, aspect_ratio: "9:16", duration_ms: 3000, idempotency_key: "offline:S02" },
     { ...base, shot_id: "S03", width: 1024, height: 576, fps: 16, duration_ms: 750, idempotency_key: "offline:S03" },
   ]) {
     const { task_id } = await adapter.submit(request);
@@ -300,10 +340,10 @@ for (const render_mode of ["ai_video", "hybrid_composite"] as const) {
     const compile = (key: string) => buildHybridRenderJobFromTimeline({ ...input, render_mode, idempotency_key: key });
     assert.throws(() => buildHybridRenderJobFromTimeline({ ...input, render_mode, clips: [] }));
     if (render_mode === "hybrid_composite") {
-      const reverse = buildHybridRenderJobFromTimeline({ ...input, render_mode, fps: 30,
+      const reverse = buildHybridRenderJobFromTimeline({ ...input, render_mode, fps: 24,
         section_strategies: { intro: "ai_video" }, shot_overrides: { S02: { render_strategy: "code_motion" } } });
       assert.deepEqual(reverse.shots.map(s => s.kind), ["prerendered_clip", "template"]);
-      assert.equal(reverse.shots[1]!.timing.end_frame, 180);
+      assert.equal(reverse.shots[1]!.timing.end_frame, 144);
       schema("hybrid_render_job", reverse);
     }
     for (const review of [true, false]) {
@@ -313,6 +353,10 @@ for (const render_mode of ["ai_video", "hybrid_composite"] as const) {
       assert.equal(job.lyrics_overlay?.mode, "overlay_layer");
       assert.equal(job.output_spec.clean_output_relpath, input.clean_output_relpath);
       assert.deepEqual(job.shots.map(s => s.kind), [render_mode === "ai_video" ? "prerendered_clip" : "template", "prerendered_clip"]);
+      for (const shot of job.shots) if (shot.kind === "prerendered_clip") {
+        assert.equal(shot.out_frame, null);
+        assert.equal(shot.loop_policy, "loop");
+      }
       assert.equal(job.assets.length, render_mode === "ai_video" ? 2 : 1);
       const cut = job.shots[0]!.timing.end_frame * 1000 / job.output_spec.fps;
       assert.ok(input.timeline.beats.some(b => Math.abs(b.time_ms - cut) <= 80));
