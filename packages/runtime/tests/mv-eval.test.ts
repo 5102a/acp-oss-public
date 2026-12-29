@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -714,6 +714,37 @@ test("MV workspace paths, emergency stop and no unsafe preview", async t => {
   await h.get("preview/" + blind_id, 404);
   const snap = await h.reveal();
   assert.equal(snap.rows.length, 0); assert.equal(snap.counts.returned, 1);
+});
+
+test("MV HTTP routes reject workspace overrides, traversal segments, and nested subpath symlinks", async t => {
+  let runs = 0;
+  const h = await harness(t, async () => {
+    runs++;
+    return { exitCode: 1, stdout: "", stderr: "" };
+  });
+  const f = fixture(1, 2);
+  const sibling = mkdtempSync(join(tmpdir(), "mv-eval-sibling-"));
+  t.after(() => rmSync(sibling, { recursive: true, force: true }));
+  writeFileSync(join(sibling, "secret.mp4"), f.bytes);
+
+  await h.post("register_sample", { ...f.reg, workspace: sibling }, 400);
+  for (const video of ["sub/../v.mp4", "sub/./v.mp4", "C:/v.mp4", "sub\\..\\v.mp4", "sub/\0v.mp4", join(sibling, "secret.mp4")]) {
+    await h.post("register_sample", { ...f.reg, video }, 400);
+  }
+  mkdirSync(join(h.root, "nested"), { recursive: true });
+  symlinkSync(sibling, join(h.root, "nested/link"));
+  await h.post("register_sample", { ...f.reg, video: "nested/link/secret.mp4" }, 422);
+
+  const symAudio = fixture(1, 2);
+  symAudio.reg.bundle.reference_audio.relpath = "nested/link/secret.mp4";
+  await h.register(symAudio);
+  await h.post("submit_qc_receipt", { sample_id: symAudio.r.task.sample_id, run: true }, 422);
+  assert.equal(runs, 0);
+
+  const nestedOk = fixture(2, 2);
+  nestedOk.reg.video = "nested/clip.mp4";
+  writeFileSync(join(h.root, nestedOk.reg.video), nestedOk.bytes);
+  await h.post("register_sample", nestedOk.reg, 200, randomUUID(), {});
 });
 
 test("MV remux strips original tags and supports seeking", { skip: spawnSync("ffmpeg", ["-version"]).status !== 0 }, async t => {

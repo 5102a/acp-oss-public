@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -322,6 +322,17 @@ test("P1-7: relative path workspace root symlink bypasses and subpath symlinks a
     assert.throws(() => assertSafeAvsWorkspaceRoot(symWs));
     // Subpath symlink inside real workspace
     assert.throws(() => resolveInsideAvsWorkspace(realWs, "work/escape.json"));
+    // Nested directory symlink inside real workspace
+    const nestedDir = join(realWs, "work/nested");
+    mkdirSync(nestedDir, { recursive: true });
+    symlinkSync(subDir, join(nestedDir, "link-out"));
+    assert.throws(() => resolveInsideAvsWorkspace(realWs, "work/nested/link-out/file.json"));
+    // Sibling prefix directory traversal is rejected
+    const siblingWs = join(root, "real-ws2");
+    mkdirSync(siblingWs, { recursive: true });
+    assert.throws(() => resolveInsideAvsWorkspace(realWs, "../real-ws2/secret.txt"));
+    // Valid nested subpath inside real workspace resolves strictly inside root
+    assert.ok(resolveInsideAvsWorkspace(realWs, "work/nested/new.json").startsWith(`${assertSafeAvsWorkspaceRoot(realWs)}${sep}`));
     // Relative real workspace (non-symlink) succeeds
     assert.ok(assertSafeAvsWorkspaceRoot("./real-ws").endsWith("real-ws"));
     // Relative symlink rejected at adapter entrypoints before spawning CLI
