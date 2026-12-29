@@ -5,12 +5,17 @@ import {
   AVS_HYBRID_RENDER_JOB_SCHEMA,
   AVS_RESOLUTION_BY_ASPECT,
   AVS_SAMPLE_RATE_HZ,
+  AVS_TEMPLATE_VERSION_DEFAULT,
   HybridRenderJobV1,
   type AvsAspectPreset,
   type AvsFps,
+  type AvsLyricOverlayMode,
   type AvsSectionLabel,
   type AvsTemplateId,
   type AvsTemplateParams,
+  type HybridRenderAssetEntryV1,
+  type HybridRenderLyricsOverlayV1,
+  type HybridRenderQaPolicyV1,
   type MusicTimelineV1,
 } from "./avs-contract-v1.ts";
 import { MV_OUTLINE_SEGMENT_FIELDS, mvOutlineClaims, mvOutlineHiddenMouth, mvOutlineSegmentChanges, mvOutlineSegmentFrames, mvOutlineTimeline, type MvOutlineSegmentChange, type MvOutlineStructure } from "./mv-outline.ts";
@@ -175,6 +180,16 @@ const SECTION_TEMPLATE_POOL: Readonly<Record<AvsSectionLabel, readonly AvsTempla
   outro: ["atmos.horizon_mist", "atmos.starfield_drift", "typo.kinetic_title"],
 };
 
+const SECTION_PALETTES: Readonly<Record<AvsSectionLabel, string[]>> = {
+  intro: ["#101830", "#2A4B8D", "#7BDFF2"],
+  verse: ["#141D35", "#355C7D", "#A8DADC"],
+  pre_chorus: ["#1B1F3B", "#5E60CE", "#64DFDF"],
+  chorus: ["#141A33", "#3D5AFE", "#00E5FF"],
+  bridge: ["#1E232B", "#5C6B73", "#D2E4FF"],
+  interlude: ["#121024", "#7209B7", "#4CC9F0"],
+  outro: ["#0E1525", "#2B3A67", "#8ECAE6"],
+};
+
 function deterministicSeed(tag: string): number {
   let h = 2166136261;
   for (let i = 0; i < tag.length; i++) {
@@ -188,27 +203,48 @@ function deterministicSeed(tag: string): number {
 export function selectAvsTemplateForSection(input: {
   label: AvsSectionLabel;
   index: number;
-  energy?: number | undefined;
+  mean_energy?: number | undefined;
   hasLyrics?: boolean;
 }): { template_id: AvsTemplateId; template_params: AvsTemplateParams; seed: number } {
-  const pool = SECTION_TEMPLATE_POOL[input.label];
+  const pool = SECTION_PALETTES[input.label] ? SECTION_TEMPLATE_POOL[input.label] : SECTION_TEMPLATE_POOL.verse;
   let templateId = pool[input.index % pool.length]!;
   if (input.hasLyrics && input.label === "bridge") templateId = "typo.lyric_focus";
-  const energy = input.energy !== undefined ? Math.max(0, Math.min(1, Number(input.energy.toFixed(3)))) : input.label === "chorus" ? 0.85 : input.label === "intro" || input.label === "outro" ? 0.3 : 0.55;
+  const energy = input.mean_energy !== undefined
+    ? Math.max(0, Math.min(1, Number(input.mean_energy.toFixed(3))))
+    : input.label === "chorus" ? 0.85 : input.label === "intro" || input.label === "outro" ? 0.3 : 0.55;
+  const seed = deterministicSeed(`${input.label}:${input.index}:${templateId}`);
+  const palette = [...SECTION_PALETTES[input.label]];
   return {
     template_id: templateId,
     template_params: {
-      section: input.label,
-      intensity: energy,
-      palette: input.label === "chorus" || input.label === "interlude" ? "neon_night" : input.label === "bridge" ? "ink_mist" : "dawn_amber",
+      palette,
+      seed,
+      grain: 0.0,
+      motion_intensity: Number((0.4 + energy * 1.1).toFixed(3)),
     },
-    seed: deterministicSeed(`${input.label}:${input.index}:${templateId}`),
+    seed,
   };
 }
+
+/** Default strict QA policy matching frozen hybrid_render_job.v1.schema.json defaults. */
+export const AVS_DEFAULT_QA_POLICY: Readonly<HybridRenderQaPolicyV1> = {
+  max_cut_beat_offset_ms: 80,
+  black_frame_luma_max: 16.0,
+  max_consecutive_black_frames: 12,
+  freeze_frame_mad_max: 0.5,
+  max_freeze_ms: 2500,
+  silence_db_threshold: -60.0,
+  max_silence_ms: 3000,
+  flash_step_mad: 32.0,
+  require_lyric_safe_margin: true,
+  disk_budget_mb: 256,
+  cleanup_temp_cache: true,
+};
 
 /** Compiles an AVS `music_timeline.v1` directly into a validated zero-paid `hybrid_render_job.v1` (Phase 1 `code_motion`). */
 export function buildHybridRenderJobFromTimeline(input: {
   job_id: string;
+  project_id?: string;
   idempotency_key: string;
   timeline: MusicTimelineV1;
   timeline_relpath: string;
@@ -218,14 +254,24 @@ export function buildHybridRenderJobFromTimeline(input: {
   final_output_relpath: string;
   clean_output_relpath?: string;
   preview_thumbnail_relpath?: string;
-  contact_sheet_relpath?: string;
-  shot_overrides?: Readonly<Record<string, { template_id?: AvsTemplateId; template_params?: AvsTemplateParams; seed?: number; asset_relpath?: string; asset_sha256?: string }>>;
+  preview_sheet_relpath?: string;
+  assets?: HybridRenderAssetEntryV1[];
+  shot_overrides?: Readonly<Record<string, {
+    template_id?: AvsTemplateId;
+    template_version?: string;
+    params?: AvsTemplateParams;
+    seed?: number;
+    plate_asset_id?: string | null;
+  }>>;
+  lyrics_overlay_mode?: AvsLyricOverlayMode;
   lyrics_overlay_enabled?: boolean;
+  lyrics_overlay?: HybridRenderLyricsOverlayV1;
+  qa_policy?: Partial<HybridRenderQaPolicyV1>;
 }): HybridRenderJobV1 {
-  const fps: AvsFps = input.fps ?? input.timeline.audio.fps ?? AVS_DEFAULT_FPS;
+  const rawFps = input.fps ?? input.timeline.timing.fps;
+  const fps: AvsFps = rawFps === 30 ? 30 : AVS_DEFAULT_FPS;
   const resolution = AVS_RESOLUTION_BY_ASPECT[input.aspect_preset];
-  const samplesPerFrame = AVS_SAMPLE_RATE_HZ / fps;
-  const totalFrames = input.timeline.audio.total_frames;
+  const totalFrames = input.timeline.timing.total_frames;
 
   // Build contiguous frame boundaries from sections covering the full timeline.
   const sections = input.timeline.sections;
@@ -235,59 +281,100 @@ export function buildHybridRenderJobFromTimeline(input: {
     const endFrame = index === sections.length - 1 ? totalFrames : Math.max(startFrame + 1, Math.min(totalFrames, section.end_frame));
     const startMs = Math.round((startFrame * 1000) / fps);
     const endMs = index === sections.length - 1 ? input.timeline.audio.duration_ms : Math.max(startMs + 1, Math.round((endFrame * 1000) / fps));
-    const hasLyrics = input.timeline.lyrics.cues.some(cue => cue.start_ms < endMs && cue.end_ms > startMs);
-    const auto = selectAvsTemplateForSection({ label: section.label, index, energy: section.energy, hasLyrics });
+    const hasLyrics = input.timeline.lyrics.lines.some(line => line.start_ms < endMs && line.end_ms > startMs);
+    const auto = selectAvsTemplateForSection({ label: section.label, index, mean_energy: section.mean_energy, hasLyrics });
     const override = input.shot_overrides?.[shotId];
+    const seed = override?.seed ?? override?.params?.seed ?? auto.seed;
+    const baseParams: AvsTemplateParams = override?.params
+      ? { ...override.params, grain: override.params.grain ?? 0.0, seed }
+      : {
+          ...auto.template_params,
+          seed,
+          grain: 0.0,
+          ...(override?.plate_asset_id !== undefined ? { plate_asset_id: override.plate_asset_id } : {}),
+        };
     return {
       shot_id: shotId,
       kind: "template" as const,
-      start_ms: startMs,
-      end_ms: endMs,
-      start_frame: startFrame,
-      end_frame: endFrame,
+      timing: {
+        mode: "frames" as const,
+        start_frame: startFrame,
+        end_frame: endFrame,
+      },
       template_id: override?.template_id ?? auto.template_id,
-      template_params: override?.template_params ?? auto.template_params,
-      seed: override?.seed ?? auto.seed,
-      section_label: section.label,
-      ...(override?.asset_relpath && override?.asset_sha256 ? { asset_relpath: override.asset_relpath, asset_sha256: override.asset_sha256 } : {}),
+      template_version: override?.template_version ?? AVS_TEMPLATE_VERSION_DEFAULT,
+      params: baseParams,
+      transition_in: { kind: "cut" as const, frames: 0 },
     };
   });
 
-  const lastShot = shots.at(-1)!;
-  const durationSamples = Math.max(1, input.timeline.audio.total_samples || Math.round(lastShot.end_frame * samplesPerFrame));
+  const hasLyricsTrack = input.timeline.lyrics.source_format !== "none";
+  const overlayEnabled = input.lyrics_overlay_enabled ?? hasLyricsTrack;
+  const overlayMode: AvsLyricOverlayMode = input.lyrics_overlay_mode ?? (overlayEnabled ? "overlay_layer" : "none");
+  const lyricsOverlay: HybridRenderLyricsOverlayV1 = input.lyrics_overlay
+    ? input.lyrics_overlay
+    : overlayMode === "none"
+      ? { mode: "none" }
+      : {
+          mode: overlayMode,
+          font_family: "PingFang SC",
+          font_asset_id: null,
+          font_size_px: 46,
+          safe_margin_ratio: { horizontal: 0.08, vertical: 0.08 },
+          position: "bottom_center",
+          colors: {
+            primary_hex: "#FFFFFF",
+            secondary_hex: "#D2E4FF",
+            outline_hex: "#0B1020",
+            outline_width_px: 3.0,
+            shadow_opacity: 0.65,
+          },
+          animation: "fade",
+          bilingual_layout: "stacked_below",
+          translation_scale: 0.72,
+        };
+
   return HybridRenderJobV1.parse({
     schema_version: AVS_HYBRID_RENDER_JOB_SCHEMA,
     job_id: input.job_id,
+    project_id: input.project_id ?? "acp_avs_project",
     idempotency_key: input.idempotency_key,
     render_mode: "code_motion",
     paid: false,
-    timeline_relpath: input.timeline_relpath,
-    timeline_sha256: input.timeline_sha256,
-    audio: {
-      normalized_relpath: input.timeline.audio.normalized_relpath,
-      normalized_sha256: input.timeline.audio.normalized_sha256,
-      sample_rate_hz: AVS_SAMPLE_RATE_HZ,
-      start_sample: 0,
-      duration_samples: durationSamples,
+    inputs: {
+      audio: {
+        relpath: input.timeline.audio.normalized_relpath,
+        sha256: input.timeline.audio.normalized_sha256,
+      },
+      music_timeline: {
+        relpath: input.timeline_relpath,
+        sha256: input.timeline_sha256,
+      },
     },
-    fps,
-    aspect_preset: input.aspect_preset,
     output_spec: {
+      aspect_preset: input.aspect_preset,
       width: resolution.width,
       height: resolution.height,
-      final_output_relpath: input.final_output_relpath,
+      fps,
+      color_space: "bt709",
+      pixel_format: "yuv420p",
+      video_codec: "libx264",
+      crf: 18,
+      audio_codec: "aac",
+      audio_sample_rate_hz: AVS_SAMPLE_RATE_HZ,
+      audio_bitrate_kbps: 192,
+      output_relpath: input.final_output_relpath,
       ...(input.clean_output_relpath ? { clean_output_relpath: input.clean_output_relpath } : {}),
       ...(input.preview_thumbnail_relpath ? { preview_thumbnail_relpath: input.preview_thumbnail_relpath } : {}),
-      ...(input.contact_sheet_relpath ? { contact_sheet_relpath: input.contact_sheet_relpath } : {}),
+      ...(input.preview_sheet_relpath ? { preview_sheet_relpath: input.preview_sheet_relpath } : {}),
     },
-    lyrics_overlay: {
-      mode: "overlay_layer",
-      enabled: input.lyrics_overlay_enabled ?? (input.timeline.lyrics.format !== "none"),
-      ...(input.timeline.lyrics.source_relpath ? { source_relpath: input.timeline.lyrics.source_relpath } : {}),
-      ...(input.timeline.lyrics.source_sha256 ? { source_sha256: input.timeline.lyrics.source_sha256 } : {}),
-      aligned_audio_sha256: input.timeline.lyrics.aligned_audio_sha256,
-    },
+    assets: input.assets ?? [],
     shots,
+    lyrics_overlay: lyricsOverlay,
+    qa_policy: {
+      ...AVS_DEFAULT_QA_POLICY,
+      ...(input.qa_policy ?? {}),
+    },
   });
 }
 
@@ -635,7 +722,7 @@ export function compileMvDirectorDraft(
         ?? options.music_timeline?.sections[Math.min(index, Math.max(0, (options.music_timeline?.sections.length ?? 1) - 1))];
       const sectionLabel: AvsSectionLabel = matchedSection?.label ?? (index === 0 ? "intro" : index === shots.length - 1 ? "outro" : "verse");
       const claimed = facts.window.lyric_lines.filter(line => line.start_frame >= start && line.start_frame < end);
-      const picked = selectAvsTemplateForSection({ label: sectionLabel, index, energy: matchedSection?.energy, hasLyrics: claimed.length > 0 });
+      const picked = selectAvsTemplateForSection({ label: sectionLabel, index, mean_energy: matchedSection?.mean_energy, hasLyrics: claimed.length > 0 });
       const specJson = JSON.stringify({ shot_id: shot.id, template_id: picked.template_id, template_params: picked.template_params, seed: picked.seed });
       prompts[shot.id] = specJson;
       keyframes[shot.id] = { route: "t2i", prompt: shot.goal.trim(), singer_subject_id: null };

@@ -128,20 +128,18 @@ export function verifyLocalAvsZeroPaidNode(raw: NodeLike, nodeId: string = Strin
 }
 
 /** Fail-closed gate invoked before launching an offline AVS CLI job (double check alongside graph submission). */
-export function assertAvsZeroPaidAdmission(node: NodeLike, job?: { render_mode?: string; paid?: boolean; shots?: ReadonlyArray<{ kind?: string }> }): void {
+export function assertAvsZeroPaidAdmission(node: NodeLike, job?: unknown): void {
   const check = verifyLocalAvsZeroPaidNode(node);
   if (!check.ok) {
-    throw new PlatformError("PAID_AUTHORIZATION_REQUIRED", `拒绝免付费执行 AVS 节点：${check.reason}`, "仅允许干净的 tool.avs.music_analyze / tool.avs.hybrid_render (render_mode=code_motion) 无付费标识节点走零付费本地通道。", 403);
+    throw new PlatformError("PAID_AUTHORIZATION_REQUIRED", `拒绝免付费执行 AVS 节点：${check.reason}`, "仅允许干净的 tool.avs.music_analyze / tool.avs.hybrid_render (render_mode=code_motion, paid===false) 无付费标识节点走零付费本地通道。", 403);
   }
-  if (job) {
-    if (job.render_mode !== "code_motion") {
-      throw new PlatformError("PAID_AUTHORIZATION_REQUIRED", `拒绝免付费执行 render_mode=${String(job.render_mode)} 作业`, "Phase 1 零付费本地通道仅允许 render_mode=code_motion。", 403);
+  if (job !== undefined) {
+    if (!isRecord(job)) {
+      throw new PlatformError("PAID_AUTHORIZATION_REQUIRED", "拒绝免付费执行非对象类型的作业载荷", "Phase 1 零付费本地通道仅允许合法的 hybrid_render_job.v1 对象。", 403);
     }
-    if (job.paid !== false) {
-      throw new PlatformError("PAID_AUTHORIZATION_REQUIRED", "拒绝免付费执行 paid!=false 的作业", "付费作业必须走 PaidSubmissionGate 授权链路。", 403);
-    }
-    if (job.shots?.some(shot => shot.kind !== "template")) {
-      throw new PlatformError("PAID_AUTHORIZATION_REQUIRED", "拒绝免付费执行包含非 template（如 prerendered_clip）镜头的作业", "混合或 AI 视频镜头必须走付费审批与授权链路。", 403);
+    const jobMarker = findAvsPaidOrNonLocalMarker(job, "tool.avs.hybrid_render", "job");
+    if (jobMarker !== null) {
+      throw new PlatformError("PAID_AUTHORIZATION_REQUIRED", `拒绝免付费执行包含违禁标识或非白名单字段的作业：${jobMarker}`, "Phase 1 零付费本地通道仅允许干净的 render_mode=code_motion、paid===false 且全部为白名单 template 镜头的作业。", 403);
     }
   }
 }
@@ -162,14 +160,16 @@ export function classifyPaidNode(raw: NodeLike, nodeId: string = String(raw.id ?
     return { paid: false, expected_submissions: 0, domain: "generic", target_key: `node:${nodeId}`, song_id: null, target_source: "node", conflict: null, zero_paid_verified: true };
   }
   const jobRecord = isRecord(params.job) ? params.job : null;
-  const claimsAvsOrFree = params.paid === false
-    || jobRecord?.paid === false
-    || params.backend === "avs_local"
-    || params.preferred_backend === "avs_local"
-    || params.backend_id === "avs_local"
+  const paidFalseLike = (value: unknown): boolean =>
+    value === false || value === 0 || (typeof value === "string" && value.trim().toLowerCase() === "false");
+  const backendClaimsAvs = [params.backend, params.preferred_backend, params.backend_id]
+    .some(value => typeof value === "string" && value.trim().toLowerCase() === "avs_local");
+  const claimsAvsOrFree = paidFalseLike(params.paid)
+    || (jobRecord !== null && paidFalseLike(jobRecord.paid))
+    || backendClaimsAvs
     || AVS_LOCAL_TOOL_IDS.has(typeId)
     || params.render_mode !== undefined
-    || jobRecord?.render_mode !== undefined;
+    || (jobRecord !== null && jobRecord.render_mode !== undefined);
   let paid = false, count = 0;
   try {
     const prepared = prepareNodeExecution(node as unknown as GraphNode);

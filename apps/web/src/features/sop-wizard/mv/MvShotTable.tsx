@@ -46,7 +46,7 @@ export function MvShotTable({ storyboard, toggles, warnings, onToggle, readOnly,
   const changeable = Boolean(onToggle) && !readOnly, editableNotes = Boolean(onNote) && !readOnly;
   const isCodeMotion = storyboard.render_mode === "code_motion";
   const editableTemplates = isCodeMotion && Boolean(onTemplateEdit) && !readOnly;
-  const reworkSet = new Set(storyboard.qa_summary?.rework_shots ?? []);
+  const reworkSet = new Set((storyboard.qa_summary?.rework_shots ?? []).map(item => item.shot_id));
   const total = storyboard.estimate.total.expected_coins, singer = storyboard.singer?.name ?? null;
   return <Card as="section" variant="block" className="ds-stack mvw-card mvw-shot-list" aria-label="镜头清单">
     <header className="ds-inline is-between mvw-card-head">
@@ -63,7 +63,7 @@ export function MvShotTable({ storyboard, toggles, warnings, onToggle, readOnly,
         const tplDraft = templateDrafts[shot.id];
         const tplId = tplDraft?.template_id ?? shot.template_id ?? AVS_TEMPLATE_IDS[0];
         const seedVal = tplDraft?.seed ?? shot.seed ?? 0;
-        const paramsText = tplDraft?.template_params_text ?? JSON.stringify(shot.template_params ?? {});
+        const paramsText = tplDraft?.template_params_text ?? JSON.stringify(shot.template_params ?? { palette: ["#101830"], seed: seedVal, grain: 0 });
         const needsRework = reworkSet.has(shot.id);
         return <tr key={shot.id} className={cx((problems.length > 0 || needsRework) && "mvw-row-warn")}>
           <Td><b className="mvw-mono">{shot.id}</b>{needsRework && <small className="mvw-sub">待返修</small>}</Td>
@@ -87,7 +87,7 @@ export function MvShotTable({ storyboard, toggles, warnings, onToggle, readOnly,
               </label>
               <label className="mvw-sub">参数 JSON：
                 <Input aria-label={`镜头 ${shot.id} 模板参数 JSON`} value={paramsText} disabled={!editableTemplates}
-                  placeholder='{"intensity":0.7}'
+                  placeholder='{"palette":["#101830"],"seed":0,"grain":0}'
                   onChange={event => onTemplateEdit?.(shot.id, { template_params_text: event.target.value })} />
               </label>
             </div>}

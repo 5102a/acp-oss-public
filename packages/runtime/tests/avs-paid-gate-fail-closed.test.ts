@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -12,6 +12,7 @@ import {
   classifyPaidNode,
   verifyLocalAvsZeroPaidNode,
 } from "../src/execution/paid-submission-gate.ts";
+import { AvsOfflineAdapter } from "../src/features/video/execution/avs-offline-adapter.ts";
 
 function makeTempStore(): { dir: string; store: Store; cleanup: () => void } {
   const dir = mkdtempSync(join(tmpdir(), "acp-avs-gate-"));
@@ -26,11 +27,11 @@ function makeTempStore(): { dir: string; store: Store; cleanup: () => void } {
   };
 }
 
-test("clean AVS local code_motion nodes pass double fail-closed zero-paid gate", () => {
+test("clean AVS local code_motion nodes with explicit strict paid===false pass double fail-closed zero-paid gate", () => {
   const analyzeNode = {
     id: "n_analyze",
     kind: "tool",
-    params: { type_id: "tool.avs.music_analyze" },
+    params: { type_id: "tool.avs.music_analyze", render_mode: "code_motion", paid: false },
   };
   const renderNode = {
     id: "n_render",
@@ -42,7 +43,7 @@ test("clean AVS local code_motion nodes pass double fail-closed zero-paid gate",
       job: {
         render_mode: "code_motion",
         paid: false,
-        shots: [{ kind: "template", template_id: "atmos.horizon_mist" }],
+        shots: [{ kind: "template", template_id: "atmos.horizon_mist", params: { palette: ["#101830"], seed: 1, grain: 0.0 } }],
       },
     },
   };
@@ -56,10 +57,10 @@ test("clean AVS local code_motion nodes pass double fail-closed zero-paid gate",
   assert.doesNotThrow(() => assertAvsZeroPaidAdmission(renderNode, renderNode.params.job));
 });
 
-test("spoofed paid:false and avs_local claims are hard-rejected even when policy mode is off/audit", () => {
+test("P0-4: all 15 zero-paid bypass variants are hard-rejected even when policy mode is off", async () => {
   const env = makeTempStore();
   try {
-    // Explicitly put all domains in `off` to prove fail-closed product/security rejection does not rely on enforce mode.
+    // Explicitly put ALL domains in `off` to prove fail-closed rejection does not rely on enforce mode.
     writeFileSync(
       join(env.dir, "paid-submission-policy.json"),
       JSON.stringify({
@@ -91,48 +92,157 @@ test("spoofed paid:false and avs_local claims are hard-rejected even when policy
 
     const spoofCases: Array<{ name: string; node: { id: string; kind: string; params: Record<string, unknown> } }> = [
       {
-        name: "runninghub workflow claiming paid:false",
-        node: { id: "s1", kind: "workflow", params: { runninghub_workflow_id: "123456789012345", paid: false } },
+        name: "B01: tool.avs.hybrid_render missing paid field",
+        node: { id: "b01", kind: "tool", params: { type_id: "tool.avs.hybrid_render", render_mode: "code_motion" } },
       },
       {
-        name: "runninghub workflow spoofing backend=avs_local + code_motion + paid:false",
-        node: { id: "s2", kind: "workflow", params: { preferred_backend: "avs_local", render_mode: "code_motion", paid: false } },
+        name: "B02: tool.avs.music_analyze missing paid field",
+        node: { id: "b02", kind: "tool", params: { type_id: "tool.avs.music_analyze", render_mode: "code_motion" } },
       },
       {
-        name: "avs hybrid_render with render_mode=ai_video and paid:false",
-        node: { id: "s3", kind: "tool", params: { type_id: "tool.avs.hybrid_render", render_mode: "ai_video", paid: false } },
+        name: "B03: paid set to undefined / null / 0 / string false",
+        node: { id: "b03", kind: "tool", params: { type_id: "tool.avs.hybrid_render", render_mode: "code_motion", paid: "false" } },
       },
       {
-        name: "avs hybrid_render with render_mode=hybrid_composite and paid:false",
-        node: { id: "s4", kind: "tool", params: { type_id: "tool.avs.hybrid_render", render_mode: "hybrid_composite", paid: false } },
+        name: "B04: paid set to numeric 0",
+        node: { id: "b04", kind: "tool", params: { type_id: "tool.avs.hybrid_render", render_mode: "code_motion", paid: 0 } },
       },
       {
-        name: "avs hybrid_render carrying runninghub_workflow_id",
-        node: { id: "s5", kind: "tool", params: { type_id: "tool.avs.hybrid_render", render_mode: "code_motion", paid: false, runninghub_workflow_id: "123456789012345" } },
+        name: "B05: paid set to null",
+        node: { id: "b05", kind: "tool", params: { type_id: "tool.avs.hybrid_render", render_mode: "code_motion", paid: null } },
       },
       {
-        name: "avs hybrid_render carrying runninghub_inline_graph_ref",
-        node: { id: "s6", kind: "tool", params: { type_id: "tool.avs.hybrid_render", render_mode: "code_motion", paid: false, runninghub_inline_graph_ref: { kind: "video", binding_id: "b1" } } },
+        name: "B06: mixed-case RunningHub_Workflow_Id key",
+        node: { id: "b06", kind: "tool", params: { type_id: "tool.avs.hybrid_render", render_mode: "code_motion", paid: false, RunningHub_Workflow_Id: "123456789012345" } },
       },
       {
-        name: "avs hybrid_render carrying native_comfy_yue2_binding_id",
-        node: { id: "s7", kind: "tool", params: { type_id: "tool.avs.hybrid_render", render_mode: "code_motion", paid: false, native_comfy_yue2_binding_id: "yue_1" } },
+        name: "B07: deeply nested forbidden key inside job.shots[0].params.extra.nested.Workflow_ID",
+        node: {
+          id: "b07",
+          kind: "tool",
+          params: {
+            type_id: "tool.avs.hybrid_render",
+            render_mode: "code_motion",
+            paid: false,
+            job: {
+              render_mode: "code_motion",
+              paid: false,
+              shots: [{
+                kind: "template",
+                template_id: "atmos.starfield_drift",
+                params: { palette: ["#101830"], seed: 1, extra: { nested: { Workflow_ID: "999" } } },
+              }],
+            },
+          },
+        },
       },
       {
-        name: "avs hybrid_render containing prerendered_clip shot",
-        node: { id: "s8", kind: "tool", params: { type_id: "tool.avs.hybrid_render", render_mode: "code_motion", paid: false, shots: [{ kind: "prerendered_clip", clip_relpath: "clips/s1.mp4" }] } },
+        name: "B08: forbidden string value inside array element (RunningHub / seedance)",
+        node: {
+          id: "b08",
+          kind: "tool",
+          params: {
+            type_id: "tool.avs.hybrid_render",
+            render_mode: "code_motion",
+            paid: false,
+            job: {
+              render_mode: "code_motion",
+              paid: false,
+              shots: [{
+                kind: "template",
+                template_id: "atmos.starfield_drift",
+                overlay_asset_ids: ["ok_id", "Seedance_Clip"],
+                params: { palette: ["#101830"], seed: 1 },
+              }],
+            },
+          },
+        },
       },
       {
-        name: "avs hybrid_render carrying future seedance field",
-        node: { id: "s9", kind: "tool", params: { type_id: "tool.avs.hybrid_render", render_mode: "code_motion", paid: false, seedance_model: "seedance-2.6-flash" } },
+        name: "B09: shots[].kind set to mixed-case PRERENDERED_CLIP",
+        node: {
+          id: "b09",
+          kind: "tool",
+          params: {
+            type_id: "tool.avs.hybrid_render",
+            render_mode: "code_motion",
+            paid: false,
+            shots: [{ kind: "PRERENDERED_CLIP", template_id: "atmos.starfield_drift" }],
+          },
+        },
       },
       {
-        name: "avs hybrid_render missing render_mode",
-        node: { id: "s10", kind: "tool", params: { type_id: "tool.avs.hybrid_render", paid: false } },
+        name: "B10: shots[].template_id outside 14-item allowlist (ai_video.seedance)",
+        node: {
+          id: "b10",
+          kind: "tool",
+          params: {
+            type_id: "tool.avs.hybrid_render",
+            render_mode: "code_motion",
+            paid: false,
+            shots: [{ kind: "template", template_id: "ai_video.seedance" }],
+          },
+        },
       },
       {
-        name: "material generation spoofing backend=avs_local",
-        node: { id: "s11", kind: "material", params: { type_id: "material.video", mode: "first_frame_to_video", backend: "avs_local", paid: false } },
+        name: "B11: non-allowlisted extra/provider/adapter keys carrying cloud or native_comfy",
+        node: {
+          id: "b11",
+          kind: "tool",
+          params: {
+            type_id: "tool.avs.hybrid_render",
+            render_mode: "code_motion",
+            paid: false,
+            provider: "Native_Comfy",
+            adapter: "CloudRunner",
+          },
+        },
+      },
+      {
+        name: "B12: render_mode mixed-case AI_VIDEO / Hybrid_Composite",
+        node: {
+          id: "b12",
+          kind: "tool",
+          params: { type_id: "tool.avs.hybrid_render", render_mode: "Hybrid_Composite", paid: false },
+        },
+      },
+      {
+        name: "B13: workflow & material nodes spoofing AVS_LOCAL + code_motion + paid:false",
+        node: {
+          id: "b13",
+          kind: "workflow",
+          params: { preferred_backend: "AVS_LOCAL", render_mode: "code_motion", paid: false, runninghub_workflow_id: "123456789012345" },
+        },
+      },
+      {
+        name: "B14: __proto__ pollution key parsed from JSON inside params.job",
+        node: {
+          id: "b14",
+          kind: "tool",
+          params: {
+            type_id: "tool.avs.hybrid_render",
+            render_mode: "code_motion",
+            paid: false,
+            job: JSON.parse('{"render_mode":"code_motion","paid":false,"__proto__":{"cloud":true}}'),
+          },
+        },
+      },
+      {
+        name: "B15: legacy template_params key carrying native_comfy nested value",
+        node: {
+          id: "b15",
+          kind: "tool",
+          params: {
+            type_id: "tool.avs.hybrid_render",
+            render_mode: "code_motion",
+            paid: false,
+            shots: [{
+              kind: "template",
+              template_id: "atmos.starfield_drift",
+              template_params: { deep: [{ mode: "native_comfy" }] },
+            }],
+          },
+        },
       },
     ];
 
@@ -154,6 +264,14 @@ test("spoofed paid:false and avs_local claims are hard-rejected even when policy
       );
     }
 
+    // Explicit check on paid: undefined
+    const undefinedPaidNode = {
+      id: "b_undef",
+      kind: "tool",
+      params: { type_id: "tool.avs.hybrid_render", render_mode: "code_motion", paid: undefined },
+    };
+    assert.equal(verifyLocalAvsZeroPaidNode(undefinedPaidNode).ok, false);
+
     // Double check job-level guard inside assertAvsZeroPaidAdmission
     const cleanRenderNode = {
       id: "clean",
@@ -161,8 +279,38 @@ test("spoofed paid:false and avs_local claims are hard-rejected even when policy
       params: { type_id: "tool.avs.hybrid_render", render_mode: "code_motion", paid: false },
     };
     assert.throws(() => assertAvsZeroPaidAdmission(cleanRenderNode, { render_mode: "code_motion", paid: true }));
+    assert.throws(() => assertAvsZeroPaidAdmission(cleanRenderNode, { render_mode: "code_motion", paid: "false" }));
+    assert.throws(() => assertAvsZeroPaidAdmission(cleanRenderNode, { render_mode: "code_motion", paid: 0 }));
+    assert.throws(() => assertAvsZeroPaidAdmission(cleanRenderNode, { render_mode: "code_motion" }));
     assert.throws(() => assertAvsZeroPaidAdmission(cleanRenderNode, { render_mode: "hybrid_composite", paid: false }));
     assert.throws(() => assertAvsZeroPaidAdmission(cleanRenderNode, { render_mode: "code_motion", paid: false, shots: [{ kind: "prerendered_clip" }] }));
+    assert.throws(() => assertAvsZeroPaidAdmission(cleanRenderNode, { render_mode: "code_motion", paid: false, extra: { nested: "CLOUD" } }));
+
+    // Double check AvsOfflineAdapter.hybridRender blocks tampered raw job JSON before spawning CLI
+    const ws = join(env.dir, "ws");
+    mkdirSync(join(ws, "work"), { recursive: true });
+    writeFileSync(join(ws, "work/bad_job.json"), JSON.stringify({
+      schema_version: "hybrid_render_job.v1",
+      job_id: "bad_job_1",
+      project_id: "proj_1",
+      idempotency_key: "proj_1:bad_job_1:v1",
+      render_mode: "code_motion",
+      paid: false,
+      extra: { Nested: ["RunningHub"] },
+      shots: [{ kind: "template", template_id: "atmos.starfield_drift" }],
+    }));
+    let spawned = false;
+    const adapter = new AvsOfflineAdapter({
+      executor: async () => {
+        spawned = true;
+        return { exitCode: 0, stdout: "", stderr: "" };
+      },
+    });
+    await assert.rejects(
+      () => adapter.hybridRender({ workspaceDir: ws, jobRelpath: "work/bad_job.json", receiptRelpath: "work/receipt.json" }),
+      PlatformError,
+    );
+    assert.equal(spawned, false, "CLI executor must never be spawned for a blocked job");
   } finally {
     env.cleanup();
   }

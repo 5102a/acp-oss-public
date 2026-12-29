@@ -1,4 +1,4 @@
-import { PlatformError, type GraphNode } from "@acp/contract";
+import { AVS_TEMPLATE_IDS, PlatformError, type GraphNode } from "@acp/contract";
 
 export type ProcessingClass = "local_processing" | "model_task";
 export type ExecutionBackend = "comfyui" | "runninghub" | "avs_local";
@@ -22,67 +22,299 @@ export const AVS_LOCAL_TOOL_IDS: ReadonlySet<string> = new Set([
   "tool.avs.hybrid_render",
 ]);
 
-const AVS_FORBIDDEN_PAID_FIELDS = [
-  "runninghub_workflow_id",
-  "runninghub_inline_graph_ref",
-  "runninghub_region",
-  "site",
-  "native_comfy_yue2_binding_id",
-  "instrumental_yue2_binding_id",
-  "normal_yue2_cloud_v169_binding_id",
-  "normal_yue2_parent_song_id",
+const AVS_TEMPLATE_ID_SET: ReadonlySet<string> = new Set(AVS_TEMPLATE_IDS);
+
+const AVS_FORBIDDEN_KEY_SUBSTRINGS = [
+  "runninghub",
+  "seedance",
+  "prerendered_clip",
+  "prerendered",
+  "ai_video",
+  "hybrid_composite",
+  "workflow_id",
+  "native_comfy",
+  "inline_graph_ref",
   "paid_target",
   "paid_image_project",
   "paid_video_target",
-  "seedance",
-  "seedance_model",
-  "seedance_clip",
-  "seedance_video",
-  "seedance_config",
   "provider_ref",
+  "normal_yue2",
+  "instrumental_yue2",
+  "h3_singing",
+  "comfyui",
+  "cloud",
+  "api_key",
+  "billing",
+  "consume_coins",
+  "credits",
+  "eval",
+  "exec",
+  "shell",
+  "script",
+  "python",
+  "ffmpeg_filter",
+  "filter_complex",
+  "__proto__",
+  "constructor",
+  "prototype",
+  "provider",
+  "adapter",
 ] as const;
+
+const AVS_FORBIDDEN_VALUE_SUBSTRINGS = [
+  "runninghub",
+  "seedance",
+  "prerendered_clip",
+  "ai_video",
+  "hybrid_composite",
+  "native_comfy",
+  "workflow_id",
+  "h3_singing",
+  "comfyui",
+  "cloud",
+] as const;
+
+const AVS_ALLOWED_NODE_PARAM_KEYS: ReadonlySet<string> = new Set([
+  "type_id",
+  "render_mode",
+  "paid",
+  "backend",
+  "preferred_backend",
+  "backend_id",
+  "job",
+  "shots",
+  "workspace",
+  "audio_relpath",
+  "lyrics_relpath",
+  "out_relpath",
+  "job_relpath",
+  "receipt_relpath",
+  "fps",
+  "schema_version",
+  "job_id",
+  "project_id",
+  "idempotency_key",
+  "created_at",
+  "inputs",
+  "output_spec",
+  "assets",
+  "lyrics_overlay",
+  "qa_policy",
+]);
+
+const AVS_ALLOWED_JOB_KEYS: ReadonlySet<string> = new Set([
+  "schema_version",
+  "job_id",
+  "project_id",
+  "idempotency_key",
+  "render_mode",
+  "paid",
+  "created_at",
+  "inputs",
+  "output_spec",
+  "assets",
+  "shots",
+  "lyrics_overlay",
+  "qa_policy",
+]);
+
+const AVS_ALLOWED_SHOT_KEYS: ReadonlySet<string> = new Set([
+  "shot_id",
+  "kind",
+  "timing",
+  "template_id",
+  "template_version",
+  "params",
+  "transition_in",
+  "overlay_asset_ids",
+  "intent",
+]);
+
+const AVS_ALLOWED_TEMPLATE_PARAM_KEYS: ReadonlySet<string> = new Set([
+  "palette",
+  "seed",
+  "motion_intensity",
+  "density",
+  "speed",
+  "grain",
+  "vignette",
+  "audio_reactive",
+  "camera",
+  "plate_asset_id",
+  "title_text",
+  "subtitle_text",
+]);
+
+const MAX_SCAN_DEPTH = 32;
 
 const isPlainRecord = (value: unknown): value is Record<string, unknown> =>
   Boolean(value && typeof value === "object" && !Array.isArray(value));
 
-/**
- * Returns the name of any paid / cloud / non-`code_motion` marker present on a node claiming
- * to be a local zero-paid AVS node, or null if the params are strictly clean.
- */
-export function findAvsPaidOrNonLocalMarker(params: Record<string, unknown>, typeId: string): string | null {
-  const scopes: Array<[string, Record<string, unknown>]> = [["params", params]];
-  if (isPlainRecord(params.job)) scopes.push(["job", params.job]);
+function matchForbiddenKey(key: string): string | null {
+  const lower = key.toLowerCase();
+  for (const token of AVS_FORBIDDEN_KEY_SUBSTRINGS) {
+    if (lower.includes(token)) return token;
+  }
+  return null;
+}
 
-  for (const [scopeName, scope] of scopes) {
-    for (const key of AVS_FORBIDDEN_PAID_FIELDS) {
-      if (scope[key] !== undefined && scope[key] !== null) return `${scopeName}.${key}`;
+function matchForbiddenValue(value: string): string | null {
+  const lower = value.toLowerCase();
+  for (const token of AVS_FORBIDDEN_VALUE_SUBSTRINGS) {
+    if (lower.includes(token)) return token;
+  }
+  return null;
+}
+
+/**
+ * Deep recursive, case-insensitive scan rejecting any forbidden key name or string value
+ * anywhere inside nested objects or arrays (including own non-enumerable / `__proto__` keys).
+ */
+export function scanAvsForbiddenDeep(
+  value: unknown,
+  path: string,
+  seen: WeakSet<object> = new WeakSet(),
+  depth = 0,
+): string | null {
+  if (depth > MAX_SCAN_DEPTH) return `${path}:exceeded_max_depth`;
+  if (typeof value === "string") {
+    const hit = matchForbiddenValue(value);
+    if (hit) return `${path}:forbidden_value(${hit})`;
+    return null;
+  }
+  if (!value || typeof value !== "object") return null;
+  if (seen.has(value)) return `${path}:cyclic_object`;
+  seen.add(value);
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      const hit = scanAvsForbiddenDeep(value[i], `${path}[${i}]`, seen, depth + 1);
+      if (hit) return hit;
     }
-    if (scope.paid === true) return `${scopeName}.paid=true`;
-    if (scope.render_mode !== undefined && scope.render_mode !== "code_motion") {
-      return `${scopeName}.render_mode=${String(scope.render_mode)}`;
+    return null;
+  }
+  for (const key of Object.getOwnPropertyNames(value)) {
+    const keyHit = matchForbiddenKey(key);
+    if (keyHit) return `${path}.${key}:forbidden_key(${keyHit})`;
+    const child = (value as Record<string, unknown>)[key];
+    const hit = scanAvsForbiddenDeep(child, `${path}.${key}`, seen, depth + 1);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function validateShotAllowlist(shots: unknown, scopeName: string): string | null {
+  if (!Array.isArray(shots)) return `${scopeName}.shots:not_array`;
+  for (let i = 0; i < shots.length; i++) {
+    const shot = shots[i];
+    if (!isPlainRecord(shot)) return `${scopeName}.shots[${i}]:not_object`;
+    for (const key of Object.getOwnPropertyNames(shot)) {
+      if (!AVS_ALLOWED_SHOT_KEYS.has(key)) {
+        return `${scopeName}.shots[${i}].${key}:disallowed_shot_key`;
+      }
     }
-    if (Array.isArray(scope.shots)) {
-      for (let i = 0; i < scope.shots.length; i++) {
-        const shot = scope.shots[i];
-        if (!isPlainRecord(shot)) continue;
-        if (shot.kind === "prerendered_clip") return `${scopeName}.shots[${i}].kind=prerendered_clip`;
-        if (shot.route === "seedance_video" || shot.route === "h3_singing_single") {
-          return `${scopeName}.shots[${i}].route=${String(shot.route)}`;
-        }
-        if (shot.provider_ref !== undefined && shot.provider_ref !== null) {
-          return `${scopeName}.shots[${i}].provider_ref`;
+    if (shot.kind !== "template") {
+      return `${scopeName}.shots[${i}].kind=${String(shot.kind)}`;
+    }
+    if (typeof shot.template_id !== "string" || !AVS_TEMPLATE_ID_SET.has(shot.template_id)) {
+      return `${scopeName}.shots[${i}].template_id=${String(shot.template_id)}`;
+    }
+    if (shot.params !== undefined) {
+      if (!isPlainRecord(shot.params)) return `${scopeName}.shots[${i}].params:not_object`;
+      for (const pKey of Object.getOwnPropertyNames(shot.params)) {
+        if (!AVS_ALLOWED_TEMPLATE_PARAM_KEYS.has(pKey)) {
+          return `${scopeName}.shots[${i}].params.${pKey}:disallowed_template_param_key`;
         }
       }
     }
   }
+  return null;
+}
+
+function validateJobAllowlist(job: Record<string, unknown>, scopeName: string): string | null {
+  for (const key of Object.getOwnPropertyNames(job)) {
+    if (!AVS_ALLOWED_JOB_KEYS.has(key)) {
+      return `${scopeName}.${key}:disallowed_job_key`;
+    }
+  }
+  if (typeof job.paid !== "boolean" || job.paid !== false) {
+    return `${scopeName}.paid:must_be_strict_false`;
+  }
+  if (job.render_mode !== "code_motion") {
+    return `${scopeName}.render_mode=${String(job.render_mode)}`;
+  }
+  if (job.shots !== undefined) {
+    const shotHit = validateShotAllowlist(job.shots, scopeName);
+    if (shotHit) return shotHit;
+  }
+  return null;
+}
+
+/**
+ * Returns the reason string of any paid / cloud / non-`code_motion` / non-allowlisted marker
+ * present on a node (or job) claiming to be a local zero-paid AVS execution, or null if strictly clean.
+ *
+ * Enforces:
+ * - Closed key allowlist at node params, job, shot, and template_params levels
+ * - Deep recursive, case-insensitive forbidden key & value scan
+ * - Explicit strict boolean `paid === false` (rejects missing, undefined, null, 0, "false", true)
+ */
+export function findAvsPaidOrNonLocalMarker(
+  params: Record<string, unknown>,
+  typeId: string,
+  scopeName: "params" | "job" = "params",
+): string | null {
+  if (!isPlainRecord(params)) return `${scopeName}:not_object`;
+
+  // 1. Deep recursive case-insensitive scan across the entire payload FIRST.
+  const deepHit = scanAvsForbiddenDeep(params, scopeName);
+  if (deepHit) return deepHit;
+
+  // 2. If validating a standalone job payload directly, apply closed job allowlist.
+  if (scopeName === "job") {
+    return validateJobAllowlist(params, "job");
+  }
+
+  // 3. Closed top-level node params allowlist.
+  for (const key of Object.getOwnPropertyNames(params)) {
+    if (!AVS_ALLOWED_NODE_PARAM_KEYS.has(key)) {
+      return `params.${key}:disallowed_key`;
+    }
+  }
+
+  // 4. Explicit strict boolean `paid === false` required on every AVS local node.
+  if (!Object.prototype.hasOwnProperty.call(params, "paid") || typeof params.paid !== "boolean" || params.paid !== false) {
+    return "params.paid:must_be_strict_false";
+  }
+
+  // 5. Backend claim check (if present, must be strictly "avs_local").
   for (const backendKey of ["preferred_backend", "backend_id", "backend"] as const) {
-    const raw = params[backendKey];
-    if (raw !== undefined && raw !== "avs_local") return `params.${backendKey}=${String(raw)}`;
+    if (Object.prototype.hasOwnProperty.call(params, backendKey) && params[backendKey] !== undefined) {
+      if (params[backendKey] !== "avs_local") {
+        return `params.${backendKey}=${String(params[backendKey])}`;
+      }
+    }
   }
+
+  // 6. render_mode check (mandatory "code_motion" on hybrid_render; if provided on music_analyze, must be "code_motion").
   if (typeId === "tool.avs.hybrid_render") {
-    const renderMode = params.render_mode ?? (isPlainRecord(params.job) ? params.job.render_mode : undefined);
-    if (renderMode !== "code_motion") return "missing_code_motion_render_mode";
+    if (params.render_mode !== "code_motion") {
+      return `params.render_mode=${String(params.render_mode)}`;
+    }
+  } else if (params.render_mode !== undefined && params.render_mode !== "code_motion") {
+    return `params.render_mode=${String(params.render_mode)}`;
   }
+
+  // 7. Nested shots & job closed allowlists.
+  if (params.shots !== undefined) {
+    const shotHit = validateShotAllowlist(params.shots, "params");
+    if (shotHit) return shotHit;
+  }
+  if (params.job !== undefined) {
+    if (!isPlainRecord(params.job)) return "params.job:not_object";
+    const jobHit = validateJobAllowlist(params.job, "params.job");
+    if (jobHit) return jobHit;
+  }
+
   return null;
 }
 
