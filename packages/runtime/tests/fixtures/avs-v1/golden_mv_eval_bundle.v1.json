@@ -1,0 +1,281 @@
+{
+  "schema_version": "mv_eval_bundle.v1",
+  "synthetic": true,
+  "task": {
+    "id": "job-07",
+    "batch_id": "pilot-01",
+    "sample_id": "d07-r2",
+    "direction_id": "D07",
+    "direction": "叙事与图形交织",
+    "mode": "C",
+    "segment_id": "music-fixture-01@0-30",
+    "seed": 701,
+    "attempt": 2,
+    "prior_sample_id": "d07-r1",
+    "models": [
+      {
+        "role": "video",
+        "id": "demo-video",
+        "version": "1.0"
+      },
+      {
+        "role": "code",
+        "id": "demo-code",
+        "version": "2.0"
+      },
+      {
+        "role": "renderer",
+        "id": "demo-render",
+        "version": "1.1"
+      }
+    ]
+  },
+  "protocol": {
+    "protocol_version": "MV30-SDR-v1",
+    "gate_version": "gate.1.0.0",
+    "metric_version": "metric.1.0.0",
+    "rubric_version": "bars.zh.1",
+    "pair_version": "ring.1",
+    "manifest_id": "mf-07-r2",
+    "manifest_sha256": "bed279680114cac17b672a8788f336f43f7c4a9a8214d94871e0f06c3af6b917",
+    "tool_lock_id": "demo-cpu.1",
+    "exception_ids": []
+  },
+  "master": {
+    "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "sample_rate_hz": 48000,
+    "start_sample": 0,
+    "end_sample": 1440000
+  },
+  "beats": [
+    {
+      "id": "beat-0",
+      "sample": 48000,
+      "target": "cut",
+      "offset_ms": 0,
+      "required": true,
+      "climax": false
+    },
+    {
+      "id": "beat-1",
+      "sample": 96000,
+      "target": "cut",
+      "offset_ms": 0,
+      "required": true,
+      "climax": false
+    },
+    {
+      "id": "beat-2",
+      "sample": 144000,
+      "target": "cut",
+      "offset_ms": 0,
+      "required": true,
+      "climax": false
+    },
+    {
+      "id": "beat-3",
+      "sample": 192000,
+      "target": "cut",
+      "offset_ms": 0,
+      "required": true,
+      "climax": false
+    },
+    {
+      "id": "beat-4",
+      "sample": 240000,
+      "target": "cut",
+      "offset_ms": 0,
+      "required": true,
+      "climax": false
+    },
+    {
+      "id": "beat-5",
+      "sample": 288000,
+      "target": "cut",
+      "offset_ms": 0,
+      "required": true,
+      "climax": true
+    },
+    {
+      "id": "beat-6",
+      "sample": 336000,
+      "target": "either",
+      "offset_ms": 0,
+      "required": false,
+      "climax": false
+    },
+    {
+      "id": "beat-7",
+      "sample": 384000,
+      "target": "either",
+      "offset_ms": 0,
+      "required": false,
+      "climax": false
+    },
+    {
+      "id": "beat-8",
+      "sample": 432000,
+      "target": "either",
+      "offset_ms": 0,
+      "required": false,
+      "climax": false
+    },
+    {
+      "id": "beat-9",
+      "sample": 480000,
+      "target": "either",
+      "offset_ms": 0,
+      "required": false,
+      "climax": false
+    },
+    {
+      "id": "beat-10",
+      "sample": 528000,
+      "target": "either",
+      "offset_ms": 0,
+      "required": false,
+      "climax": false
+    },
+    {
+      "id": "beat-11",
+      "sample": 576000,
+      "target": "either",
+      "offset_ms": 0,
+      "required": false,
+      "climax": false
+    },
+    {
+      "id": "beat-12",
+      "sample": 624000,
+      "target": "either",
+      "offset_ms": 0,
+      "required": false,
+      "climax": false
+    },
+    {
+      "id": "beat-13",
+      "sample": 672000,
+      "target": "either",
+      "offset_ms": 0,
+      "required": false,
+      "climax": false
+    },
+    {
+      "id": "beat-14",
+      "sample": 720000,
+      "target": "either",
+      "offset_ms": 0,
+      "required": false,
+      "climax": false
+    },
+    {
+      "id": "beat-15",
+      "sample": 768000,
+      "target": "either",
+      "offset_ms": 0,
+      "required": false,
+      "climax": false
+    },
+    {
+      "id": "beat-16",
+      "sample": 816000,
+      "target": "either",
+      "offset_ms": 0,
+      "required": false,
+      "climax": false
+    },
+    {
+      "id": "beat-17",
+      "sample": 864000,
+      "target": "either",
+      "offset_ms": 0,
+      "required": false,
+      "climax": false
+    },
+    {
+      "id": "beat-18",
+      "sample": 912000,
+      "target": "either",
+      "offset_ms": 0,
+      "required": false,
+      "climax": false
+    },
+    {
+      "id": "beat-19",
+      "sample": 960000,
+      "target": "either",
+      "offset_ms": 0,
+      "required": false,
+      "climax": false
+    }
+  ],
+  "lyrics": [
+    {
+      "id": "phrase",
+      "start_ms": 0,
+      "end_ms": 3000,
+      "text": "示例文本"
+    }
+  ],
+  "target_boxes": [
+    {
+      "id": "frame",
+      "start_ms": 0,
+      "end_ms": 30000,
+      "x": 0.15,
+      "y": 0.15,
+      "width": 0.65,
+      "height": 0.6
+    }
+  ],
+  "protected_regions": [
+    {
+      "id": "focus",
+      "start_ms": 0,
+      "end_ms": 30000,
+      "x": 0.15,
+      "y": 0.15,
+      "width": 0.2,
+      "height": 0.25
+    }
+  ],
+  "exceptions": [],
+  "efficiency": {
+    "currency": "CNY",
+    "cost_policy": "incremental-demo-v1",
+    "budget_cost": 10,
+    "budget_s": 600,
+    "total_cost": 10,
+    "cost_per_s": 0.3333333333,
+    "wall_s": 600,
+    "quota_units": 0,
+    "labor_min": 2,
+    "first_pass": false,
+    "reworked": true,
+    "attempts": [
+      {
+        "id": "a1",
+        "generation": 5,
+        "render": 1,
+        "delivery": 0,
+        "other": 0,
+        "l0": "fail"
+      },
+      {
+        "id": "a2",
+        "generation": 2,
+        "render": 1,
+        "delivery": 1,
+        "other": 0,
+        "l0": "pass"
+      }
+    ],
+    "critical_path_s": {
+      "queue": 50,
+      "generation": 260,
+      "render": 140,
+      "rework_wait": 80,
+      "qc": 70
+    }
+  }
+}

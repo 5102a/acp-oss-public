@@ -195,6 +195,9 @@ importers:
       '@fastify/cors':
         specifier: ^10.0.1
         version: 10.0.1
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
       fastify:
         specifier: ^5.2.0
         version: 5.12.10

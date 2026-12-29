@@ -31,6 +31,7 @@ const TESTS = [
   'packages/mcp/tests/surface-marker.test.ts',
   'packages/mcp/tests/video-workspace-run.test.ts',
   'packages/runtime/tests/avs-contract-v1.test.ts',
+  'packages/runtime/tests/mv-eval.test.ts',
   'packages/runtime/tests/avs-offline-e2e.test.ts',
   'packages/runtime/tests/avs-paid-gate-fail-closed.test.ts',
   'packages/runtime/tests/seedance-offline.test.ts',

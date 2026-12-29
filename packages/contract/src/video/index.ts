@@ -65,3 +65,5 @@ export * from "./mv-preflight.ts";
 export * from "./mv-outline.ts";
 export * from "./mv-outline-lint.ts";
 export * from "./seedance.ts";
+export * from "./mv-eval.ts";
+export type * from "./mv-eval-view.ts";

@@ -120,6 +120,7 @@ export function loadStoreMigrations(): readonly SqlMigration[] {
     { version: 106, name: "material_prompt_ids_index", sql: readFileSync(join(migrationsDir, "0106-material-prompt-ids-index.sql"), "utf8") },
     { version: 107, name: "generation_observation_order_indexes", sql: readFileSync(join(migrationsDir, "0107-generation-observation-order-indexes.sql"), "utf8") },
     { version: 108, name: "mv_shot_ledgers", sql: readFileSync(join(migrationsDir, "0108-mv-shot-ledgers.sql"), "utf8") },
+    { version: 109, name: "mv_eval", sql: readFileSync(join(migrationsDir, "0109-mv-eval.sql"), "utf8") },
   ];
 }
 
