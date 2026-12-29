@@ -657,7 +657,7 @@ export const HybridRenderJobV1 = z.object({
   project_id: AvsSafeId,
   idempotency_key: AvsIdempotencyKey,
   render_mode: AvsRenderMode,
-  paid: z.boolean(),
+  paid: z.literal(false),
   created_at: AvsDateTime.optional(),
   inputs: HybridRenderInputsV1,
   output_spec: HybridRenderOutputSpecV1,
@@ -670,9 +670,6 @@ export const HybridRenderJobV1 = z.object({
     ctx.addIssue({ code: z.ZodIssueCode.custom, path, message });
 
   if (job.render_mode === "code_motion") {
-    if (job.paid !== false) {
-      err(["paid"], "render_mode=code_motion 时 paid 必须为严格布尔 false");
-    }
     job.shots.forEach((shot, index) => {
       if (shot.kind !== "template") {
         err(["shots", index, "kind"], "render_mode=code_motion 只允许 template 确定性镜头");

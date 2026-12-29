@@ -347,13 +347,21 @@ test("hybrid_render_job.v1 enforces 14-template whitelist, ASCII<=260 POSIX path
     }],
   })));
 
-  // Missing paid, non-boolean paid, paid:true on code_motion rejected
+  // Missing paid, non-boolean paid, paid:true on all 3 render modes rejected
   const noPaid = sampleJob();
   delete (noPaid as Record<string, unknown>).paid;
   assert.throws(() => HybridRenderJobV1.parse(noPaid));
   assert.throws(() => HybridRenderJobV1.parse(sampleJob({ paid: "false" })));
   assert.throws(() => HybridRenderJobV1.parse(sampleJob({ paid: 0 })));
   assert.throws(() => HybridRenderJobV1.parse(sampleJob({ paid: true })));
+  for (const mode of ["code_motion", "ai_video", "hybrid_composite"] as const) {
+    const badPaidJob = sampleJob({ render_mode: mode, paid: true });
+    assert.throws(() => HybridRenderJobV1.parse(badPaidJob), `Zod must reject paid:true for render_mode=${mode}`);
+    assert.ok(
+      validateAgainstDraft202012(SCHEMA_JOB, badPaidJob).length > 0,
+      `Draft 2020-12 must reject paid:true for render_mode=${mode}`,
+    );
+  }
 
   // Resolution mismatch, invalid fps, clean === output rejected
   assert.throws(() => HybridRenderJobV1.parse(sampleJob({
@@ -511,11 +519,59 @@ test("P1-3: render_artifact_receipt.v1 rejects every internal contradiction when
   };
   assert.equal(RenderArtifactReceiptV1.parse(okMinimalQa).status, "ok");
 
-  // Warning-only error on ok receipt remains allowed by schema
+  // Warning-only error on ok receipt remains allowed by both Zod and Draft 2020-12
   const withWarning = sampleReceiptOk({
     errors: [{ code: "minor_note", severity: "warning", message: "non-blocking note", retryable: false }],
   });
   assert.equal(RenderArtifactReceiptV1.parse(withWarning).status, "ok");
+  assert.deepEqual(validateAgainstDraft202012(SCHEMA_RECEIPT, withWarning), []);
+});
+
+test("P2-3: all 4 synced-schema negative cases are rejected by both ACP Zod and Draft 2020-12", () => {
+  const cases: Array<{ name: string; schema: Record<string, unknown>; parse: (v: unknown) => unknown; doc: Record<string, unknown> }> = [
+    {
+      name: "job render_mode=ai_video with paid=true",
+      schema: SCHEMA_JOB,
+      parse: v => HybridRenderJobV1.parse(v),
+      doc: sampleJob({ render_mode: "ai_video", paid: true }),
+    },
+    {
+      name: "job render_mode=hybrid_composite with paid=true",
+      schema: SCHEMA_JOB,
+      parse: v => HybridRenderJobV1.parse(v),
+      doc: sampleJob({ render_mode: "hybrid_composite", paid: true }),
+    },
+    {
+      name: "receipt render_mode=code_motion with paid=true",
+      schema: SCHEMA_RECEIPT,
+      parse: v => RenderArtifactReceiptV1.parse(v),
+      doc: sampleReceiptOk({ render_mode: "code_motion", paid: true }),
+    },
+    {
+      name: "receipt status=ok with errors[].severity=blocker",
+      schema: SCHEMA_RECEIPT,
+      parse: v => RenderArtifactReceiptV1.parse(v),
+      doc: sampleReceiptOk({
+        errors: [{ code: "hidden_blocker", severity: "blocker", message: "must fail", retryable: false }],
+      }),
+    },
+  ];
+  for (const tc of cases) {
+    assert.throws(() => tc.parse(tc.doc), `ACP Zod must reject P2-3 case: ${tc.name}`);
+    const schemaErrors = validateAgainstDraft202012(tc.schema, tc.doc);
+    assert.ok(schemaErrors.length > 0, `Draft 2020-12 schema must reject P2-3 case: ${tc.name}`);
+  }
+
+  // Positive controls: ok + warning passes both, all 4 golden JSONs stay valid
+  const okWithWarning = sampleReceiptOk({
+    errors: [{ code: "minor_warning", severity: "warning", message: "non-blocking advisory", retryable: false }],
+  });
+  assert.equal(RenderArtifactReceiptV1.parse(okWithWarning).status, "ok");
+  assert.deepEqual(validateAgainstDraft202012(SCHEMA_RECEIPT, okWithWarning), []);
+  assert.deepEqual(validateAgainstDraft202012(SCHEMA_TIMELINE, GOLDEN_TIMELINE), []);
+  assert.deepEqual(validateAgainstDraft202012(SCHEMA_JOB, GOLDEN_JOB), []);
+  assert.deepEqual(validateAgainstDraft202012(SCHEMA_RECEIPT, GOLDEN_RECEIPT_OK), []);
+  assert.deepEqual(validateAgainstDraft202012(SCHEMA_RECEIPT, GOLDEN_RECEIPT_REVIEW), []);
 });
 
 test("P2-1: all *_ms fields across all three v1 schemas strictly reject floating-point numbers", () => {

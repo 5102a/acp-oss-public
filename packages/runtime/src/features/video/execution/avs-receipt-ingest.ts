@@ -185,21 +185,137 @@ function resolveVerifiedMime(artifact: RenderArtifactV1, bytes: Buffer): { type_
   return MIME_BY_ROLE[artifact.role];
 }
 
+function compareUnicodeCodePoints(a: string, b: string): number {
+  const ap = Array.from(a, ch => ch.codePointAt(0)!);
+  const bp = Array.from(b, ch => ch.codePointAt(0)!);
+  const len = Math.min(ap.length, bp.length);
+  for (let i = 0; i < len; i++) {
+    if (ap[i]! !== bp[i]!) return ap[i]! - bp[i]!;
+  }
+  return ap.length - bp.length;
+}
+
+function jsonStringAscii(value: string): string {
+  return JSON.stringify(value).replace(/[\u0080-\uffff]/g, ch => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
+/**
+ * Serializes JSON identically to Python `json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)`
+ * with UTF-8 encoding and no trailing newline.
+ */
+function pythonCanonicalJsonAscii(value: unknown): string {
+  if (value === null || typeof value === "boolean") return String(value);
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) {
+      throw new AvsReceiptIngestError("PLAN_STAMP_MISMATCH", "plan_stamp 摘要载荷包含非法非有限数值", "检查输入摘要对象；未写入任何素材或账本。");
+    }
+    return JSON.stringify(value);
+  }
+  if (typeof value === "string") return jsonStringAscii(value);
+  if (Array.isArray(value)) return `[${value.map(pythonCanonicalJsonAscii).join(",")}]`;
+  if (typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => compareUnicodeCodePoints(a, b));
+    return `{${entries.map(([k, v]) => `${jsonStringAscii(k)}:${pythonCanonicalJsonAscii(v)}`).join(",")}}`;
+  }
+  throw new AvsReceiptIngestError("PLAN_STAMP_MISMATCH", `plan_stamp 摘要载荷包含不支持的值类型：${typeof value}`, "检查输入摘要对象；未写入任何素材或账本。");
+}
+
 function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
   if (value && typeof value === "object") {
     const entries = Object.entries(value as Record<string, unknown>)
       .filter(([, v]) => v !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      .sort(([a], [b]) => compareUnicodeCodePoints(a, b));
     return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
   }
   return JSON.stringify(value);
+}
+
+/**
+ * Computes the expected `reproducibility.input_digests` map directly from on-disk raw bytes
+ * for `job`, `audio`, `music_timeline`, and every entry in `job.assets[]` (`asset:<asset_id>`).
+ */
+export function computeExpectedAvsInputDigests(input: {
+  workspaceDir: string;
+  job: HybridRenderJobV1;
+  jobSha256: string;
+  timelineSha256: string;
+  audioSha256: string;
+}): Record<string, string> {
+  const workspaceReal = assertSafeAvsWorkspaceRoot(input.workspaceDir);
+  const digests: Record<string, string> = {
+    job: input.jobSha256,
+    audio: input.audioSha256,
+    music_timeline: input.timelineSha256,
+  };
+  for (const asset of input.job.assets) {
+    const digestKey = `asset:${asset.asset_id}`;
+    if (Object.prototype.hasOwnProperty.call(digests, digestKey)) {
+      throw new AvsReceiptIngestError(
+        "JOB_MISMATCH",
+        `job.assets[] 存在重复 asset_id：${asset.asset_id}`,
+        "确保作业 assets[] 中每个 asset_id 唯一；未写入任何素材或账本。",
+      );
+    }
+    const assetPath = resolveInsideAvsWorkspace(workspaceReal, asset.relpath, digestKey);
+    if (!existsSync(assetPath)) {
+      throw new AvsReceiptIngestError(
+        "ARTIFACT_MISSING",
+        `job.assets[] 声明的素材文件缺失：${asset.asset_id}（${asset.relpath}）`,
+        "保留作业引用的全部真实素材文件再接入回执；未写入任何素材或账本。",
+      );
+    }
+    const actualAssetSha = sha256Hex(readFileSync(assetPath));
+    if (actualAssetSha !== asset.sha256) {
+      throw new AvsReceiptIngestError(
+        "ARTIFACT_HASH_MISMATCH",
+        `job.assets[] 素材 ${asset.asset_id}（${asset.relpath}）字节摘要与作业声明不符：job=${asset.sha256}，actual=${actualAssetSha}`,
+        "拒绝接入输入素材被篡改的回执；未写入任何素材或账本。",
+      );
+    }
+    digests[digestKey] = actualAssetSha;
+  }
+  return digests;
+}
+
+/**
+ * Computes the expected AVS v1 `plan_stamp` (`"avs-hybrid-v1:" + sha256(canonical_json)`)
+ * using exact AVS canonicalization (`sort_keys=True, separators=(",", ":"), ensure_ascii=True`).
+ */
+export function computeExpectedAvsPlanStamp(input: {
+  jobSha256: string;
+  timelineSha256: string;
+  inputDigests: Readonly<Record<string, string>>;
+}): { canonical_json: string; plan_stamp: string } {
+  const payload = {
+    digests: input.inputDigests,
+    job: input.jobSha256,
+    timeline: input.timelineSha256,
+  };
+  const canonicalJsonText = pythonCanonicalJsonAscii(payload);
+  return {
+    canonical_json: canonicalJsonText,
+    plan_stamp: `avs-hybrid-v1:${sha256Hex(Buffer.from(canonicalJsonText, "utf8"))}`,
+  };
+}
+
+function deriveFromOutput(outputRelpath: string, suffix: string): string {
+  const slash = outputRelpath.lastIndexOf("/");
+  const dir = slash === -1 ? "" : outputRelpath.slice(0, slash);
+  const base = slash === -1 ? outputRelpath : outputRelpath.slice(slash + 1);
+  const dot = base.lastIndexOf(".");
+  const stem = dot > 0 ? base.slice(0, dot) : base;
+  const name = `${stem}${suffix}`;
+  return dir === "" || dir === "." ? name : `${dir}/${name}`;
 }
 
 function assertArtifactsMatchOutputSpec(job: HybridRenderJobV1, receipt: RenderArtifactReceiptV1): void {
   const spec = job.output_spec;
   const finalMvs = receipt.artifacts.filter(item => item.role === "final_mv");
   const cleanMvs = receipt.artifacts.filter(item => item.role === "clean_mv");
+  const previewThumbs = receipt.artifacts.filter(item => item.role === "preview_thumbnail");
   const contactSheets = receipt.artifacts.filter(item => item.role === "contact_sheet");
   const issues: string[] = [];
 
@@ -221,8 +337,8 @@ function assertArtifactsMatchOutputSpec(job: HybridRenderJobV1, receipt: RenderA
     issues.push(`role=clean_mv 重复声明（count=${cleanMvs.length}）`);
   }
   if (expectedClean !== null) {
-    if (receipt.status === "ok" && cleanMvs.length === 0) {
-      issues.push(`output_spec 已配置 clean_output_relpath=${expectedClean}，status=ok 必须存在且仅存在 1 条 role=clean_mv`);
+    if (receipt.status === "ok" && cleanMvs.length !== 1) {
+      issues.push(`output_spec 已配置 clean_output_relpath=${expectedClean}，status=ok 必须存在且仅存在 1 条 role=clean_mv（实际 ${cleanMvs.length}）`);
     }
     for (const item of cleanMvs) {
       if (item.relpath !== expectedClean) {
@@ -233,23 +349,32 @@ function assertArtifactsMatchOutputSpec(job: HybridRenderJobV1, receipt: RenderA
     issues.push(`output_spec 未配置 clean_output_relpath，禁止声明 role=clean_mv（${cleanMvs.map(item => item.relpath).join(", ")}）`);
   }
 
-  const expectedSheet = typeof spec.preview_sheet_relpath === "string" && spec.preview_sheet_relpath.length > 0
-    ? spec.preview_sheet_relpath
-    : null;
+  const expectedThumbRel =
+    spec.preview_thumbnail_relpath ||
+    deriveFromOutput(spec.output_relpath, "_thumb.jpg");
+  if (previewThumbs.length > 1) {
+    issues.push(`role=preview_thumbnail 重复声明（count=${previewThumbs.length}）`);
+  } else if (receipt.status === "ok" && previewThumbs.length !== 1) {
+    issues.push(`status=ok 必须存在且仅存在 1 条 role=preview_thumbnail（实际 ${previewThumbs.length}）`);
+  }
+  for (const item of previewThumbs) {
+    if (item.relpath !== expectedThumbRel) {
+      issues.push(`preview_thumbnail 路径不符（receipt=${item.relpath}，expected=${expectedThumbRel}）`);
+    }
+  }
+
+  const expectedSheetRel =
+    spec.preview_sheet_relpath ||
+    deriveFromOutput(spec.output_relpath, "_contact_sheet.jpg");
   if (contactSheets.length > 1) {
     issues.push(`role=contact_sheet 重复声明（count=${contactSheets.length}）`);
+  } else if (receipt.status === "ok" && contactSheets.length !== 1) {
+    issues.push(`status=ok 必须存在且仅存在 1 条 role=contact_sheet（实际 ${contactSheets.length}）`);
   }
-  if (expectedSheet !== null) {
-    if (receipt.status === "ok" && contactSheets.length === 0) {
-      issues.push(`output_spec 已配置 preview_sheet_relpath=${expectedSheet}，status=ok 必须存在且仅存在 1 条 role=contact_sheet`);
+  for (const item of contactSheets) {
+    if (item.relpath !== expectedSheetRel) {
+      issues.push(`contact_sheet 路径不符（receipt=${item.relpath}，expected=${expectedSheetRel}）`);
     }
-    for (const item of contactSheets) {
-      if (item.relpath !== expectedSheet) {
-        issues.push(`contact_sheet 路径不符（receipt=${item.relpath}，output_spec=${expectedSheet}）`);
-      }
-    }
-  } else if (contactSheets.length > 0) {
-    issues.push(`output_spec 未配置 preview_sheet_relpath，禁止声明 role=contact_sheet（${contactSheets.map(item => item.relpath).join(", ")}）`);
   }
 
   if (issues.length > 0) {
@@ -261,27 +386,38 @@ function assertArtifactsMatchOutputSpec(job: HybridRenderJobV1, receipt: RenderA
   }
 }
 
-function assertEmbeddedPlanStamp(artifact: RenderArtifactV1, formatComment: string | null): void {
+function assertArtifactPlanStampMatchesExpected(artifact: RenderArtifactV1, expectedPlanStamp: string): void {
   const claimed = artifact.plan_stamp ?? null;
   if (!claimed) {
     throw new AvsReceiptIngestError(
       "PLAN_STAMP_MISMATCH",
       `${artifact.role}（${artifact.relpath}）回执缺少 plan_stamp，无法完成防冒充核验`,
-      "确保回执与 MP4 format.tags.comment 均携带真实 plan_stamp；未写入任何素材或账本。",
+      "确保回执与 MP4 format.tags.comment 均携带真实预期 plan_stamp；未写入任何素材或账本。",
     );
   }
+  if (claimed !== expectedPlanStamp) {
+    throw new AvsReceiptIngestError(
+      "PLAN_STAMP_MISMATCH",
+      `${artifact.role}（${artifact.relpath}）回执 plan_stamp 与作业实算预期不一致：receipt=${claimed}，expected=${expectedPlanStamp}`,
+      "拒绝接入携带他片或伪造 plan_stamp 的产物回执；未写入任何素材或账本。",
+    );
+  }
+}
+
+function assertEmbeddedPlanStamp(artifact: RenderArtifactV1, formatComment: string | null, expectedPlanStamp: string): void {
+  assertArtifactPlanStampMatchesExpected(artifact, expectedPlanStamp);
   if (!formatComment) {
     throw new AvsReceiptIngestError(
       "PLAN_STAMP_MISMATCH",
       `${artifact.role}（${artifact.relpath}）MP4 缺少 format.tags.comment 内嵌 plan_stamp`,
-      "重新渲染并在 MP4 容器写入与回执完全一致的 comment plan_stamp；未写入任何素材或账本。",
+      "重新渲染并在 MP4 容器写入与作业实算预期完全一致的 comment plan_stamp；未写入任何素材或账本。",
     );
   }
-  if (formatComment !== claimed) {
+  if (formatComment !== expectedPlanStamp) {
     throw new AvsReceiptIngestError(
       "PLAN_STAMP_MISMATCH",
-      `${artifact.role}（${artifact.relpath}）MP4 内嵌 comment 与回执 plan_stamp 不一致：mp4=${formatComment}，receipt=${claimed}`,
-      "拒绝将其他作业产出的视频冒充当前作业正片；未写入任何素材或账本。",
+      `${artifact.role}（${artifact.relpath}）MP4 内嵌 comment 与作业实算预期 plan_stamp 不一致：mp4=${formatComment}，expected=${expectedPlanStamp}`,
+      "拒绝将其他作业产出的视频冒充当前作业产物；未写入任何素材或账本。",
     );
   }
 }
@@ -479,10 +615,10 @@ function advanceShotLedgers(input: {
 
 /**
  * Verifies an AVS `render_artifact_receipt.v1` atomically before committing anything to SQLite:
- * 1. Parses and cross-checks `job` (`HybridRenderJobV1`, via object or `jobRelpath`), receipt schema, exit code binding, internal `status=ok` QA consistency (P1-3), idempotency_key, and zero-paid invariants.
- * 2. Cross-checks `input_job_sha256`, `timeline_sha256`, and `reproducibility.input_digests.audio` against REAL on-disk bytes (P1-4).
- * 3. Binds artifact roles/counts/paths strictly to `job.output_spec`, recomputes real SHA-256 and byte length for EVERY artifact, and verifies image magic bytes/MIME consistency.
- * 4. Runs deterministic `mv-verify.ts` full decode + probe + loudness verification, verifies MP4 embedded `format.tags.comment === artifact.plan_stamp`, and cross-checks all 11 `receipt.media_probe` fields (P1-4).
+ * 1. Parses and cross-checks `job` (`HybridRenderJobV1`, requiring on-disk `jobRelpath` on `ok`/`needs_review`), receipt schema, exit code binding, internal `status=ok` QA consistency (P1-3), `beat_cut_sync.threshold_ms === job.qa_policy.max_cut_beat_offset_ms`, idempotency_key, and zero-paid invariants.
+ * 2. Cross-checks `input_job_sha256`, `timeline_sha256`, `reproducibility.input_digests` (exact key-set + raw bytes SHA-256 for `job`/`audio`/`music_timeline`/`asset:<id>`), and independently computes `expectedPlanStamp` from real on-disk raw bytes.
+ * 3. Binds artifact roles/counts/paths strictly to `job.output_spec` (including derived defaults for `preview_thumbnail` and `contact_sheet`), recomputes real SHA-256 and byte length for EVERY artifact, verifies `artifact.plan_stamp === expectedPlanStamp`, and checks image magic bytes/MIME consistency.
+ * 4. Runs deterministic `mv-verify.ts` full decode + probe + loudness verification, verifies MP4 embedded `format.tags.comment === expectedPlanStamp`, and cross-checks all 11 `receipt.media_probe` fields (P1-4).
  * 5. Atomically registers verified artifacts into `materials_v2`, `material_lineages`, and persistent `mv_shot_ledgers` (P1-5).
  */
 export async function ingestAvsReceipt(input: IngestAvsReceiptInput): Promise<IngestAvsReceiptResult> {
@@ -529,6 +665,22 @@ export async function ingestAvsReceipt(input: IngestAvsReceiptInput): Promise<In
     throw new AvsReceiptIngestError("RECEIPT_INVALID", `AVS 回执 Schema 校验失败：${error instanceof Error ? error.message : String(error)}`, "修复 AVS render_artifact_receipt.v1 输出。");
   }
 
+  if (receipt.status !== "failed" && !input.jobRelpath) {
+    throw new AvsReceiptIngestError(
+      "JOB_MISMATCH",
+      `status=${receipt.status} 回执必须提供落盘 jobRelpath 以独立核算预期 plan_stamp 与 input_digests`,
+      "传入真实落盘的 jobRelpath（禁止仅传内存 job 对象跳过预期 plan_stamp 核算）；未写入任何素材或账本。",
+    );
+  }
+
+  if (receipt.status !== "failed" && receipt.qa.beat_cut_sync.threshold_ms !== job.qa_policy.max_cut_beat_offset_ms) {
+    throw new AvsReceiptIngestError(
+      "RECEIPT_INVALID",
+      `AVS 回执 qa.beat_cut_sync.threshold_ms(${receipt.qa.beat_cut_sync.threshold_ms}) 与作业 qa_policy.max_cut_beat_offset_ms(${job.qa_policy.max_cut_beat_offset_ms}) 不一致`,
+      "拒绝接入放宽或偏离作业节拍容差策略的回执；未写入任何素材或账本。",
+    );
+  }
+
   // P1-3 explicit double-check for status === "ok" internal consistency.
   if (receipt.status === "ok") {
     const okContradictions: string[] = [];
@@ -539,8 +691,13 @@ export async function ingestAvsReceipt(input: IngestAvsReceiptInput): Promise<In
     if (receipt.qa.beat_cut_sync.cuts_evaluated > 0) {
       if (receipt.qa.beat_cut_sync.max_offset_ms === null) {
         okContradictions.push("qa.beat_cut_sync.max_offset_ms=null");
-      } else if (receipt.qa.beat_cut_sync.max_offset_ms > receipt.qa.beat_cut_sync.threshold_ms) {
-        okContradictions.push(`qa.beat_cut_sync.max_offset_ms(${receipt.qa.beat_cut_sync.max_offset_ms})>threshold_ms(${receipt.qa.beat_cut_sync.threshold_ms})`);
+      } else {
+        if (receipt.qa.beat_cut_sync.max_offset_ms > receipt.qa.beat_cut_sync.threshold_ms) {
+          okContradictions.push(`qa.beat_cut_sync.max_offset_ms(${receipt.qa.beat_cut_sync.max_offset_ms})>threshold_ms(${receipt.qa.beat_cut_sync.threshold_ms})`);
+        }
+        if (receipt.qa.beat_cut_sync.max_offset_ms > job.qa_policy.max_cut_beat_offset_ms) {
+          okContradictions.push(`qa.beat_cut_sync.max_offset_ms(${receipt.qa.beat_cut_sync.max_offset_ms})>policy(${job.qa_policy.max_cut_beat_offset_ms})`);
+        }
       }
     }
     if (receipt.qa.lyric_safe_margin.checked === true) {
@@ -633,6 +790,9 @@ export async function ingestAvsReceipt(input: IngestAvsReceiptInput): Promise<In
 
   const receiptSha256 = sha256Hex(JSON.stringify(receipt));
 
+  // Bind artifact roles, counts, and relative paths strictly to job.output_spec for EVERY status before touching disk files or DB.
+  assertArtifactsMatchOutputSpec(job, receipt);
+
   // Failed render (exit 1): never pollute materials_v2, material_lineages, or mv_shot_ledgers.
   if (receipt.status === "failed") {
     return {
@@ -649,8 +809,43 @@ export async function ingestAvsReceipt(input: IngestAvsReceiptInput): Promise<In
     };
   }
 
-  // Bind artifact roles, counts, and relative paths strictly to job.output_spec before touching disk files or DB.
-  assertArtifactsMatchOutputSpec(job, receipt);
+  // Independently compute expected input_digests (including every job.assets[] raw file bytes) and expected plan_stamp.
+  if (expectedJobSha === null) {
+    throw new AvsReceiptIngestError("JOB_SHA_MISMATCH", "缺少真实下发 job 文件的 SHA-256（需提供落盘 jobRelpath）", "传入下发作业字节的真实路径以完成防冒充核算。");
+  }
+  const expectedInputDigests = computeExpectedAvsInputDigests({
+    workspaceDir: workspaceReal,
+    job,
+    jobSha256: expectedJobSha,
+    timelineSha256: actualTimelineSha,
+    audioSha256: actualAudioSha,
+  });
+  const expectedKeys = Object.keys(expectedInputDigests).sort(compareUnicodeCodePoints);
+  const actualDigests = receipt.reproducibility.input_digests;
+  const actualKeys = Object.keys(actualDigests).sort(compareUnicodeCodePoints);
+  const missingKeys = expectedKeys.filter(key => !Object.prototype.hasOwnProperty.call(actualDigests, key));
+  const extraKeys = actualKeys.filter(key => !Object.prototype.hasOwnProperty.call(expectedInputDigests, key));
+  const mismatchedKeys = expectedKeys.filter(
+    key => Object.prototype.hasOwnProperty.call(actualDigests, key) && actualDigests[key] !== expectedInputDigests[key],
+  );
+  if (missingKeys.length > 0 || extraKeys.length > 0 || mismatchedKeys.length > 0) {
+    const parts: string[] = [];
+    if (missingKeys.length > 0) parts.push(`缺失键=${missingKeys.join(",")}`);
+    if (extraKeys.length > 0) parts.push(`多余键=${extraKeys.join(",")}`);
+    if (mismatchedKeys.length > 0) {
+      parts.push(`摘要不符=${mismatchedKeys.map(k => `${k}(receipt=${actualDigests[k]},expected=${expectedInputDigests[k]})`).join(",")}`);
+    }
+    throw new AvsReceiptIngestError(
+      "PLAN_STAMP_MISMATCH",
+      `回执 reproducibility.input_digests 与磁盘原始文件实算不符：${parts.join("；")}`,
+      "拒绝接入输入摘要集合或哈希不匹配的回执；未写入任何素材或账本。",
+    );
+  }
+  const { plan_stamp: expectedPlanStamp } = computeExpectedAvsPlanStamp({
+    jobSha256: expectedJobSha,
+    timelineSha256: actualTimelineSha,
+    inputDigests: expectedInputDigests,
+  });
 
   // Step 2: verify EVERY artifact exists on disk with exact size, real SHA-256, and verified MIME/magic BEFORE touching the database.
   const verifiedFiles: Array<{ artifact: RenderArtifactV1; absPath: string; bytes: Buffer; sha256: string; type_id: "video" | "image"; mime_type: string }> = [];
@@ -676,6 +871,17 @@ export async function ingestAvsReceipt(input: IngestAvsReceiptInput): Promise<In
     throw new AvsReceiptIngestError("ARTIFACT_MISSING", "回执缺少 role=final_mv 产物", "重新渲染并产出 final_mv。");
   }
   const cleanMvEntry = verifiedFiles.find(item => item.artifact.role === "clean_mv");
+
+  // Bind receipt plan_stamp for final_mv, clean_mv (when present), and tagged shot_clips unconditionally (even if verifyMedia=false).
+  assertArtifactPlanStampMatchesExpected(finalMvEntry.artifact, expectedPlanStamp);
+  if (cleanMvEntry) {
+    assertArtifactPlanStampMatchesExpected(cleanMvEntry.artifact, expectedPlanStamp);
+  }
+  for (const entry of verifiedFiles) {
+    if (entry.artifact.role === "shot_clip" && typeof entry.artifact.plan_stamp === "string" && entry.artifact.plan_stamp.length > 0) {
+      assertArtifactPlanStampMatchesExpected(entry.artifact, expectedPlanStamp);
+    }
+  }
 
   // Step 3: deterministic mv-verify.ts full decode + embedded plan_stamp + real ffprobe cross-check (before DB writes).
   let verification: IngestAvsReceiptResult["verification"] = null;
@@ -708,11 +914,11 @@ export async function ingestAvsReceipt(input: IngestAvsReceiptInput): Promise<In
       }
     };
     const finalRes = await verifyOne(finalMvEntry);
-    assertEmbeddedPlanStamp(finalMvEntry.artifact, finalRes.probe.format_comment);
+    assertEmbeddedPlanStamp(finalMvEntry.artifact, finalRes.probe.format_comment, expectedPlanStamp);
     assertMediaProbeMatchesFfprobe(receipt.media_probe, finalRes);
     const cleanRes = cleanMvEntry ? await verifyOne(cleanMvEntry) : null;
     if (cleanMvEntry && cleanRes) {
-      assertEmbeddedPlanStamp(cleanMvEntry.artifact, cleanRes.probe.format_comment);
+      assertEmbeddedPlanStamp(cleanMvEntry.artifact, cleanRes.probe.format_comment, expectedPlanStamp);
     }
     for (const entry of verifiedFiles) {
       if (entry.artifact.role === "shot_clip" && typeof entry.artifact.plan_stamp === "string" && entry.artifact.plan_stamp.length > 0) {
@@ -722,7 +928,7 @@ export async function ingestAvsReceipt(input: IngestAvsReceiptInput): Promise<In
         } catch (error) {
           throw new AvsReceiptIngestError("MEDIA_VERIFY_FAILED", `${entry.artifact.role}（${entry.artifact.relpath}）ffprobe 核验失败：${error instanceof Error ? error.message : String(error)}`, "检查视频文件完整性；未写入任何素材或账本。");
         }
-        assertEmbeddedPlanStamp(entry.artifact, clipComment);
+        assertEmbeddedPlanStamp(entry.artifact, clipComment, expectedPlanStamp);
       }
     }
     verification = { final_mv: finalRes, clean_mv: cleanRes };
