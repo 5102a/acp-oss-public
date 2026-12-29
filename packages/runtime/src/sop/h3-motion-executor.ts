@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { createHash } from "node:crypto";
-import { ComfyClient, buildQwenEditGraph } from "@acp/adapter-comfyui";
+import { ComfyClient, buildQwenEditGraph, loadCharacterCardTemplate } from "@acp/adapter-comfyui";
 import { buildH3RGBMotionGraph, assertH3RGBMotionReferencePorts, type MotionGraph } from "../../../adapter-comfyui/src/h3-rgb-motion.ts";
 import { H3RGBMotionInputs, H3RGBMotionFirstFrameInputs, buildH3RGBMotionPrompt, planH3RGBMotionDuration, type H3MotionSopRun } from "@acp/contract";
 import { productionFile, mediaFileSHA } from "../media/production-media.ts";
@@ -229,7 +229,7 @@ export function createH3MotionExecutor(runtime:RuntimeService,options:{comfyUrl:
       if(Math.max(s2.width,s2.height)<2048){
         const result=await job(run,"asset-character-card-2k","image",async()=>{
           const a=await upload(run,p1,"character-identity.png");
-          const t=json(join(options.repoRoot,".agents/skills/image-edit-forge/references/character-card-fixed-v1.json"));
+          const t=loadCharacterCardTemplate({repoRoot:options.repoRoot}).template;
           const prompt=t.qwen_prompt.replace("{description}","精确保留参考图甜系少女的同一张脸、长发与发饰、浅色针织开衫、花纹连衣裙、袜子与鞋，完整衣装细节不改款。").replace("{style}","保持参考图原有三维动漫人物渲染风格，不转换真人摄影或另一种媒介");
           const graph=buildQwenEditGraph({first_frame:a,width:2048,height:1152,resolution:1024,seed:Number(run.config.seed),text:prompt}).graph;
           graph["27"]!.inputs.steps=40;graph["29"]!.inputs.filename_prefix=`${run.run_id}/card2k`;return graph;

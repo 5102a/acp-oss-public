@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
 import { EnhancePromptInput, PlatformError } from '@acp/contract';
+import { readSkillReference } from './skill-reference-loader.ts';
 import type { RuntimeService } from '../store.ts';
 import type { ImagePromptEnhancer } from '../features/image/prompt-enhance.ts';
 import type { VideoWorkspaceService } from '../features/video/workbench/video-workspace-service.ts';
@@ -34,7 +34,7 @@ export class WorkbenchPromptEnhancement {
         throw new PlatformError('VALIDATION_FAILED', '首帧参考图片不属于当前项目或可用资产', '重新选择实际主配角与场景图片。', 422);
       target = { point: input.point, binding_id: binding.binding_id, model: 'Qwen-Image-2.1', identity: snapshotHash({ binding_id: binding.binding_id, site: binding.site, graph: binding.graph(), io_schema: sopStageWorkflowResources('sop-s1-four-ref').io_schema }), max_length: 12000,
         context: { aspect: input.aspect, on_screen_count: 3, references: references.map((material, index) => ({ image: index + 1, role: ['primary', 'supporting_1', 'scene', 'supporting_2'][index], material_id: material.material_id, sha256: material.sha256 })) },
-        rules: readFileSync(new URL('../../../../.agents/skills/prompt-enhancement/references/qwen-edit.md', import.meta.url), 'utf8')
+        rules: readSkillReference('prompt-enhancement/references/qwen-edit.md')
           + '\n输出单段首帧编辑指令。真实图号职责固定：image1主角、image2第一配角、image3场景、image4第二配角。恰好三人，不互换身份；画面为同一瞬间，保持场景与起始姿态，不写终态、分屏、角色卡或额外人物。没有收到图像像素，不编造各人物外貌。',
       };
     } else if (input.point === 'video.workspace') {
@@ -50,7 +50,7 @@ export class WorkbenchPromptEnhancement {
         || referenceVideo && (!referenceVideo.mime_type.startsWith('video/') || referenceVideo.project_id !== null && referenceVideo.project_id !== projectId)) throw new PlatformError('VALIDATION_FAILED', '视频参考类型或所属项目不符', '重新选择当前项目的首帧和参考视频。', 422);
       target = { point: input.point, binding_id: binding.binding_id, model: 'MiniMax H3', identity: snapshotHash(binding), max_length: 12000,
         context: { duration_seconds: input.duration_seconds, prompt_format: input.prompt_format, reference_counts: videoReferenceCounts(binding), references: [source, referenceVideo].filter(Boolean).map(item => ({ material_id: item!.material_id, sha256: item!.sha256 })) },
-        rules: readFileSync(new URL('../../../../.agents/skills/prompt-enhancement/references/h3.md', import.meta.url), 'utf8') + '\n使用当前格式和实际参考槽。保持单镜连续表演，明确入点、出点及可见的自然动作，不添加未绑定人物或镜内叠化。' + (binding.prompt_mode === 'captioner' ? '\n当前文本先送给 Captioner：输出简洁创作描述，不冒充已经生成 H3 六段正文。' : ''),
+        rules: readSkillReference('prompt-enhancement/references/h3.md') + '\n使用当前格式和实际参考槽。保持单镜连续表演，明确入点、出点及可见的自然动作，不添加未绑定人物或镜内叠化。' + (binding.prompt_mode === 'captioner' ? '\n当前文本先送给 Captioner：输出简洁创作描述，不冒充已经生成 H3 六段正文。' : ''),
         validate: prompt => validateVideoPrompt(binding, prompt, input.prompt_format!, input.duration_seconds!),
       };
     } else if (input.point === 'video.mv') {
@@ -62,7 +62,7 @@ export class WorkbenchPromptEnhancement {
         throw new PlatformError('VALIDATION_FAILED', 'MV 参考图片不属于当前项目或可用资产', '重新选择实际首帧与本镜主角参考。', 422);
       target = { point: input.point, binding_id: 'h3-mv-shot', model: 'MiniMax H3 Ref2VA', identity: snapshotHash(mvShotCanonicalGraph()), max_length: 12000,
         context: { references: references.map(material => ({ material_id: material.material_id, sha256: material.sha256 })), duration_seconds: input.duration_seconds, prompt_format: 'standard' },
-        rules: readFileSync(new URL('../../../../.agents/skills/prompt-enhancement/references/h3.md', import.meta.url), 'utf8')
+        rules: readSkillReference('prompt-enhancement/references/h3.md')
           + '\n当前为MV镜头的完整标准六字段提示词。Picture 1是实际首帧，Picture 2仅提供本镜主角身份。所有已给歌词台词逐字保留，配角只能反应，不更换唱歌者、人数、动作入出点或光线时段。只优化表达和自然表演，不加入镜内剪辑、叠化或新场景。',
         validate: async prompt => {
           const checked = await runACPTool('check-prompt', { text: prompt, duration_seconds: input.duration_seconds, reference_counts: { Picture: 2, Video: 0, Audio: 0 } });

@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { readSkillReference } from '../../system/skill-reference-loader.ts';
 import { EnhanceImagePromptInput, EnhancedImagePrompt } from '@acp/contract/image';
 import { PlatformError } from '@acp/contract';
 import { materialUsableInProject } from '../../assets/material-library.ts';
@@ -33,7 +33,7 @@ export class ImagePromptEnhancer {
         throw new PlatformError('VALIDATION_FAILED', '参考图片不属于当前项目或可用资产', '重新选择当前项目或资产库中的图片。', 422);
     }
     const model = krea ? 'Krea 2' : 'Qwen-Image-2.1';
-    const rules = readFileSync(new URL(krea ? '../../../../../.agents/skills/prompt-enhancement/references/krea.md' : '../../../../../.agents/skills/prompt-enhancement/references/qwen-edit.md', import.meta.url), 'utf8');
+    const rules = readSkillReference(krea ? 'prompt-enhancement/references/krea.md' : 'prompt-enhancement/references/qwen-edit.md');
     return { point: 'image.workspace', binding_id: input.binding_id, model, identity: snapshotHash(binding ?? { regional: input.binding_id }), max_length: 12000,
       context: { aspect: input.aspect ?? null, references: references.map(id => { const material = this.runtime.getMaterialV2(id); return { material_id: id, sha256: material.sha256 }; }), replacement_count: input.replacement_material_ids.length },
       rules: [

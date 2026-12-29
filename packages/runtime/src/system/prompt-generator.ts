@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readSkillReference } from './skill-reference-loader.ts';
 import { CreateProjectInput, GeneratePromptsInput, GeneratedPrompts, PlatformError, PromptGeneratorCatalog } from '@acp/contract';
 import type { RuntimeService } from '../store.ts';
 import { GraphService } from '../graph-service.ts';
@@ -17,7 +17,7 @@ import { ReversedPrompt } from '@acp/contract';
 
 const MARKER = 'prompt-generator-v1';
 const VISUAL_DIMENSIONS = new Set(['medium', 'genre', 'atmosphere', 'lighting', 'camera', 'color']);
-const readRules = (file: string) => readFileSync(new URL(`../../../../.agents/skills/${file}`, import.meta.url), 'utf8');
+const readRules = (file: string) => readSkillReference(file);
 const DETAIL_RULES = [
   '从一句想法、系列方向和所选词条构思可执行的提示词，最终必须去重、重排、润色和增强具体细节。一次完成构思与增强，只输出最终正文，不输出分析、评分、标题或解释。',
   '描述画面而非评价画面。不要用绝美、高级感、氛围感、大师级、杰作、8K、超高画质等空泛词充当细节。将审美落实为可见的形状、比例、材质、姿势、视线、位置、光照及色彩关系。',

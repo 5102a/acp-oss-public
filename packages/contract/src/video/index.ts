@@ -6,6 +6,7 @@ export * from './mv-confirmation.ts';
 export * from './mv-direction.ts';
 export * from './mv-director.ts';
 export * from './mv-excerpt.ts';
+export * from './mv-external-music.ts';
 export * from './mv-production.ts';
 export * from './mv-proposal.ts';
 export * from './mv-run.ts';

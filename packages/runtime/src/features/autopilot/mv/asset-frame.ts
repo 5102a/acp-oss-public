@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from 'node:fs';
 import { PlatformError, type MvShotAssets, type GraphNode } from "@acp/contract";
+import { readSkillReference } from "../../../system/skill-reference-loader.ts";
 import type { MvPreparation } from "@acp/contract/autopilot";
 import { sopStageWorkflowResources } from "@acp/adapter-comfyui";
 import type { RuntimeService } from "../../../store.ts";
@@ -83,7 +83,7 @@ export async function prepareAssetFrame(input: {
   const enhancement = await runtime.enhanceModelPrompt(projectId, `mv-frame:${nodeId}`, prompt, {
     point: 'mv.keyframe', binding_id: route.binding_id, model: 'Qwen-Image-2.1', identity: snapshotHash({ stage, resources, route }), max_length: 12000,
     context: { aspect: input.aspect, assets, on_screen_count: people.length },
-    rules: readFileSync(new URL('../../../../../../.agents/skills/prompt-enhancement/references/qwen-edit.md', import.meta.url), 'utf8')
+    rules: readSkillReference('prompt-enhancement/references/qwen-edit.md')
       + '\n本点位输出分镜首帧的单段编辑指令。严格保留实际 image 图号职责、人物数量及主配角身份、场景结构和起始姿态；只表现同一瞬间，不加入终态、额外人物、灰底角色卡或分屏拼贴。',
   });
   if (context.signal.aborted) fail('首帧准备已取消，未提交生成');

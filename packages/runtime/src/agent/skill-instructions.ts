@@ -1,12 +1,11 @@
-import { readFileSync, existsSync, realpathSync } from "node:fs";
+import { readFileSync, existsSync, realpathSync, statSync } from "node:fs";
 import { dirname, resolve, sep, relative } from "node:path";
 import { createHash } from "node:crypto";
 import { PlatformError, CreativeSkill, SkillInstructionsInput, SkillInstructionsResponse, SkillExecutionSnapshot } from "@acp/contract";
 import { getSkillOperationLinks } from "./skill-operations.ts";
 import { selectSkillCompanions, type SkillLinkageContext } from "./skill-linkage.ts";
 import { machineConfig } from '../config/machine.ts';
-
-const { repoRoot, skillsDir: skillsRoot } = machineConfig();
+import { resolveSkillReference } from "../system/skill-reference-loader.ts";
 import { assetForgeMode, ASSET_FORGE_REFERENCES } from "../assets/asset-forge-intent.ts";
 
 export type SkillInstructionSource = { reference: string; sha256: string };
@@ -56,10 +55,10 @@ export type T8CreativeScenario = {
   skill_id: string; title: string; titles: string[]; description: string; summary: string; tags: string[];
   reference: string; curated_reference?: string | null;
 };
-const t8Root = resolve(skillsRoot, "h3-prompt-writing/references/t8");
-function readT8Catalog(): { content: string; scenarios: T8CreativeScenario[] } {
+function readT8Catalog(skillsRoot: string): { content: string; scenarios: T8CreativeScenario[] } {
+  const t8Root = resolve(skillsRoot, "h3-prompt-writing/references/t8");
   const file = resolve(t8Root, "catalog-index.json");
-  if (!realpathSync(file).startsWith(realpathSync(skillsRoot) + sep)) throw new PlatformError("VALIDATION_FAILED", "T8 索引路径超出技能目录", "修复索引路径。", 400);
+  if (!existsSync(file) || !realpathSync(file).startsWith(realpathSync(skillsRoot) + sep)) throw new PlatformError("VALIDATION_FAILED", "T8 索引路径不存在或超出技能目录", "修复索引路径。", 400);
   const content = readFileSync(file, "utf8");
   if (content.length > 2_000_000) throw new PlatformError("VALIDATION_FAILED", "T8 元数据索引超过加载上限", "保持索引只包含检索元数据。", 400);
   const index = JSON.parse(content) as { scenarios: T8CreativeScenario[]; scenario_count: number };
@@ -71,7 +70,7 @@ const searchStopWords = new Set(["h3", "minimax", "seedance", "video", "videos",
 
 /** Search metadata only; source documents are never bulk-added to model context. */
 export function searchT8CreativeScenarios(context: SkillInstructionContext, catalog?: T8CreativeScenario[]): Array<T8CreativeScenario & { score: number }> {
-  const scenarios = catalog ?? readT8Catalog().scenarios;
+  const scenarios = catalog ?? readT8Catalog(machineConfig().skillsDir).scenarios;
   const userText = `${context.scene ?? ""} ${context.user_text ?? ""}`;
   const query = normalizeSearch(userText);
   if (!query) return [];
@@ -107,7 +106,20 @@ export function searchT8CreativeScenarios(context: SkillInstructionContext, cata
 /** Load the declared local entrypoint and only the references relevant to this request. */
 export function loadSkillInstructions(skill: CreativeSkill, capabilityId?: string, context: SkillInstructionContext = {}): { text: string; sources: SkillInstructionSource[] } {
   if (!skill.source_ref) return { text: skill.prompt_template, sources: [] };
+  const { repoRoot, skillsDir: skillsRoot } = machineConfig();
+  const t8Root = resolve(skillsRoot, "h3-prompt-writing/references/t8");
   const reference = skill.source_ref.replaceAll('\\', '/');
+  if (process.env.ACP_SKILLS_DIR?.trim() && (!existsSync(skillsRoot) || !statSync(skillsRoot).isDirectory())) {
+    throw new PlatformError("VALIDATION_FAILED", `自定义技能目录不存在或不是目录：${skillsRoot}`, "修正 ACP_SKILLS_DIR 或移除该配置。", 400);
+  }
+  if (!existsSync(skillsRoot)) {
+    if (skill.prompt_template.trim()) return { text: skill.prompt_template, sources: [] };
+    if (reference.startsWith('.agents/skills/')) {
+      const resolved = resolveSkillReference(reference.slice('.agents/skills/'.length), { repoRoot });
+      return { text: resolved.text, sources: [{ reference: resolved.reference, sha256: resolved.sha256 }] };
+    }
+    throw new PlatformError("VALIDATION_FAILED", "Skill 文档不存在或项目技能目录缺失", "配置 ACP_SKILLS_DIR 或选择内置默认规范。", 400);
+  }
   const source = reference.startsWith('.agents/skills/') ? resolve(skillsRoot, reference.slice('.agents/skills/'.length)) : resolve(repoRoot, reference);
   const allowed = realpathSync(skillsRoot) + sep;
   if (!existsSync(source) || !realpathSync(source).startsWith(allowed)) {
@@ -164,7 +176,7 @@ export function loadSkillInstructions(skill: CreativeSkill, capabilityId?: strin
         && /(?:用|使用|采用|改成|改为|以|按|改用)[^。\n]{0,18}(?:中文自然语言|自然语言|自然段)|natural[_ -]language/i.test(requestText);
     sections.push(read(resolve(h3Root, "references/format", natural ? "natural-language.md" : mode === "ref2va" ? "ref-en.txt" : mode === "base" ? "base-en.txt" : "headers-and-templates.md")));
     sections.push(read(resolve(h3Root, "references/t8/creative-dna-guide.md")));
-    const catalog = readT8Catalog();
+    const catalog = readT8Catalog(skillsRoot);
     sources.push({ reference: '.agents/skills/' + relative(skillsRoot, resolve(t8Root, "catalog-index.json")).replaceAll("\\", "/"), sha256: createHash("sha256").update(catalog.content).digest("hex") });
     for (const scene of searchT8CreativeScenarios(context, catalog.scenarios)) sections.push(read(resolve(t8Root, scene.reference)));
   }
