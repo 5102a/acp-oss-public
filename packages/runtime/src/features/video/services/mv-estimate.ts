@@ -11,11 +11,52 @@ export type MvCoinSample = CoinSample;
 /** Kept under its old name: the reader moved to execution/coin-history.ts so images, videos and songs estimate from the same history. */
 export const readMvCoinHistory = readCoinHistory;
 
-export function mvEstimate(input: Pick<PutMvStoryboardInput, "shots" | "sample" | "site" | "runninghub_workflow_id"> & { final: { width: number; height: number } }, history: readonly MvCoinSample[]): MvEstimate {
+export function mvEstimate(
+  input: Pick<PutMvStoryboardInput, "shots" | "sample" | "site" | "runninghub_workflow_id" | "render_mode" | "execution_backend"> & { final: { width: number; height: number } },
+  history: readonly MvCoinSample[],
+): MvEstimate {
+  const cap = MV_CAPS.shot_video_successful_versions;
+  if (input.render_mode === "code_motion" || input.execution_backend === "avs_local") {
+    const samplePixels = input.sample.width * input.sample.height;
+    const finalPixels = input.final.width * input.final.height;
+    const pixelRatio = round(finalPixels / samplePixels);
+    const shots = input.shots.map(shot => ({
+      shot_id: shot.id,
+      sampling_frames: shot.sampling_frames,
+      versions_cap: cap,
+      coins_per_attempt: 0,
+      sample_max_coins: 0,
+      final_coins: 0,
+    }));
+    return MvEstimate.parse({
+      schema: "acp-mv-estimate-v1",
+      basis: "estimate",
+      history: {
+        samples: 0,
+        median_coins: 0,
+        coins_per_frame: 0,
+        workflow: "avs_local",
+        note: "本地离线确定性渲染（AVS code_motion）：0 金币，不调用任何付费云端 API",
+      },
+      versions_cap: cap,
+      shots,
+      sample_stage: { shots: shots.length, max_attempts: shots.length, expected_coins: 0, max_coins: 0 },
+      final_stage: {
+        shots: shots.length,
+        expected_coins: 0,
+        max_coins: 0,
+        pixel_ratio: pixelRatio,
+        note: `离线确定性渲染直出目标画幅（${input.final.width}x${input.final.height}），0 金币无额外付费`,
+      },
+      total: { expected_coins: 0, max_coins: 0 },
+      unavailable_reason: null,
+    });
+  }
+  const site = input.site ?? "international";
+  const workflowId = input.runninghub_workflow_id ?? "";
   const samplePixels = input.sample.width * input.sample.height, finalPixels = input.final.width * input.final.height, pixelRatio = round(finalPixels / samplePixels);
   // Cost scales with frames and pixels when the history knows them; otherwise the plain median per task is the only honest figure.
   const { perFramePixel, medianCoins, estimate: attempt } = coinEstimator(history, samplePixels);
-  const cap = MV_CAPS.shot_video_successful_versions;
   // The sample is generated at the final quality (~1MP) and the approved sample is adopted as the final: the final stage generates nothing, so it costs nothing, history or not.
   const adopted = finalPixels === samplePixels;
   const shots = input.shots.map(shot => {
@@ -28,7 +69,7 @@ export function mvEstimate(input: Pick<PutMvStoryboardInput, "shots" | "sample" 
   return MvEstimate.parse({
     schema: "acp-mv-estimate-v1", basis: "estimate",
     history: { samples: history.length, median_coins: medianCoins === null ? null : round(medianCoins), coins_per_frame: perFramePixel === null ? null : round(perFramePixel * samplePixels),
-      workflow: input.runninghub_workflow_id, note: history.length ? `按同一工作区在${input.site === "cn" ? "国内站" : "国际站"}最近 ${history.length} 次成功任务的实际金币估算${repricedNote(repricedCount(history))}；仅为估算，不是报价` : "没有可参考的历史花费" },
+      workflow: workflowId, note: history.length ? `按同一工作区在${site === "cn" ? "国内站" : "国际站"}最近 ${history.length} 次成功任务的实际金币估算${repricedNote(repricedCount(history))}；仅为估算，不是报价` : "没有可参考的历史花费" },
     versions_cap: cap, shots,
     sample_stage: { shots: shots.length, max_attempts: shots.length * cap, expected_coins: sampleExpected, max_coins: sampleMax },
     final_stage: { shots: shots.length, expected_coins: finalCoins, max_coins: finalCoins, pixel_ratio: pixelRatio,

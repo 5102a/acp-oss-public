@@ -12,6 +12,7 @@ import type { Store } from "../db.ts";
 import { GraphService } from "../graph-service.ts";
 import { snapshotHash } from "./json-snapshot.ts";
 import { prepareNodeExecution } from "./node-route.ts";
+import { AVS_LOCAL_TOOL_IDS, findAvsPaidOrNonLocalMarker, nodeExecutionBackend, nodeProcessingClass } from "./processing-placement.ts";
 import { libraryPins } from '../music/native-comfy-yue2-source-proof.ts';
 import { hasDelegatedMVAuthorization } from './mv-delegated-authorization.ts';
 import { instrumentalGraph } from '../music/instrumental-graph.ts';
@@ -88,8 +89,62 @@ export function resolvePaidPolicy(dataDir: string): ResolvedPaidPolicy {
 export interface PaidClassification {
   paid: boolean; expected_submissions: number; domain: PaidDomain; target_key: string; song_id: string | null;
   target_source: "paid_target" | "parent_song" | "node" | "image_project"; conflict: string | null;
+  zero_paid_verified?: boolean;
 }
 type NodeLike = { id?: string; kind: string; params: Record<string, unknown>; [key: string]: unknown };
+
+/**
+ * Authoritative server-side zero-paid verification for local AVS offline nodes.
+ * Never trusts a caller-supplied `paid: false` flag on its own: requires ALL of
+ * `kind === "tool"`, whitelisted AVS tool ID, `local_processing`, `avs_local`,
+ * `render_mode === "code_motion"` (mandatory for `hybrid_render`), and zero paid markers.
+ */
+export function verifyLocalAvsZeroPaidNode(raw: NodeLike, nodeId: string = String(raw.id ?? "")): { ok: true } | { ok: false; reason: string } {
+  const node = normalizedNode(raw, nodeId);
+  const params = isRecord(node.params) ? node.params : {};
+  const typeId = String(params.type_id ?? node.type_id ?? "");
+  if (node.kind !== "tool" || !AVS_LOCAL_TOOL_IDS.has(typeId)) {
+    return { ok: false, reason: `节点类型 ${node.kind}/${typeId || "(empty)"} 不是 AVS 本地离线工具` };
+  }
+  const marker = findAvsPaidOrNonLocalMarker(params, typeId);
+  if (marker !== null) {
+    return { ok: false, reason: `检测到付费或非离线标识：${marker}` };
+  }
+  let processingClass: string;
+  let backend: string;
+  try {
+    processingClass = nodeProcessingClass(node as unknown as GraphNode);
+    backend = nodeExecutionBackend(node as unknown as GraphNode);
+  } catch (error) {
+    return { ok: false, reason: error instanceof Error ? error.message : String(error) };
+  }
+  if (processingClass !== "local_processing") {
+    return { ok: false, reason: `processing_class=${processingClass} 不是 local_processing` };
+  }
+  if (backend !== "avs_local") {
+    return { ok: false, reason: `execution_backend=${backend} 不是 avs_local` };
+  }
+  return { ok: true };
+}
+
+/** Fail-closed gate invoked before launching an offline AVS CLI job (double check alongside graph submission). */
+export function assertAvsZeroPaidAdmission(node: NodeLike, job?: { render_mode?: string; paid?: boolean; shots?: ReadonlyArray<{ kind?: string }> }): void {
+  const check = verifyLocalAvsZeroPaidNode(node);
+  if (!check.ok) {
+    throw new PlatformError("PAID_AUTHORIZATION_REQUIRED", `拒绝免付费执行 AVS 节点：${check.reason}`, "仅允许干净的 tool.avs.music_analyze / tool.avs.hybrid_render (render_mode=code_motion) 无付费标识节点走零付费本地通道。", 403);
+  }
+  if (job) {
+    if (job.render_mode !== "code_motion") {
+      throw new PlatformError("PAID_AUTHORIZATION_REQUIRED", `拒绝免付费执行 render_mode=${String(job.render_mode)} 作业`, "Phase 1 零付费本地通道仅允许 render_mode=code_motion。", 403);
+    }
+    if (job.paid !== false) {
+      throw new PlatformError("PAID_AUTHORIZATION_REQUIRED", "拒绝免付费执行 paid!=false 的作业", "付费作业必须走 PaidSubmissionGate 授权链路。", 403);
+    }
+    if (job.shots?.some(shot => shot.kind !== "template")) {
+      throw new PlatformError("PAID_AUTHORIZATION_REQUIRED", "拒绝免付费执行包含非 template（如 prerendered_clip）镜头的作业", "混合或 AI 视频镜头必须走付费审批与授权链路。", 403);
+    }
+  }
+}
 
 function normalizedNode(node: NodeLike, nodeId: string): NodeLike {
   if (node.config === undefined) return node;
@@ -100,14 +155,36 @@ function normalizedNode(node: NodeLike, nodeId: string): NodeLike {
 /** Pure. `nodeId` is needed for plan snapshots, whose entries do not carry their id. */
 export function classifyPaidNode(raw: NodeLike, nodeId: string = String(raw.id ?? "")): PaidClassification {
   const node = normalizedNode(raw, nodeId);
+  const params = isRecord(node.params) ? node.params : {};
+  const typeId = String(params.type_id ?? node.type_id ?? "");
+  const avsCheck = verifyLocalAvsZeroPaidNode(node, nodeId);
+  if (avsCheck.ok) {
+    return { paid: false, expected_submissions: 0, domain: "generic", target_key: `node:${nodeId}`, song_id: null, target_source: "node", conflict: null, zero_paid_verified: true };
+  }
+  const jobRecord = isRecord(params.job) ? params.job : null;
+  const claimsAvsOrFree = params.paid === false
+    || jobRecord?.paid === false
+    || params.backend === "avs_local"
+    || params.preferred_backend === "avs_local"
+    || params.backend_id === "avs_local"
+    || AVS_LOCAL_TOOL_IDS.has(typeId)
+    || params.render_mode !== undefined
+    || jobRecord?.render_mode !== undefined;
   let paid = false, count = 0;
   try {
     const prepared = prepareNodeExecution(node as unknown as GraphNode);
     paid = prepared.execution_backend === "runninghub" && prepared.processing_class === "model_task";
     count = paid ? prepared.expected_run_count : 0;
-  } catch { /* an unroutable node cannot create a provider task */ }
-  const params = isRecord(node.params) ? node.params : {};
+  } catch {
+    if (claimsAvsOrFree) { paid = true; count = 1; }
+  }
   let target: PaidTarget | null = null, conflict: string | null = null;
+  if (claimsAvsOrFree) {
+    // Fail-closed: never accept a spoofed `paid: false`, `avs_local`, or non-code_motion AVS claim on an ineligible node.
+    paid = true;
+    count = Math.max(1, count);
+    conflict = `零付费或 AVS 离线声明未通过服务端权威校验：${avsCheck.reason}`;
+  }
   if (params.paid_target !== undefined) {
     const parsed = PaidTarget.safeParse(params.paid_target);
     if (parsed.success) target = parsed.data; else conflict = "params.paid_target 不合法（需要 {song_id, shot_id?, stage?: video|keyframe|upscale, attempt?}）";

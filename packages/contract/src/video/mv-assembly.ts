@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { AvsFps } from "./avs-contract-v1.ts";
 import { MediaRelativePath } from "../schemas/production-media.ts";
-import { MVAspectRatio, MVShotId, MV_EXCERPT_FRAMES, MV_FPS, MV_SAMPLES_PER_FRAME, MV_MAX_TRANSITION_FRAMES } from "./mv-direction.ts";
+import { MVAspectRatio, MVShotId, MV_EXCERPT_FRAMES, MV_FPS, MV_SAMPLE_RATE, MV_MAX_TRANSITION_FRAMES } from "./mv-direction.ts";
 
 /**
  * `music-mv-assembly-v2` (P5-B). The v1 `music-mv-excerpt-v1` request stays as it is; this one adds both aspect
@@ -60,7 +61,7 @@ export const MVAssemblyRequest = z.object({
   purpose: z.enum(["technical_rehearsal", "release_candidate"]),
   scope: z.enum(["excerpt", "full"]),
   aspect_ratio: MVAspectRatio,
-  fps: z.literal(MV_FPS),
+  fps: AvsFps.default(MV_FPS),
   /** The frozen master (48 kHz stereo PCM or lossless). The window is cut by sample, never by time. */
   audio: z.object({ path: MediaRelativePath, sha256: Sha256, start_sample: z.number().int().safe().nonnegative(), samples: z.number().int().safe().positive() }).strict(),
   segments: z.array(MVAssemblySegment).min(1).max(80),
@@ -68,9 +69,10 @@ export const MVAssemblyRequest = z.object({
   subtitles: MVAssemblySubtitles.optional(),
 }).strict().superRefine((request, ctx) => {
   const error = (message: string, path: (string | number)[] = []) => ctx.addIssue({ code: z.ZodIssueCode.custom, message, path });
+  const samplesPerFrame = MV_SAMPLE_RATE / request.fps;
   const frames = request.segments.reduce((sum, segment) => sum + segment.deliver_frames, 0);
-  if (frames !== Math.ceil(request.audio.samples / MV_SAMPLES_PER_FRAME)) error(`镜头交付帧数之和 ${frames} 必须等于音频窗口帧数 ${Math.ceil(request.audio.samples / MV_SAMPLES_PER_FRAME)}：不得循环、补帧或删尾`, ["segments"]);
-  if (request.scope === "excerpt" && (frames < MV_EXCERPT_FRAMES.min || frames > MV_EXCERPT_FRAMES.max)) error("片段 MV 必须是 20–35 秒", ["audio", "samples"]);
+  if (frames !== Math.ceil(request.audio.samples / samplesPerFrame)) error(`镜头交付帧数之和 ${frames} 必须等于音频窗口帧数 ${Math.ceil(request.audio.samples / samplesPerFrame)}：不得循环、补帧或删尾`, ["segments"]);
+  if (request.scope === "excerpt" && (frames < (MV_EXCERPT_FRAMES.min / MV_FPS) * request.fps || frames > (MV_EXCERPT_FRAMES.max / MV_FPS) * request.fps)) error("片段 MV 必须是 20–35 秒", ["audio", "samples"]);
   const ids = new Set<string>();
   for (const [index, segment] of request.segments.entries()) {
     const path = ["segments", index];

@@ -23,6 +23,14 @@ const LEADS: Record<string, string> = {
   delivery: "成片确认后存平台草稿；正式发布由你在平台上点。",
 };
 
+const CODE_MOTION_LEADS: Record<string, string> = {
+  song: "零付费离线视觉 MV 支持导入外部成品歌（单轨母带 + 可选歌词），免人声分轨、免口型对齐（0 金币）。",
+  storyboard: "按音乐分析时间轴与乐段自动分配 14 项确定性视觉模板；可在镜头清单中调整模板 ID、参数 JSON 与种子，零付费离线渲染。",
+  shots: "本地 AVS 渲染器离线合成全部镜头（0 金币，不调用任何付费云端 API）；失败可安全重跑。",
+  samples: "观看离线合成样片及 80ms 切点-拍点偏差、安全边距与待返修告警；满意即可定稿，不满意可按镜头调整模板参数。",
+  review: "从头审看成片与 AVS 质检结果；满意后确认 MV，不满意可标记镜头返修。",
+};
+
 export interface MvRunPageProps {
   songId: string;
   aspect: MVAspectRatio;
@@ -73,10 +81,12 @@ function MvRunLoaded({ songId, active, title, reload, refreshing, error, request
   const props = { aspect: active, storyboard, songId, onChanged: step.id === "cast" ? () => { returnLive(); changed(); } : changed, client, readOnly: !live, versionId: active.version_id };
   const Body = MV_STEP_BODIES[step.id as keyof typeof MV_STEP_BODIES];
   const ackBlocker = isStoryboard && userTurn && controller.needsAck && !controller.ack ? [{ message: `勾选「${controller.ackText ?? "花费以实际为准"}」` }] : [];
+  const isCodeMotion = active.render_mode === "code_motion" || storyboard?.render_mode === "code_motion";
+  const lead = (isCodeMotion ? CODE_MOTION_LEADS[step.id] : undefined) ?? LEADS[step.id] ?? "";
   return <div className="sw-page" data-kind="mv">
     <WizardRunHeader run={run} viewedIndex={viewedIndex} onOpenStep={open} onReturnLive={returnLive} onRefresh={() => void reload()} refreshing={refreshing} />
     {error && <Alert tone="warn" role="status">刷新没有成功，下面显示的是上一次读到的内容：{error}</Alert>}
-    <WizardStepFrame run={run} viewedIndex={viewedIndex} lead={LEADS[step.id] ?? ""} onOpenStep={open} onReturnLive={returnLive}
+    <WizardStepFrame run={run} viewedIndex={viewedIndex} lead={lead} onOpenStep={open} onReturnLive={returnLive}
       pageDecision={isStoryboard} bodyDecision={!isStoryboard && MV_BODY_DECISION_STEPS.includes(step.id)}
       onDecision={isStoryboard ? () => void controller.confirm() : scrollToDecision} decisionBusy={isStoryboard && controller.busy}
       extraBlockers={ackBlocker}>

@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { AvsRenderMode, AvsSectionLabel, AvsTemplateId, AvsTemplateParams, RenderQaReportV1 } from "./avs-contract-v1.ts";
+import { MVExternalSourceLock, MVLipSyncMode } from "./mv-external-music.ts";
 import { MvPreflightReview } from "./mv-preflight.ts";
-import { MVAspectRatio, MVShotId, MvProductionPreparation, MvShotAssets, MvShotConnection, type MVDirectionPlanV2 } from "./mv-direction.ts";
+import { MVAspectRatio, MVShotId, MVShotRoute, MvProductionPreparation, MvShotAssets, MvShotConnection, type MVDirectionPlanV2 } from "./mv-direction.ts";
 
 /**
  * Full-MV production contracts (docs/product-spec.md section 3 and 2.6, 7.2): the storyboard the user confirms before any paid generation, the cost estimate,
@@ -153,13 +155,23 @@ export const MvStoryboardShot = z.object({
   /** Somebody is on screen in this shot (optional so older pushes still parse; unknown = no no_person warning). */
   has_person: z.boolean().optional(),
   assets: MvShotAssets.optional(),
+  /** Optional AVS code-motion metadata (present on `route === "avs_code_motion"` shots). */
+  route: MVShotRoute.optional(),
+  template_id: AvsTemplateId.optional(),
+  template_params: AvsTemplateParams.optional(),
+  seed: z.number().int().nonnegative().optional(),
+  section_label: AvsSectionLabel.optional(),
 }).strict();
 export type MvStoryboardShot = z.infer<typeof MvStoryboardShot>;
 /** The exact frozen-plan shot summary shown beside the estimate the user confirms. */
 export function mvStoryboardShots(plan: MVDirectionPlanV2): MvStoryboardShot[] {
   return plan.shots.map(shot => ({ id: shot.id, ...(shot.connection ? { connection: shot.connection } : {}), ...(shot.singing_subject_id ? { singing_subject_id: shot.singing_subject_id } : {}), ...(shot.video_revision ? { video_revision: shot.video_revision } : {}), picture: shot.picture, performance: shot.performance, lip_sync: shot.lip_drive.track !== 'none', start_frame: shot.deliver.start_frame, end_frame: shot.deliver.end_frame,
     deliver_frames: shot.deliver.end_frame - shot.deliver.start_frame, sampling_frames: shot.deliver.end_frame - shot.deliver.start_frame + shot.handles.head_frames + shot.handles.tail_frames,
-    lyrics: shot.lyrics.slice(0, 8).map(line => line.text.slice(0, 200)), goal_text: shot.goal_text.slice(0, 500), ...(shot.start_state ? { start_state: shot.start_state } : {}), ...(shot.end_state ? { end_state: shot.end_state } : {}), ...(shot.keyframe.route === 'supplied' ? { keyframe: shot.keyframe.ref } : {}), has_person: shot.on_screen.length > 0, ...(shot.assets ? { assets: shot.assets } : {}) }));
+    lyrics: shot.lyrics.slice(0, 8).map(line => line.text.slice(0, 200)), goal_text: shot.goal_text.slice(0, 500), ...(shot.start_state ? { start_state: shot.start_state } : {}), ...(shot.end_state ? { end_state: shot.end_state } : {}), ...(shot.keyframe.route === 'supplied' ? { keyframe: shot.keyframe.ref } : {}), has_person: shot.on_screen.length > 0, ...(shot.assets ? { assets: shot.assets } : {}),
+    ...(shot.route !== "h3_singing_single" ? { route: shot.route } : {}),
+    ...(shot.template_id ? { template_id: shot.template_id } : {}),
+    ...(shot.template_params ? { template_params: shot.template_params } : {}),
+    ...(shot.seed !== undefined ? { seed: shot.seed } : {}) }));
 }
 export const MvLipSyncSummary = z.object({ shots: z.number().int().nonnegative(), lip_sync_shots: z.number().int().nonnegative(), share: z.number().min(0).max(1), warnings: z.array(z.string().max(500)).max(20),
   mv_type: MvType.optional(), shot_warnings: z.array(MvShotWarning).max(400).default([]) }).strict();
@@ -168,19 +180,38 @@ export const MvStageSize = z.object({ width: z.number().int().positive(), height
 export const MvSinger = z.object({ subject_id: id, name: z.string().min(1).max(200), card_version: z.number().int().positive() }).strict();
 export type MvSinger = z.infer<typeof MvSinger>;
 
-/** The agent pushes the frozen plan; the Runtime computes the estimate from history and stores both for the user to confirm on the page. */
-export const PutMvStoryboardInput = z.object({
+export const MvExecutionBackend = z.enum(["runninghub", "comfyui", "avs_local"]);
+export type MvExecutionBackend = z.infer<typeof MvExecutionBackend>;
+
+const PutMvStoryboardInputShape = z.object({
   preparation: MvProductionPreparation.optional(),
   version_id: id, plan_digest: sha, plan_version: z.number().int().positive(), scope: z.enum(["excerpt", "full"]), duration_seconds: z.number().positive(),
   run_root: z.string().min(1).max(500), mv_project_id: id, singer: MvSinger.nullable(),
-  site: z.enum(["international", "cn"]), runninghub_workflow_id: z.string().regex(/^\d{12,25}$/),
-  /** The size (~1MP, 768 px short side) every shot is generated at; the approved sample is the final, so the Runtime's planned final size equals it and both are returned. */
+  site: z.enum(["international", "cn"]).optional(), runninghub_workflow_id: z.string().regex(/^\d{12,25}$/).optional(),
+  execution_backend: MvExecutionBackend.optional(),
+  render_mode: AvsRenderMode.optional(),
+  lip_sync_mode: MVLipSyncMode.optional(),
+  external_source_lock: MVExternalSourceLock.optional(),
+  /** The size (~1MP, 768 px short side) every shot is generated at; code_motion allows final delivery sizes (1080x1920 / 1920x1080). */
   sample: MvStageSize,
   shots: z.array(MvStoryboardShot).min(1).max(400), lip_sync: MvLipSyncSummary,
   /** Added 2026-11-10 (optional so older CLIs still push): the MV type, the window in absolute song frames and the measured vocal segments (the music timeline and the instrumental check). */
   mv_type: MvType.optional(), window: MvFrameRange.optional(), vocal_segments: z.array(MvFrameRange).max(400).optional(),
   lyric_cues: z.array(z.object({ start_frame: z.number().int().nonnegative(), end_frame: z.number().int().positive(), text: z.string().min(1).max(2000) }).strict().refine(cue => cue.end_frame > cue.start_frame)).max(2000).optional(),
+  qa_summary: RenderQaReportV1.optional(),
 }).strict();
+
+/** The agent pushes the frozen plan; the Runtime computes the estimate from history and stores both for the user to confirm on the page. */
+export const PutMvStoryboardInput = PutMvStoryboardInputShape.superRefine((input, ctx) => {
+  const isCodeMotion = input.render_mode === "code_motion" || input.execution_backend === "avs_local";
+  if (!isCodeMotion) {
+    if (!input.site) ctx.addIssue({ code: "custom", path: ["site"], message: "云端 H3/RunningHub 分镜必须指定 site" });
+    if (!input.runninghub_workflow_id) ctx.addIssue({ code: "custom", path: ["runninghub_workflow_id"], message: "云端 H3/RunningHub 分镜必须指定 runninghub_workflow_id" });
+  }
+  if (input.external_source_lock && input.lip_sync_mode === "sing" && !input.external_source_lock.vocal) {
+    ctx.addIssue({ code: "custom", path: ["lip_sync_mode"], message: "外部单轨成品歌未提供人声分轨，不可使用 lip_sync_mode=sing" });
+  }
+});
 export type PutMvStoryboardInput = z.infer<typeof PutMvStoryboardInput>;
 
 /** Per-attempt coins come from the cloud task receipts of the same workflow (an ESTIMATE, always marked). Null where there is no history. */
@@ -219,7 +250,8 @@ export type MvStoryboardConfirmation = z.infer<typeof MvStoryboardConfirmation>;
 export const MvStoryboardShotEdit = z.object({ shot_id: MVShotId, lip_sync: z.boolean().optional(), note: z.string().trim().min(1).max(500).optional(),
   person_asset_id: id.nullable().optional(), scene_asset_id: id.optional(), regenerate_frame: z.literal(true).optional(), regenerate_video: z.literal(true).optional(),
   supporting_person_asset_ids: z.array(id).max(2).refine(ids => new Set(ids).size === ids.length, "配角不可重复").optional(),
-}).strict().refine(value => value.lip_sync !== undefined || value.note !== undefined || value.person_asset_id !== undefined || value.supporting_person_asset_ids !== undefined || value.scene_asset_id !== undefined || value.regenerate_frame || value.regenerate_video, "每条修改至少指定一项内容");
+  template_id: AvsTemplateId.optional(), template_params: AvsTemplateParams.optional(), seed: z.number().int().nonnegative().optional(),
+}).strict().refine(value => value.lip_sync !== undefined || value.note !== undefined || value.person_asset_id !== undefined || value.supporting_person_asset_ids !== undefined || value.scene_asset_id !== undefined || value.regenerate_frame || value.regenerate_video || value.template_id !== undefined || value.template_params !== undefined || value.seed !== undefined, "每条修改至少指定一项内容");
 export type MvStoryboardShotEdit = z.infer<typeof MvStoryboardShotEdit>;
 export function mvUnappliedVisualEdits(edits: readonly MvStoryboardShotEdit[], shots: ReadonlyArray<Pick<MvStoryboardShot, "id" | "assets" | "video_revision">>, previous?: ReadonlyArray<Pick<MvStoryboardShot, "id" | "video_revision">>): string[] {
   const byId = new Map(shots.map(shot => [shot.id, shot]));
@@ -251,12 +283,13 @@ export const MvStoryboardView = z.object({
   preparation: MvProductionPreparation.optional(),
   keyframe_history: z.array(z.object({ shot_id: MVShotId, material_id: id, sha256: sha, created_at: timestamp }).strict()).optional(),
   storyboard_id: id, song_id: id, aspect: MVAspectRatio, version_id: id, plan_digest: sha, plan_version: z.number().int().positive(), scope: z.enum(["excerpt", "full"]), duration_seconds: z.number().positive(),
-  run_root: z.string(), mv_project_id: id, singer: MvSinger.nullable(), site: z.enum(["international", "cn"]), sample: MvStageSize, final: MvStageSize,
+  run_root: z.string(), mv_project_id: id, singer: MvSinger.nullable(), site: z.enum(["international", "cn"]).optional(), sample: MvStageSize, final: MvStageSize,
+  execution_backend: MvExecutionBackend.optional(), render_mode: AvsRenderMode.optional(), lip_sync_mode: MVLipSyncMode.optional(), external_source: z.boolean().optional(), qa_summary: RenderQaReportV1.optional(),
   shots: z.array(MvStoryboardShot), lip_sync: MvLipSyncSummary, estimate: MvEstimate, estimate_digest: sha, created_at: timestamp,
   /** The newest pushed storyboard of the aspect (an older one can no longer be confirmed). */
   current: z.boolean(), confirmation: MvStoryboardConfirmation.nullable(),
   cast_confirmation: MvCastConfirmation.nullable().optional(),
-  lyric_cues: PutMvStoryboardInput.shape.lyric_cues,
+  lyric_cues: PutMvStoryboardInputShape.shape.lyric_cues,
   mv_type: MvType.optional(), window: MvFrameRange.optional(), vocal_segments: z.array(MvFrameRange).max(400).optional(),
   /** The user's pending per-shot changes on the page (null = none); while they differ from the plan the storyboard cannot be confirmed and the agent replans. */
   edits: MvStoryboardEdits.nullable().optional(),
@@ -273,6 +306,7 @@ export type MvSampleShot = z.infer<typeof MvSampleShot>;
 export const RegisterMvSampleInput = z.object({
   version_id: id, plan_digest: sha, mv_project_id: id, assembly: z.number().int().positive(), mv_material_id: id, mv_sha256: sha,
   duration_seconds: z.number().positive(), qc_notes: z.array(z.string().max(400)).max(30).default([]), shots: z.array(MvSampleShot).min(1).max(400),
+  render_mode: AvsRenderMode.optional(), paid: z.boolean().optional(), qa: RenderQaReportV1.optional(), avs_receipt_sha256: sha.optional(),
 }).strict();
 export type RegisterMvSampleInput = z.infer<typeof RegisterMvSampleInput>;
 export const MvSampleActor = MvStoryboardActor;
@@ -305,6 +339,7 @@ export const MvSampleView = z.object({
   final_estimate: z.object({ shots: z.number().int().nonnegative(), expected_coins: z.number().nonnegative().nullable(), max_coins: z.number().nonnegative().nullable(), basis: z.literal("estimate"), note: z.string() }).strict(),
   created_at: timestamp, current: z.boolean(), confirmation: MvSampleConfirmation.nullable(),
   reworking_shot_ids: z.array(MVShotId).optional(),
+  render_mode: AvsRenderMode.optional(), paid: z.boolean().optional(), qa: RenderQaReportV1.optional(), avs_receipt_sha256: sha.optional(),
 }).strict();
 export type MvSampleView = z.infer<typeof MvSampleView>;
 
@@ -463,6 +498,7 @@ export const MvAspectView = z.object({
   subtitle_preview_material_id: id.nullable().optional(),
   /** Present only while the run is ended (MvRunClosure): every open stage reads skipped, there is no current stage and no resume command. */
   closure: MvRunClosure.optional(),
+  execution_backend: MvExecutionBackend.optional(), render_mode: AvsRenderMode.optional(), lip_sync_mode: MVLipSyncMode.optional(), paid: z.boolean().optional(),
 }).strict();
 export type MvAspectView = z.infer<typeof MvAspectView>;
 export const MvPipelineView = z.object({ schema: z.literal("acp-mv-pipeline-v1"), song_id: id, aspects: z.array(MvAspectView) }).strict();

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Runs all 33 package unit tests retained in the public snapshot (self-contained, no external helpers).
+// Runs all 36 package unit tests retained in the public snapshot (self-contained, no external helpers).
 // Tests that depended on excluded root-level scripts/fixtures or CSS asset loaders were removed in Phase3.
 import { spawn } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
@@ -30,6 +30,9 @@ const TESTS = [
   'packages/mcp/tests/sop-tools.test.ts',
   'packages/mcp/tests/surface-marker.test.ts',
   'packages/mcp/tests/video-workspace-run.test.ts',
+  'packages/runtime/tests/avs-contract-v1.test.ts',
+  'packages/runtime/tests/avs-offline-e2e.test.ts',
+  'packages/runtime/tests/avs-paid-gate-fail-closed.test.ts',
   'packages/runtime/tests/external-music-import.test.ts',
   'packages/runtime/tests/h3-motion-duration-policy.test.ts',
   'packages/runtime/tests/h3-motion-sop.test.ts',

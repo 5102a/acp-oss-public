@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AvsFps } from "./avs-contract-v1.ts";
 import { MVAspectRatio, MVShotId } from "./mv-direction.ts";
 
 /**
@@ -124,7 +125,7 @@ export const MVReviewReceipt = z.object({
 export type MVReviewReceipt = z.infer<typeof MVReviewReceipt>;
 
 export const MVSubtitleMap = z.object({
-  schema: z.literal("mv-subtitle-map-v1"), aspect_ratio: MVAspectRatio, fps: z.literal(24),
+  schema: z.literal("mv-subtitle-map-v1"), aspect_ratio: MVAspectRatio, fps: AvsFps,
   source_srt_sha256: Sha256, aligned_master_sha256: Sha256,
   window: z.object({ start_frame: Frame, end_frame: Frame }).strict(),
   style_id: NonEmpty, ass_sha256: Sha256, srt_sha256: Sha256,

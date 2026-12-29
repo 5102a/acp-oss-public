@@ -1,4 +1,5 @@
 export * from './dance-motion.ts';
+export * from './avs-contract-v1.ts';
 export * from './h3-motion-sop.ts';
 export * from './mv-assembly.ts';
 export * from './mv-attachment.ts';

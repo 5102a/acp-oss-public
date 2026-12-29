@@ -4,7 +4,12 @@
  */
 import { execFile } from 'node:child_process';
 import { constants as osConstants, setPriority } from 'node:os';
-import { MV_FPS, MV_OUTPUT_SIZE, type MVAspectRatio, type MVAssemblyCrop } from '@acp/contract';
+import { AVS_FPS_VALUES, MV_FPS, MV_OUTPUT_SIZE, MV_SAMPLE_RATE, type AvsFps, type MVAspectRatio, type MVAssemblyCrop } from '@acp/contract';
+
+export const MV_SUPPORTED_FPS = AVS_FPS_VALUES;
+export function samplesPerFrameForFps(fps: AvsFps = MV_FPS): number {
+  return MV_SAMPLE_RATE / fps;
+}
 
 type ExecResult = { stdout: string; stderr: string };
 type ExecBinary = { stdout: Buffer; stderr: string };
@@ -231,6 +236,72 @@ export async function verifyCuts(input: VerifyCutsInput): Promise<VerifyCutsRepo
     }
   }
   return { schema: 'mv-verify-cuts-v1', ok: checks.every(check => check.ok), psnr_floor: floor, compare_size: size, mask, total_frames: totalFrames, checks, skipped_blend_frames: skipped.sort((a, b) => a - b) };
+}
+
+export interface VideoVerifyExpectation {
+  width: number;
+  height: number;
+  fps?: AvsFps;
+  expectedFrames?: number;
+  expectedDurationMs?: number;
+  sampleRateHz?: number;
+  channels?: number;
+  durationToleranceMs?: number;
+  checkFullDecode?: boolean;
+  measureLoudness?: boolean;
+}
+export interface VideoVerifyResult {
+  ok: boolean;
+  issues: string[];
+  probe: MediaProbe;
+  loudness: Loudness | null;
+  full_decode: boolean;
+}
+
+/** Deterministic target-spec check for rendered MV files supporting 24/30 fps and 48kHz audio. */
+export async function verifyRenderedVideo(path: string, expect: VideoVerifyExpectation): Promise<VideoVerifyResult> {
+  const fps: AvsFps = expect.fps ?? MV_FPS;
+  const doDecode = expect.checkFullDecode !== false;
+  const issues: string[] = [];
+  let decoded = false;
+  if (doDecode) {
+    await fullDecode(path);
+    decoded = true;
+  }
+  const probe = await probeMedia(path, { countFrames: true });
+  const v = probe.video[0];
+  const a = probe.audio[0];
+  if (probe.video.length !== 1 || !v) issues.push(`视频轨数量异常：期望 1，实际 ${probe.video.length}`);
+  if (probe.audio.length !== 1 || !a) issues.push(`音轨数量异常：期望 1，实际 ${probe.audio.length}`);
+  if (v) {
+    if (v.width !== expect.width || v.height !== expect.height) {
+      issues.push(`分辨率不符：期望 ${expect.width}x${expect.height}，实际 ${v.width}x${v.height}`);
+    }
+    if (Math.abs(v.fps - fps) > 0.01 || v.r_frame_rate !== `${fps}/1`) {
+      issues.push(`帧率不符：期望 ${fps}/1，实际 ${v.r_frame_rate} (${v.fps})`);
+    }
+    if (expect.expectedFrames !== undefined && v.frames !== expect.expectedFrames) {
+      issues.push(`总帧数不符：期望 ${expect.expectedFrames}，实际 ${v.frames}`);
+    }
+  }
+  if (a) {
+    const wantedSr = expect.sampleRateHz ?? MV_SAMPLE_RATE;
+    if (a.sample_rate !== wantedSr) {
+      issues.push(`音频采样率不符：期望 ${wantedSr}Hz，实际 ${a.sample_rate}Hz`);
+    }
+    if (expect.channels !== undefined && a.channels !== expect.channels) {
+      issues.push(`音频声道数不符：期望 ${expect.channels}，实际 ${a.channels}`);
+    }
+  }
+  if (expect.expectedDurationMs !== undefined) {
+    const tolMs = expect.durationToleranceMs ?? Math.ceil(1000 / fps) + 40;
+    const actualMs = Math.round(probe.duration_seconds * 1000);
+    if (Math.abs(actualMs - expect.expectedDurationMs) > tolMs) {
+      issues.push(`时长不符：期望 ${expect.expectedDurationMs}ms ± ${tolMs}ms，实际 ${actualMs}ms`);
+    }
+  }
+  const loudness = expect.measureLoudness !== false && probe.audio.length === 1 ? await measureLoudness(path) : null;
+  return { ok: issues.length === 0, issues, probe, loudness, full_decode: decoded };
 }
 
 export { MV_FPS };

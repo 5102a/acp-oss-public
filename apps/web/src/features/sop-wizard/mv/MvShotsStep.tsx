@@ -31,7 +31,7 @@ export function MvShotsStep({ aspect, storyboard, songId, onChanged, readOnly, a
   const paged = usePagedItems(rows, storyboard?.storyboard_id ?? "");
   const stage = aspect.stages.find(item => item.key === "sample_generation");
   if (!storyboard) return <div className="mvw-body"><p className="mvw-empty">还没有分镜，镜头视频要等你确认分镜后开始。</p></div>;
-  const toggles = effectiveToggles(storyboard, null, {}), site = SITE_LABELS[storyboard.site];
+  const toggles = effectiveToggles(storyboard, null, {}), site = storyboard.render_mode === "code_motion" ? "本地离线" : storyboard.site ? SITE_LABELS[storyboard.site] : "云端";
   const confirmed = Boolean(storyboard.confirmation), usage = aspect.usage;
   const disabled = Boolean(readOnly || busy || !confirmed || storyboard.edits?.status === "pending");
   const capped = usage?.shots.some(shot => shot.used >= shot.cap) && !usage.in_flight && stage?.state === "blocked";

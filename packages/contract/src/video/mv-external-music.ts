@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AVS_SAMPLE_RATE_HZ, AvsPosixRelPath } from "./avs-contract-v1.ts";
 import { MVAspectRatio } from "./mv-direction.ts";
 import { MVSourceLock } from "./mv-run.ts";
 
@@ -160,13 +161,30 @@ export const MVExternalSourceLock = z.object({
     aligned_master_sha256: Sha256.nullable(),
     cue_count: z.number().int().nonnegative(),
   }).strict(),
+  /** Optional AVS 48kHz normalized master anchor from `music_timeline.v1`. When set, lyrics align to this hash. */
+  normalized_relpath: AvsPosixRelPath.optional(),
+  normalized_sha256: Sha256.optional(),
+  normalized_sample_rate_hz: z.literal(AVS_SAMPLE_RATE_HZ).optional(),
   external_timeline_sha256: Sha256.nullable().default(null),
 }).strict().superRefine((lock, ctx) => {
-  if (lock.lyrics.aligned_master_sha256 !== null && lock.lyrics.aligned_master_sha256 !== lock.master.sha256) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["lyrics", "aligned_master_sha256"], message: "外部歌词必须绑定当前主音轨 SHA256" });
+  const anchorSha = lock.normalized_sha256 ?? lock.master.sha256;
+  if (lock.lyrics.aligned_master_sha256 !== null && lock.lyrics.aligned_master_sha256 !== anchorSha) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["lyrics", "aligned_master_sha256"],
+      message: lock.normalized_sha256
+        ? "外部歌词必须绑定 AVS 归一化 48kHz 音频 normalized_sha256"
+        : "外部歌词必须绑定当前主音轨 SHA256",
+    });
   }
-  if (lock.lyrics.format !== "none" && lock.lyrics.sha256 !== null && lock.lyrics.aligned_master_sha256 !== lock.master.sha256) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["lyrics", "aligned_master_sha256"], message: "非空外部歌词必须声明 aligned_master_sha256 并匹配主音轨" });
+  if (lock.lyrics.format !== "none" && lock.lyrics.sha256 !== null && lock.lyrics.aligned_master_sha256 !== anchorSha) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["lyrics", "aligned_master_sha256"],
+      message: lock.normalized_sha256
+        ? "非空外部歌词必须声明 aligned_master_sha256 并匹配 normalized_sha256"
+        : "非空外部歌词必须声明 aligned_master_sha256 并匹配主音轨",
+    });
   }
 });
 export type MVExternalSourceLock = z.infer<typeof MVExternalSourceLock>;

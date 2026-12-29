@@ -11,11 +11,11 @@ import { aspectTagOf, storyboardConfirmGate } from "../../mv/mv-model.ts";
 import { defaultMvClient, type MvClient } from "../../mv/mv-client.ts";
 import { useAction } from "../../mv/MvDecisionCards.tsx";
 import { getMvStoryboardEdits, putMvStoryboardEdits, type MvEditsTransport } from "./mv-edits-client.ts";
-import { buildEditsInput, buildMvWizardModel, newestEdits, savedNote, savedNotes, type MvWizardModel } from "./mv-wizard-model.ts";
+import { buildEditsInput, buildMvWizardModel, newestEdits, savedNote, savedNotes, type AvsShotTemplateDraft, type MvWizardModel } from "./mv-wizard-model.ts";
 
 type Outcome = { tone: "ok" | "warn" | "danger"; text: string } | null;
-interface DraftState { toggles: Record<string, boolean>; notes: Record<string, string>; note: string | undefined }
-const EMPTY: DraftState = { toggles: {}, notes: {}, note: undefined };
+interface DraftState { toggles: Record<string, boolean>; notes: Record<string, string>; note: string | undefined; templates: Record<string, AvsShotTemplateDraft> }
+const EMPTY: DraftState = { toggles: {}, notes: {}, note: undefined, templates: {} };
 
 export interface MvStoryboardController {
   model: MvWizardModel;
@@ -29,6 +29,8 @@ export interface MvStoryboardController {
   turnOff: (shotId: string) => void;
   setNote: (shotId: string, text: string) => void;
   setOverallNote: (text: string) => void;
+  templateDrafts: Record<string, AvsShotTemplateDraft>;
+  setTemplateEdit: (shotId: string, patch: AvsShotTemplateDraft) => void;
   /** Puts a note on the shot asking the agent to add a person (it goes with the next save). */
   askAgent: (shotId: string) => void;
   /** Drop every unsaved change. */
@@ -68,13 +70,13 @@ function loadDraft(key: string | null): DraftState {
     const raw = sessionStorage.getItem(key);
     if (!raw) return EMPTY;
     const value = JSON.parse(raw) as Partial<DraftState>;
-    return { toggles: value.toggles && typeof value.toggles === "object" ? value.toggles : {}, notes: value.notes && typeof value.notes === "object" ? value.notes : {}, note: typeof value.note === "string" ? value.note : undefined };
+    return { toggles: value.toggles && typeof value.toggles === "object" ? value.toggles : {}, notes: value.notes && typeof value.notes === "object" ? value.notes : {}, note: typeof value.note === "string" ? value.note : undefined, templates: value.templates && typeof value.templates === "object" ? value.templates : {} };
   } catch { return EMPTY; }
 }
 function storeDraft(key: string | null, draft: DraftState): void {
   if (!key || typeof sessionStorage === "undefined") return;
   try {
-    if (!Object.keys(draft.toggles).length && !Object.keys(draft.notes).length && draft.note === undefined) sessionStorage.removeItem(key);
+    if (!Object.keys(draft.toggles).length && !Object.keys(draft.notes).length && !Object.keys(draft.templates).length && draft.note === undefined) sessionStorage.removeItem(key);
     else sessionStorage.setItem(key, JSON.stringify(draft));
   } catch { /* a full or blocked storage only loses the draft across reloads */ }
 }
@@ -103,7 +105,7 @@ export function useMvStoryboardController({ aspect, storyboard, songId, onChange
   }, [songId, aspect.aspect, storyboard?.storyboard_id, hasEditsField, editsTransport]);
 
   const edits = useMemo(() => newestEdits(storyboard, storyboard?.edits, fetched), [storyboard, fetched]);
-  const model = useMemo(() => buildMvWizardModel({ aspect, storyboard, edits, draft: draft.toggles, draft_notes: draft.notes, preflight_reviewed: Boolean(preflightReview), preflight_preview_ready: preflightPreviewReady, ...(draft.note !== undefined ? { draft_note: draft.note } : {}) }),
+  const model = useMemo(() => buildMvWizardModel({ aspect, storyboard, edits, draft: draft.toggles, draft_notes: draft.notes, draft_templates: draft.templates, preflight_reviewed: Boolean(preflightReview), preflight_preview_ready: preflightPreviewReady, ...(draft.note !== undefined ? { draft_note: draft.note } : {}) }),
     [aspect, storyboard, edits, draft, preflightReview, preflightPreviewReady]);
   const gate = storyboardConfirmGate(storyboard);
   const needsAck = gate.allowed && gate.needsAck;
@@ -112,12 +114,16 @@ export function useMvStoryboardController({ aspect, storyboard, songId, onChange
   const setLipSync = useCallback((shotId: string, lipSync: boolean) => setDraft(current => ({ ...current, toggles: { ...current.toggles, [shotId]: lipSync } })), []);
   const setNote = useCallback((shotId: string, text: string) => setDraft(current => ({ ...current, notes: { ...current.notes, [shotId]: text } })), []);
   const setOverallNote = useCallback((text: string) => setDraft(current => ({ ...current, note: text })), []);
+  const setTemplateEdit = useCallback((shotId: string, patch: AvsShotTemplateDraft) => setDraft(current => ({
+    ...current,
+    templates: { ...current.templates, [shotId]: { ...current.templates[shotId], ...patch } },
+  })), []);
   const notes = useMemo(() => ({ ...savedNotes(storyboard, edits), ...draft.notes }), [storyboard, edits, draft.notes]);
   const note = draft.note ?? savedNote(storyboard, edits);
 
   const save = async (): Promise<boolean> => {
     if (!storyboard || !model.can_save) return false;
-    const body = buildEditsInput({ storyboard, edits, draft: draft.toggles, notes: draft.notes, ...(draft.note !== undefined ? { note: draft.note } : {}) });
+    const body = buildEditsInput({ storyboard, edits, draft: draft.toggles, notes: draft.notes, draft_templates: draft.templates, ...(draft.note !== undefined ? { note: draft.note } : {}) });
     return action.run("保存修改没有成功", "已保存，Agent 会按你的修改重排分镜；重排好之前不能确认分镜", async () => {
       const stored = await putMvStoryboardEdits(songId, aspect.aspect, body, editsTransport ?? {});
       if (mounted.current) { setFetched(stored); setDraft(EMPTY); }
@@ -134,7 +140,7 @@ export function useMvStoryboardController({ aspect, storyboard, songId, onChange
   };
 
   return {
-    model, edits, toggles: model.toggles, notes, note, setLipSync, turnOff: shotId => setLipSync(shotId, false), setNote, setOverallNote, askAgent, discard: () => setDraft(EMPTY),
+    model, edits, toggles: model.toggles, notes, note, setLipSync, turnOff: shotId => setLipSync(shotId, false), setNote, setOverallNote, templateDrafts: draft.templates, setTemplateEdit, askAgent, discard: () => setDraft(EMPTY),
     preflightPreviewReady, setPreflightPreviewReady, preflightReview, setPreflightReview, save, confirm, busy: action.busy, outcome: action.outcome, clearOutcome: action.clear, needsAck, ackText: needsAck ? gate.ackText : null, ack, setAck, canConfirm,
   };
 }

@@ -1,5 +1,18 @@
 import { mvVocalCastIssue } from "./mv-vocal-cast.ts";
 import { z } from "zod";
+import {
+  AVS_DEFAULT_FPS,
+  AVS_HYBRID_RENDER_JOB_SCHEMA,
+  AVS_RESOLUTION_BY_ASPECT,
+  AVS_SAMPLE_RATE_HZ,
+  HybridRenderJobV1,
+  type AvsAspectPreset,
+  type AvsFps,
+  type AvsSectionLabel,
+  type AvsTemplateId,
+  type AvsTemplateParams,
+  type MusicTimelineV1,
+} from "./avs-contract-v1.ts";
 import { MV_OUTLINE_SEGMENT_FIELDS, mvOutlineClaims, mvOutlineHiddenMouth, mvOutlineSegmentChanges, mvOutlineSegmentFrames, mvOutlineTimeline, type MvOutlineSegmentChange, type MvOutlineStructure } from "./mv-outline.ts";
 import { MVDirectionPlanV2, MvOutline, MvProductionPreparation, MvVisualAssetRef, MvShotConnection, type MvShotAssets, MV_FPS, MV_H3_GRID, MV_SAMPLES_PER_FRAME, MV_SING_MIN_VOCAL_COVERAGE, checkMVDirectionContext, planH3GenerationWindow } from "./mv-direction.ts";
 import { checkMVLipSyncShots, mvLipSyncShotWarnings, mvStoryboardShots, type MvType } from "./mv-production.ts";
@@ -136,6 +149,146 @@ export interface MvDirectorCompiled {
   prompts: Record<string, string>;
   keyframes: Record<string, MvDirectorKeyframeSpec>;
   findings: MvDirectorFinding[];
+  /** Present when compiled in `render_mode: "code_motion"` with an AVS `music_timeline.v1`. */
+  code_motion_shots?: Array<{
+    shot_id: string;
+    start_ms: number;
+    end_ms: number;
+    start_frame: number;
+    end_frame: number;
+    section_label: AvsSectionLabel;
+    template_id: AvsTemplateId;
+    template_params: AvsTemplateParams;
+    seed: number;
+    goal_text: string;
+    lyrics: string[];
+  }>;
+}
+
+const SECTION_TEMPLATE_POOL: Readonly<Record<AvsSectionLabel, readonly AvsTemplateId[]>> = {
+  intro: ["atmos.horizon_mist", "typo.kinetic_title", "atmos.soft_organic_gradient"],
+  verse: ["atmos.starfield_drift", "atmos.rain_glass_bokeh", "atmos.soft_organic_gradient", "atmos.ink_wash_flow"],
+  pre_chorus: ["rhythm.pulse_rings", "atmos.soft_organic_gradient", "typo.lyric_focus"],
+  chorus: ["rhythm.spectrum_bars", "rhythm.particle_burst", "rhythm.geometric_tunnel", "rhythm.synthwave_grid"],
+  bridge: ["typo.lyric_focus", "atmos.ink_wash_flow", "atmos.rain_glass_bokeh"],
+  interlude: ["rhythm.glitch_beat", "rhythm.synthwave_grid", "rhythm.pulse_rings"],
+  outro: ["atmos.horizon_mist", "atmos.starfield_drift", "typo.kinetic_title"],
+};
+
+function deterministicSeed(tag: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < tag.length; i++) {
+    h ^= tag.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) % 2147483647;
+}
+
+/** Deterministic section-aware template selector strictly constrained to the 14 whitelisted AVS templates. */
+export function selectAvsTemplateForSection(input: {
+  label: AvsSectionLabel;
+  index: number;
+  energy?: number | undefined;
+  hasLyrics?: boolean;
+}): { template_id: AvsTemplateId; template_params: AvsTemplateParams; seed: number } {
+  const pool = SECTION_TEMPLATE_POOL[input.label];
+  let templateId = pool[input.index % pool.length]!;
+  if (input.hasLyrics && input.label === "bridge") templateId = "typo.lyric_focus";
+  const energy = input.energy !== undefined ? Math.max(0, Math.min(1, Number(input.energy.toFixed(3)))) : input.label === "chorus" ? 0.85 : input.label === "intro" || input.label === "outro" ? 0.3 : 0.55;
+  return {
+    template_id: templateId,
+    template_params: {
+      section: input.label,
+      intensity: energy,
+      palette: input.label === "chorus" || input.label === "interlude" ? "neon_night" : input.label === "bridge" ? "ink_mist" : "dawn_amber",
+    },
+    seed: deterministicSeed(`${input.label}:${input.index}:${templateId}`),
+  };
+}
+
+/** Compiles an AVS `music_timeline.v1` directly into a validated zero-paid `hybrid_render_job.v1` (Phase 1 `code_motion`). */
+export function buildHybridRenderJobFromTimeline(input: {
+  job_id: string;
+  idempotency_key: string;
+  timeline: MusicTimelineV1;
+  timeline_relpath: string;
+  timeline_sha256: string;
+  aspect_preset: AvsAspectPreset;
+  fps?: AvsFps;
+  final_output_relpath: string;
+  clean_output_relpath?: string;
+  preview_thumbnail_relpath?: string;
+  contact_sheet_relpath?: string;
+  shot_overrides?: Readonly<Record<string, { template_id?: AvsTemplateId; template_params?: AvsTemplateParams; seed?: number; asset_relpath?: string; asset_sha256?: string }>>;
+  lyrics_overlay_enabled?: boolean;
+}): HybridRenderJobV1 {
+  const fps: AvsFps = input.fps ?? input.timeline.audio.fps ?? AVS_DEFAULT_FPS;
+  const resolution = AVS_RESOLUTION_BY_ASPECT[input.aspect_preset];
+  const samplesPerFrame = AVS_SAMPLE_RATE_HZ / fps;
+  const totalFrames = input.timeline.audio.total_frames;
+
+  // Build contiguous frame boundaries from sections covering the full timeline.
+  const sections = input.timeline.sections;
+  const shots = sections.map((section, index) => {
+    const shotId = `S${String(index + 1).padStart(2, "0")}`;
+    const startFrame = index === 0 ? 0 : Math.min(totalFrames - 1, sections[index - 1]!.end_frame);
+    const endFrame = index === sections.length - 1 ? totalFrames : Math.max(startFrame + 1, Math.min(totalFrames, section.end_frame));
+    const startMs = Math.round((startFrame * 1000) / fps);
+    const endMs = index === sections.length - 1 ? input.timeline.audio.duration_ms : Math.max(startMs + 1, Math.round((endFrame * 1000) / fps));
+    const hasLyrics = input.timeline.lyrics.cues.some(cue => cue.start_ms < endMs && cue.end_ms > startMs);
+    const auto = selectAvsTemplateForSection({ label: section.label, index, energy: section.energy, hasLyrics });
+    const override = input.shot_overrides?.[shotId];
+    return {
+      shot_id: shotId,
+      kind: "template" as const,
+      start_ms: startMs,
+      end_ms: endMs,
+      start_frame: startFrame,
+      end_frame: endFrame,
+      template_id: override?.template_id ?? auto.template_id,
+      template_params: override?.template_params ?? auto.template_params,
+      seed: override?.seed ?? auto.seed,
+      section_label: section.label,
+      ...(override?.asset_relpath && override?.asset_sha256 ? { asset_relpath: override.asset_relpath, asset_sha256: override.asset_sha256 } : {}),
+    };
+  });
+
+  const lastShot = shots.at(-1)!;
+  const durationSamples = Math.max(1, input.timeline.audio.total_samples || Math.round(lastShot.end_frame * samplesPerFrame));
+  return HybridRenderJobV1.parse({
+    schema_version: AVS_HYBRID_RENDER_JOB_SCHEMA,
+    job_id: input.job_id,
+    idempotency_key: input.idempotency_key,
+    render_mode: "code_motion",
+    paid: false,
+    timeline_relpath: input.timeline_relpath,
+    timeline_sha256: input.timeline_sha256,
+    audio: {
+      normalized_relpath: input.timeline.audio.normalized_relpath,
+      normalized_sha256: input.timeline.audio.normalized_sha256,
+      sample_rate_hz: AVS_SAMPLE_RATE_HZ,
+      start_sample: 0,
+      duration_samples: durationSamples,
+    },
+    fps,
+    aspect_preset: input.aspect_preset,
+    output_spec: {
+      width: resolution.width,
+      height: resolution.height,
+      final_output_relpath: input.final_output_relpath,
+      ...(input.clean_output_relpath ? { clean_output_relpath: input.clean_output_relpath } : {}),
+      ...(input.preview_thumbnail_relpath ? { preview_thumbnail_relpath: input.preview_thumbnail_relpath } : {}),
+      ...(input.contact_sheet_relpath ? { contact_sheet_relpath: input.contact_sheet_relpath } : {}),
+    },
+    lyrics_overlay: {
+      mode: "overlay_layer",
+      enabled: input.lyrics_overlay_enabled ?? (input.timeline.lyrics.format !== "none"),
+      ...(input.timeline.lyrics.source_relpath ? { source_relpath: input.timeline.lyrics.source_relpath } : {}),
+      ...(input.timeline.lyrics.source_sha256 ? { source_sha256: input.timeline.lyrics.source_sha256 } : {}),
+      aligned_audio_sha256: input.timeline.lyrics.aligned_audio_sha256,
+    },
+    shots,
+  });
 }
 
 // ---- assembly of a structured outline's first pass ----------------------------------------------------------------------------------------------------
@@ -404,14 +557,26 @@ export function mvH3PromptText(input: { body: string; camera: string; sing: bool
  * against the plan contract and `checkMVDirectionContext`, all before a single key frame is paid for. Findings tell the model what to change in the next try (blocking) or what the production
  * goes on with (advice). A lip-sync shot over an instrumental gap is turned into an acting shot with an advice finding: there is no mouth to follow there.
  */
-export function compileMvDirectorDraft(draft: MvDirectorDraft, facts: MvDirectorFacts, options: { repair?: boolean } = {}): MvDirectorCompiled {
+export function compileMvDirectorDraft(
+  draft: MvDirectorDraft,
+  facts: MvDirectorFacts,
+  options: { repair?: boolean; render_mode?: "h3" | "code_motion"; music_timeline?: MusicTimelineV1 } = {},
+): MvDirectorCompiled {
   const findings: MvDirectorFinding[] = [], prompts: Record<string, string> = {}, keyframes: Record<string, MvDirectorKeyframeSpec> = {}, repair = options.repair === true;
+  const codeMotion = options.render_mode === "code_motion";
   const add = (shot_id: string | null, code: string, message: string, severity: "blocking" | "advice" = "blocking"): void => {
     // repair mode (decision 4, the closest of three tries): what can be put right without inventing creative content is put right and listed as advice
     const fixed = repair && severity === "blocking" && MV_DIRECTOR_REPAIRABLE.has(code);
     findings.push({ shot_id, code, message: (fixed ? `已自动修正：${message}` : message).slice(0, 400), severity: fixed ? "advice" : severity });
   };
-  const out = (skeleton: MVDirectionPlanV2 | null): MvDirectorCompiled => ({ skeleton, prompts, keyframes, findings });
+  const codeMotionShots: NonNullable<MvDirectorCompiled["code_motion_shots"]> = [];
+  const out = (skeleton: MVDirectionPlanV2 | null): MvDirectorCompiled => ({
+    skeleton,
+    prompts,
+    keyframes,
+    findings,
+    ...(codeMotion ? { code_motion_shots: codeMotionShots } : {}),
+  });
   const { start_frame: windowStart, end_frame: windowEnd } = facts.window, songFrames = Math.ceil(facts.source.master.samples / MV_SAMPLES_PER_FRAME);
   const preparation = facts.preparation;
   const sung = mvSungSegments(facts), scene = !preparation && facts.singer_mode === "scene_only", ids = new Set<string>();
@@ -445,7 +610,10 @@ export function compileMvDirectorDraft(draft: MvDirectorDraft, facts: MvDirector
   // ---- the singer
   const choice = draft.singer_choice;
   let singer: MvDirectorSinger | null = null;
-  if (preparation) { if (choice.subject_id) add(null, "singer_not_allowed", "本次按每镜选择已确认人物，不指定全片歌手"); }
+  if (codeMotion) {
+    // Code-motion MV skips singer identity and lip-sync checks entirely.
+    singer = null;
+  } else if (preparation) { if (choice.subject_id) add(null, "singer_not_allowed", "本次按每镜选择已确认人物，不指定全片歌手"); }
   else if (scene) { if (choice.subject_id) add(null, "singer_not_allowed", "纯场景 MV 不出歌手：singer_choice.subject_id 写 null"); }
   else if (choice.subject_id) {
     singer = facts.singers.find(item => item.subject_id === choice.subject_id) ?? null;
@@ -453,13 +621,66 @@ export function compileMvDirectorDraft(draft: MvDirectorDraft, facts: MvDirector
     else if (facts.singer_mode === "fixed" && facts.singers[0] && singer.subject_id !== facts.singers[0].subject_id) add(null, "singer_mismatch", `用户指定的歌手是 ${facts.singers[0].subject_id}，不能换成 ${singer.subject_id}`);
     if (singer && !choice.reason.trim()) add(null, "singer_reason_missing", "要写一句为什么这位歌手配这首歌（声线与气质）");
   } else if (facts.type === "singing" && facts.singers.length) add(null, "singer_missing", "演唱 MV 要从可选歌手里选一位，写进 singer_choice");
-  if (repair && !preparation && !scene && facts.singers.length && (!singer || (facts.singer_mode === "fixed" && singer.subject_id !== facts.singers[0]!.subject_id))) singer = facts.singers[0]!;
+  if (!codeMotion && repair && !preparation && !scene && facts.singers.length && (!singer || (facts.singer_mode === "fixed" && singer.subject_id !== facts.singers[0]!.subject_id))) singer = facts.singers[0]!;
 
   // ---- shots
   let buildable = true;
   const plannedShots: MVDirectionPlanV2["shots"] = [];
   for (const [index, shot] of shots.entries()) {
     const start = bounds[index]!, end = bounds[index + 1]!, deliver = end - start, range = { start_frame: start, end_frame: end };
+    if (codeMotion) {
+      const startMs = Math.round((start * 1000) / MV_FPS);
+      const endMs = Math.round((end * 1000) / MV_FPS);
+      const matchedSection = options.music_timeline?.sections.find(sec => sec.start_ms < endMs && sec.end_ms > startMs)
+        ?? options.music_timeline?.sections[Math.min(index, Math.max(0, (options.music_timeline?.sections.length ?? 1) - 1))];
+      const sectionLabel: AvsSectionLabel = matchedSection?.label ?? (index === 0 ? "intro" : index === shots.length - 1 ? "outro" : "verse");
+      const claimed = facts.window.lyric_lines.filter(line => line.start_frame >= start && line.start_frame < end);
+      const picked = selectAvsTemplateForSection({ label: sectionLabel, index, energy: matchedSection?.energy, hasLyrics: claimed.length > 0 });
+      const specJson = JSON.stringify({ shot_id: shot.id, template_id: picked.template_id, template_params: picked.template_params, seed: picked.seed });
+      prompts[shot.id] = specJson;
+      keyframes[shot.id] = { route: "t2i", prompt: shot.goal.trim(), singer_subject_id: null };
+      codeMotionShots.push({
+        shot_id: shot.id,
+        start_ms: startMs,
+        end_ms: endMs,
+        start_frame: start,
+        end_frame: end,
+        section_label: sectionLabel,
+        template_id: picked.template_id,
+        template_params: picked.template_params,
+        seed: picked.seed,
+        goal_text: shot.goal.trim(),
+        lyrics: claimed.map(line => line.text),
+      });
+      plannedShots.push({
+        id: shot.id,
+        ...(shot.video_revision ? { video_revision: shot.video_revision } : {}),
+        ...(shot.connection ? { connection: shot.connection } : {}),
+        picture: "insert_shot",
+        performance: "act",
+        audio_mode: "act",
+        on_screen: [],
+        lyrics: claimed.map(line => ({ srt_index: line.srt_index, text: line.text })),
+        deliver: { ...range },
+        handles: { head_frames: 0, tail_frames: 0 },
+        lip_drive: { track: "none", start_sample: start * MV_SAMPLES_PER_FRAME, duration_samples: deliver * MV_SAMPLES_PER_FRAME },
+        route: "avs_code_motion",
+        template_id: picked.template_id,
+        template_params: picked.template_params,
+        seed: picked.seed,
+        keyframe: { route: "supplied", ref: { material_id: mvPendingKeyframeId(shot.id), sha256: MV_DIRECTOR_ZERO_SHA256 } },
+        references: [{ material_id: mvPendingKeyframeId(shot.id), sha256: MV_DIRECTOR_ZERO_SHA256, role: "template" }],
+        h3_prompt: { path: `avs/${shot.id}.json`, sha256: MV_DIRECTOR_ZERO_SHA256 },
+        cut_in: { edit_intent: "plain", render: "cut", duration_frames: 0 },
+        ...(shot.start_state ? { start_state: shot.start_state } : {}),
+        ...(shot.end_state ? { end_state: shot.end_state } : {}),
+        goal_text: shot.goal.trim(),
+        choice_rationale: (shot.rationale ?? "").trim() || `AVS ${picked.template_id}：${shot.goal.trim()}`,
+        creative_freedom: "确定性视觉模板参数可按乐段节奏与色彩板微调",
+        prohibited_misreadings: [],
+      });
+      continue;
+    }
     if (deliver < facts.limits.min_shot_sec * MV_FPS) add(shot.id, "shot_too_short", `镜头 ${shot.id} 只有 ${(deliver / MV_FPS).toFixed(1)} 秒，至少 ${facts.limits.min_shot_sec} 秒`);
     if (deliver > Math.min(facts.limits.max_shot_sec * MV_FPS, MV_DIRECTOR_MAX_SHOT_FRAMES)) add(shot.id, "shot_too_long", `镜头 ${shot.id} 有 ${(deliver / MV_FPS).toFixed(1)} 秒，最长 ${Math.min(facts.limits.max_shot_sec, Math.floor(MV_DIRECTOR_MAX_SHOT_FRAMES / MV_FPS))} 秒：拆成两个镜头`);
     const selectedScene = preparation?.assets.find(asset => asset.asset_id === shot.scene_asset_id && asset.kind === "scene");
@@ -565,8 +786,10 @@ export function compileMvDirectorDraft(draft: MvDirectorDraft, facts: MvDirector
     const actual = plannedShots.reduce((sum, shot) => sum + (shot.lip_drive.track !== "none" ? shot.deliver.end_frame - shot.deliver.start_frame : 0), 0);
     if (Math.abs(actual - wanted) > 1) add(null, "lip_sync_duration_ratio", `对口型按交付时长占比计算：目标${wanted}帧（${targetRatio * 100}%），实际${actual}帧；须在1帧误差内，不按镜头数量凑比例`);
   }
-  for (const warning of mvLipSyncShotWarnings(mvStoryboardShots(parsed.data), sung)) add(warning.shot_id, "lip_sync_warning", warning.message);
-  for (const warning of checkMVLipSyncShots(parsed.data, { mv_type: facts.type as MvType, has_vocals: sung.length > 0 }).warnings) add(null, "singing_no_lip_sync", warning, "advice");
+  if (!codeMotion) {
+    for (const warning of mvLipSyncShotWarnings(mvStoryboardShots(parsed.data), sung)) add(warning.shot_id, "lip_sync_warning", warning.message);
+    for (const warning of checkMVLipSyncShots(parsed.data, { mv_type: facts.type as MvType, has_vocals: sung.length > 0 }).warnings) add(null, "singing_no_lip_sync", warning, "advice");
+  }
   return out(parsed.data);
 }
 

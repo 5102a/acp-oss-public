@@ -11,7 +11,7 @@
  *  - a window edge that cuts a line in half is refused.
  * Times are exact: SRT milliseconds become 48 kHz samples (x48), frames are 2000 samples.
  */
-import { MV_FPS, MV_SAMPLES_PER_FRAME, type MVAspectRatio, type MVSubtitleMap } from '@acp/contract';
+import { MV_FPS, MV_SAMPLE_RATE, type AvsFps, type MVAspectRatio, type MVSubtitleMap } from '@acp/contract';
 import { createHash } from 'node:crypto';
 import { SUBTITLE_STYLES, SUBTITLE_FONTS } from '@acp/contract/subtitle-styles';
 import { subtitleArtLayers } from './subtitle-art.ts';
@@ -141,30 +141,32 @@ function wrapToFit(text: string, style: SubtitleStyle, aspect: MVAspectRatio, wr
   throw new SubtitleError('cue_overflow', `SRT #${index} 太长，放不进安全框（${Math.round(limit)}px）：${text}。请在标点处分行或提供 wraps 指定换行`);
 }
 
-const assTime = (frame: number): string => {
+const assTime = (frame: number, fps: AvsFps = MV_FPS): string => {
   // Floor to centiseconds so an event starts at or before its frame time and ends at or before the next: libass then
   // shows the line from exactly frame `start` up to, not including, frame `end`.
-  let cs = Math.floor((frame * 100) / MV_FPS);
+  let cs = Math.floor((frame * 100) / fps);
   const h = Math.floor(cs / 360000); cs -= h * 360000; const m = Math.floor(cs / 6000); cs -= m * 6000; const s = Math.floor(cs / 100); cs -= s * 100;
   return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
 };
-const srtTime = (frame: number): string => {
-  let ms = Math.round((frame * 1000) / MV_FPS);
+const srtTime = (frame: number, fps: AvsFps = MV_FPS): string => {
+  let ms = Math.round((frame * 1000) / fps);
   const h = Math.floor(ms / 3600000); ms -= h * 3600000; const m = Math.floor(ms / 60000); ms -= m * 60000; const s = Math.floor(ms / 1000); ms -= s * 1000;
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
 };
 const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
 /** Nearest frame, halves rounding up (the prototype used Python's banker's rounding; they differ only on exact half frames). */
-const frameOf = (sampleOffset: number) => Math.floor((sampleOffset + MV_SAMPLES_PER_FRAME / 2) / MV_SAMPLES_PER_FRAME);
+const frameOf = (sampleOffset: number, samplesPerFrame: number) => Math.floor((sampleOffset + samplesPerFrame / 2) / samplesPerFrame);
 
 export interface ShiftSubtitlesInput {
   srt_text: string; srt_sha256: string; aligned_master_sha256: string;
   window: { start_frame: number; end_frame: number };
   aspect_ratio: MVAspectRatio;
+  /** Optional target FPS (`24 | 30`, defaults to `24`). */
+  fps?: AvsFps;
   style?: Partial<SubtitleStyle>;
   /** Explicit two-line breaks for cues that do not fit: cue text -> parts that join back to the text. */
   wraps?: Record<string, string[]>;
-  /** How far a line may overhang a window edge before it counts as cut in half; default half a frame (1000 samples), enough for SRT millisecond rounding. */
+  /** How far a line may overhang a window edge before it counts as cut in half; default half a frame, enough for SRT millisecond rounding. */
   edge_tolerance_samples?: number;
   /** Hold rule; default `MV_SUBTITLE_HOLD` (user rule 2026-10-23). `{max_gap_ms: 0, release_after_ms: 0}` shows every line exactly for its sung span. */
   hold?: SubtitleHold;
@@ -180,12 +182,13 @@ export const MV_SUBTITLE_HOLD: Readonly<SubtitleHold> = Object.freeze({ max_gap_
 export interface ShiftSubtitlesResult { ass: string; srt: string; ass_sha256: string; srt_sha256: string; map: MVSubtitleMap }
 
 export function shiftSubtitles(input: ShiftSubtitlesInput): ShiftSubtitlesResult {
+  const fps: AvsFps = input.fps ?? MV_FPS, samplesPerFrame = MV_SAMPLE_RATE / fps;
   const style = defaultSubtitleStyle(input.aspect_ratio, input.style), res = PLAY_RES[input.aspect_ratio];
-  const w0 = input.window.start_frame * MV_SAMPLES_PER_FRAME, w1 = input.window.end_frame * MV_SAMPLES_PER_FRAME;
+  const w0 = input.window.start_frame * samplesPerFrame, w1 = input.window.end_frame * samplesPerFrame;
   if (!(w1 > w0)) throw new SubtitleError('window_cuts_cue', '窗口终点必须晚于起点');
   const all = parseSrt(input.srt_text), selected = all.filter(cue => cue.end_sample > w0 && cue.start_sample < w1);
   if (!selected.length) throw new SubtitleError('no_cues', '窗口内没有任何歌词');
-  const tolerance = input.edge_tolerance_samples ?? MV_SAMPLES_PER_FRAME / 2;
+  const tolerance = input.edge_tolerance_samples ?? samplesPerFrame / 2;
   for (const cue of selected) if (cue.start_sample < w0 - tolerance || cue.end_sample > w1 + tolerance) throw new SubtitleError('window_cuts_cue', `窗口边缘切断了 SRT #${cue.index}（${cue.text}）：窗口必须落在句间空档，换窗口或调整边界`);
 
   const holdRule = input.hold ?? MV_SUBTITLE_HOLD;
@@ -199,18 +202,18 @@ export function shiftSubtitles(input: ShiftSubtitlesInput): ShiftSubtitlesResult
     const display = stripSentencePunctuation(cue.text);
     return { cue, heldEnd, display, parts: wrapToFit(display, style, input.aspect_ratio, input.wraps ?? {}, cue.index, input.style?.font_size !== undefined) };
   });
-  const frames = rows.map(row => ({ start: Math.max(frameOf(row.cue.start_sample - w0), 1), end: Math.min(frameOf(row.heldEnd - w0), input.window.end_frame - input.window.start_frame) }));
+  const frames = rows.map(row => ({ start: Math.max(frameOf(row.cue.start_sample - w0, samplesPerFrame), 1), end: Math.min(frameOf(row.heldEnd - w0, samplesPerFrame), input.window.end_frame - input.window.start_frame) }));
   frames.forEach((span, i) => { const next = frames[i + 1]; if (next && span.end > next.start) span.end = next.start; });
-  rows.forEach((row, i) => { if (frames[i]!.end <= frames[i]!.start) throw new SubtitleError('cue_collapsed', `SRT #${row.cue.index} 在 24 fps 网格上不足一帧：${row.cue.text}`); });
+  rows.forEach((row, i) => { if (frames[i]!.end <= frames[i]!.start) throw new SubtitleError('cue_collapsed', `SRT #${row.cue.index} 在 ${fps} fps 网格上不足一帧：${row.cue.text}`); });
 
   const fade = style.fade_in_ms || style.fade_out_ms ? `{\\fad(${style.fade_in_ms},${style.fade_out_ms})}` : '';
   const effect = style.style_id === 'pop' ? '{\\blur1.2\\t(0,240,\\blur0)}' : style.style_id === 'pulse' ? '{\\fscx94\\fscy94\\t(0,140,\\fscx100\\fscy100)}' : '';
   const dialogue = rows.flatMap((row, i) => {
-    const span = frames[i]!, duration = (span.end - span.start) * 1000 / MV_FPS;
+    const span = frames[i]!, duration = (span.end - span.start) * 1000 / fps;
     const x = res.width * (style.position_x ?? 50) / 100, y = style.position_y === undefined ? res.height - style.margin_v : res.height * style.position_y / 100;
     const slide = style.style_id === 'slide' ? `{\\move(${x - Math.min(32, style.font_size * .4)},${y},${x},${y},0,${Math.floor(Math.min(240, duration / 3))})\\fad(${Math.floor(Math.min(style.fade_in_ms, duration / 3))},${Math.floor(Math.min(style.fade_out_ms, duration / 3))})}` : '';
     return subtitleArtLayers(style, row.parts.join('\\N'), res).map(layer =>
-      `Dialogue: ${layer.layer},${assTime(span.start)},${assTime(span.end)},Lyric,,0,0,0,,${slide || fade + effect}${slide ? layer.tags.replace(/\\pos\([^)]*\)/g, '') : layer.tags}${layer.text}`);
+      `Dialogue: ${layer.layer},${assTime(span.start, fps)},${assTime(span.end, fps)},Lyric,,0,0,0,,${slide || fade + effect}${slide ? layer.tags.replace(/\\pos\([^)]*\)/g, '') : layer.tags}${layer.text}`);
   });
   const header = `[Script Info]\nScriptType: v4.00+\nPlayResX: ${res.width}\nPlayResY: ${res.height}\nWrapStyle: 2\nScaledBorderAndShadow: yes\nYCbCr Matrix: TV.709\n\n[V4+ Styles]\n` +
     'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n' +
@@ -219,9 +222,9 @@ export function shiftSubtitles(input: ShiftSubtitlesInput): ShiftSubtitlesResult
   const positioned = style.position_x !== undefined || style.position_y !== undefined;
   const metadata = `${style.accent ? `; ACP-Art-Accent: ${style.accent}\n` : ''}${style.font_id ? `; ACP-Font-Id: ${style.font_id}\n` : ''}${style.font_bold !== undefined ? `; ACP-Font-Bold: ${style.font_bold ? 1 : 0}\n` : ''}${positioned ? `; ACP-Position: ${style.position_x ?? 50},${style.position_y ?? 100 * (1 - style.margin_v / res.height)}\n` : ''}`;
   const ass = (metadata ? header.replace('[Script Info]\n', `[Script Info]\n${metadata}`) : header) + dialogue.join('\n') + '\n';
-  const srt = rows.map((row, i) => `${i + 1}\n${srtTime(frames[i]!.start)} --> ${srtTime(frames[i]!.end)}\n${row.parts.join('\n')}`).join('\n\n') + '\n';
+  const srt = rows.map((row, i) => `${i + 1}\n${srtTime(frames[i]!.start, fps)} --> ${srtTime(frames[i]!.end, fps)}\n${row.parts.join('\n')}`).join('\n\n') + '\n';
   const map: MVSubtitleMap = {
-    schema: 'mv-subtitle-map-v1', aspect_ratio: input.aspect_ratio, fps: MV_FPS,
+    schema: 'mv-subtitle-map-v1', aspect_ratio: input.aspect_ratio, fps,
     source_srt_sha256: input.srt_sha256, aligned_master_sha256: input.aligned_master_sha256,
     window: { start_frame: input.window.start_frame, end_frame: input.window.end_frame },
     style_id: style.style_id, ass_sha256: sha256(ass), srt_sha256: sha256(srt),
