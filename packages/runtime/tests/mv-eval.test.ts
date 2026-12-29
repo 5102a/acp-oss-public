@@ -14,7 +14,7 @@ import { loadStoreMigrations } from "../src/storage/versioned-store.ts";
 import { applySqlMigrations } from "../src/storage/migration-engine.ts";
 import { bradleyTerry, offlineScore, ownerScore, pareto, ring } from "../src/features/mv-eval/math.ts";
 import { OfflineMv } from "../src/features/mv-eval/offline.ts";
-import { canonical, checkBundle, checkReceipt, parseExchange, validateBundle, validateRecord } from "../src/features/mv-eval/validation.ts";
+import { canonical, checkBundle, checkReceipt, computeMvEvalManifestSha256, parseExchange, validateBundle, validateRecord } from "../src/features/mv-eval/validation.ts";
 import { registerMvEvalRoutes } from "../src/features/mv-eval/routes.ts";
 import { sha256Hex } from "../src/features/video/execution/avs-workspace.ts";
 import type { AvsCliExecutor } from "../src/features/video/execution/avs-offline-adapter.ts";
@@ -246,13 +246,13 @@ test("MV frozen input bounds and machine digest binding", () => {
   assert.throws(() => checkReceipt(r, reg), /digest/);
 });
 
-test("MV all bundle boxes use left, top, right, bottom within the 1920 × 1080 canvas", () => {
+test("MV non-lyric boxes stay within 1920 × 1080 while lyric layout boxes pass out-of-canvas coords through to G06", () => {
   const b = MvEvalBundleV1.parse(goldenBundle);
   const layout = b.lyrics.layouts![0]!, frame = b.framing_targets[0]!;
   b.ui_regions.push([0, 0, 1920, 1080]);
   layout.plate = [0, 0, 1920, 1080];
   for (const box of [b.active_box, b.sync_anchors[0]!.marker_box, frame.target, frame.actual!,
-    b.protected_regions[0]!.box, b.ui_regions[0]!, b.subject_refs[0]!.box, layout.glyphs[0]!, layout.plate]) {
+    b.protected_regions[0]!.box, b.ui_regions[0]!, b.subject_refs[0]!.box]) {
     box.splice(0, 4, 600, 300, 1400, 800);
     assert.deepEqual(checkBundle(b), b);
     for (const invalid of [[1400, 300, 600, 800], [600, 800, 1400, 300], [600, 300, 600, 800],
@@ -263,13 +263,46 @@ test("MV all bundle boxes use left, top, right, bottom within the 1920 × 1080 c
     }
     box.splice(0, 4, 1919, 1079, 1920, 1080);
   }
+  for (const lyricBox of [layout.glyphs[0]!, layout.plate]) {
+    // Out-of-canvas lyric boxes are intentionally allowed to pass through so AVS G06 can compute overflow_px.
+    for (const overflowed of [[-12, 300, 1400, 800], [600, -8, 1400, 800], [600, 300, 1960, 800], [600, 300, 1400, 1120]]) {
+      lyricBox.splice(0, 4, ...overflowed);
+      assert.deepEqual(checkBundle(b), b);
+    }
+    // Inverted or zero-area lyric boxes remain strictly rejected.
+    for (const degenerate of [[1400, 300, 600, 800], [600, 800, 1400, 300], [600, 300, 600, 800], [600, 300, 1400, 300]]) {
+      lyricBox.splice(0, 4, ...degenerate);
+      assert.throws(() => checkBundle(b), /box/);
+    }
+    lyricBox.splice(0, 4, 600, 300, 1400, 800);
+  }
   assert.deepEqual(checkBundle(b), b);
   frame.actual = null;
   b.lyrics.layouts = null;
   assert.deepEqual(checkBundle(b), b);
 });
 
-test("MV canonical bundle digest normalizes integer-valued floats in AVS JSON", () => {
+test("MV canonical bundle digest and protocol.manifest_sha256 match AVS calibration vector and golden fixtures", () => {
+  const vector = {
+    protocol: { label: "中文测试", n: 1.0, manifest_sha256: "f".repeat(64) },
+    rows: [{ a: -0.0, b: 1.0, c: -2.0, d: 0.5, e: true, f: false, g: "副歌段落", z: 0.0 }],
+  };
+  const before = JSON.stringify(vector);
+  assert.equal(
+    computeMvEvalManifestSha256(vector),
+    "d722d58fd89f3adb83500f4645593975bfdc855ab627dc5363d4bd9203f2369c",
+  );
+  // Must not mutate input object.
+  assert.equal(JSON.stringify(vector), before);
+  assert.throws(() => computeMvEvalManifestSha256({ protocol: { n: Number.NaN } }), /finite number/);
+  assert.throws(() => computeMvEvalManifestSha256({ protocol: { n: Number.POSITIVE_INFINITY } }), /finite number/);
+  assert.throws(() => computeMvEvalManifestSha256({ protocol: { n: Number.NEGATIVE_INFINITY } }), /finite number/);
+
+  // Golden bundle and golden record must be self-consistent on protocol.manifest_sha256 and audit.bundle_sha256.
+  const computedGoldenManifest = computeMvEvalManifestSha256(goldenBundle);
+  assert.equal(goldenBundle.protocol.manifest_sha256, computedGoldenManifest);
+  assert.equal(golden.protocol.manifest_sha256, computedGoldenManifest);
+
   const text = JSON.stringify(goldenBundle).replace('"alpha":1', '"alpha":1.0').replace('"plate_alpha":0', '"plate_alpha":0.0');
   assert.match(text, /"alpha":1\.0/);
   assert.match(text, /"plate_alpha":0\.0/);
@@ -604,7 +637,7 @@ test("MV G08 exit 2 quarantines a 29s clip with an event covering the full 30s t
   assert.match((await h.post("record_owner_decision", decision, 409)).message, /L0/);
 });
 
-test("MV event bounds include the actual duration of longer artifacts and reject reversed spans", () => {
+test("MV event bounds include the actual duration of longer artifacts and reject zero-length or reversed spans", () => {
   const { reg, r } = fixture(1, 1, "fail"), event = r.l0.events[0]!;
   assert.ok(r.artifact && "duration_ms" in r.artifact);
   r.artifact.duration_ms = 31000;
@@ -613,7 +646,10 @@ test("MV event bounds include the actual duration of longer artifacts and reject
   event.end_ms = 31000;
   assert.ok(checkReceipt(r, reg, 2));
   event.start_ms = 31000;
+  assert.throws(() => checkReceipt(r, reg, 2), /event range/);
+  event.start_ms = 30999;
   assert.ok(checkReceipt(r, reg, 2));
+  event.start_ms = 31000;
   event.end_ms = 30999;
   assert.throws(() => checkReceipt(r, reg, 2), /event range/);
   event.end_ms = 31001;

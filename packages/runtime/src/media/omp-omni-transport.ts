@@ -8,6 +8,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {StringDecoder} from 'node:string_decoder';
 import {PlatformError} from '@acp/contract';
+import {assertZeroPaidAllowed} from '../execution/zero-paid-guard.ts';
 import type {OmniGatewayTransport} from './omni-gateway-reviewer.ts';
 
 export const OMP_QWEN_PROVIDER='review-provider',OMP_QWEN_MODEL='reviewer-secondary',OMP_QWEN_SELECTOR=`${OMP_QWEN_PROVIDER}/${OMP_QWEN_MODEL}`;
@@ -92,6 +93,7 @@ export function ompOmniTransport(opts:OmpOmniOptions):OmniGatewayTransport{
  const doFetch=opts.fetchImpl??fetch;
  return{
   async chat(body,timeoutMs){
+   assertZeroPaidAllowed('omp_cli','ompOmniTransport.chat');
    if(!existsSync(opts.cliPath))throw unavailable('OMP_CLI_MISSING');
    const provider=readOmpReviewProvider(opts.agentDir);
    const dir=mkdtempSync(join(tmpdir(),'acp-omp-omni-')),state=join(dir,'state');mkdirSync(state);
@@ -132,6 +134,7 @@ export function ompOmniTransport(opts:OmpOmniOptions):OmniGatewayTransport{
    }finally{try{rmSync(dir,{recursive:true,force:true,maxRetries:2,retryDelay:50});}catch{}}
   },
   async upload(bytes,mime,model){
+   assertZeroPaidAllowed('omp_cli','ompOmniTransport.upload');
    const provider=readOmpReviewProvider(opts.agentDir),plain=model.replace(/^[^/]+\//,'');
    try{
     const policy=await doFetch(`${provider.baseUrl.replace(/\/+$/,'')}/api/v1/uploads?action=getPolicy&model=${encodeURIComponent(plain)}`,{headers:{Authorization:'Bearer '+provider.apiKey,'Content-Type':'application/json'},signal:AbortSignal.timeout(60000)});
@@ -169,6 +172,7 @@ function assertTextAndImageOnlyBody(body:Record<string,unknown>):void{
 export function ompVisionImageTransport(opts:OmpOmniOptions):OmniGatewayTransport{
  return{
   async chat(body,timeoutMs){
+   assertZeroPaidAllowed('omp_cli','ompVisionImageTransport.chat');
    assertTextAndImageOnlyBody(body);
    if(!existsSync(opts.cliPath))throw new PlatformError('ADAPTER_UNAVAILABLE','OMP_CLI_MISSING','配置 ACP_OMP_CLI 与 ACP_OMP_AGENT_DIR。',503);
    const provider=readOmpVisionProvider(opts.agentDir);

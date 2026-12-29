@@ -2,6 +2,7 @@ import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { MusicCreateOmpRunRecord, PlatformError, type SongMaterialIdentity } from '@acp/contract';
+import { assertZeroPaidAllowed } from '../execution/zero-paid-guard.ts';
 import { defaultOmpOmniOptions } from '../media/omp-omni-transport.ts';
 const writeJsonAtomic = (path: string, value: unknown) => { mkdirSync(dirname(path), {recursive:true}); const tmp = `${path}.${process.pid}.tmp`; writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n'); renameSync(tmp, path); };
 export const OMP_SYSTEM = '你是中文音乐创作主创，当前只进行文字推敲。所有资料已完整嵌入用户消息。不得使用任何工具、读取文件、调查代码或修理运行环境。'
@@ -107,6 +108,7 @@ export function closeOrphanedCreativeOmp(p: CreativeOmpPaths, o: { selector: str
 export async function executeCreativeOmp(o: { directory: string; p: CreativeOmpPaths; cli: string; selector: string; label: string; promptSha: string;
   timeoutMs: number; stallMs: number; pollMs: number; retryOf?: string | null; now(): string; od?: OmpDeps;
   binding?: { project_id: string; request_material: SongMaterialIdentity } }): Promise<ReturnType<typeof MusicCreateOmpRunRecord.parse> | null> {
+  assertZeroPaidAllowed('omp_cli', 'executeCreativeOmp', o.od?.env ?? process.env);
   const { directory, p, cli, selector, label, promptSha, timeoutMs, stallMs, pollMs, retryOf, now, binding } = o, od = o.od ?? {};
   const argvTail = ompArgv('', selector, p.overlay, p.sessions, p.prompt, timeoutMs).slice(1);
   if (!existsSync(p.overlay)) writeFileSync(p.overlay, ompOverlay(selector), {flag:'wx'});

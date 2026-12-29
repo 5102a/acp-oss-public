@@ -19,6 +19,7 @@ import { NativeStylistRunner } from "./native-stylist-runner.ts";
 import { readStylistOutputs, type StylistEvidence, type StylistOption } from "./stylist-outputs.ts";
 import { executeNativeAVReview } from "../media/native-av-review.ts";
 import type { OmniGatewayReviewer } from "../media/omni-gateway-reviewer.ts";
+import { assertZeroPaidAllowed } from "./zero-paid-guard.ts";
 
 const execFileAsync = promisify(execFile);
 export type JudgeAgentRoute={agent:AgentService;adapterIdentity:string;beforeModel:()=>Promise<void>|void;canObserve:(mime:string)=>boolean;omni?:OmniGatewayReviewer};
@@ -34,6 +35,7 @@ export class AgentNodeExecutor {
     private readonly nativeStylist?: NativeStylistRunner) {}
 
   async executeBrowserAgent(node: GraphNode, inputs: Record<string, PortMaterial>): Promise<Record<string, { bytes: Buffer; mime: string; metadata?: Record<string, unknown> }>> {
+    assertZeroPaidAllowed("image_search", "AgentNodeExecutor.executeBrowserAgent");
     const request = (inputs.target_url?.bytes.toString("utf8") ?? String(node.params.search_query ?? node.params.target_url ?? "")).trim();
     if (!request) throw new PlatformError("VALIDATION_FAILED", "素材采集缺少网址或搜索词", "连接目标文本，填写 Commons 搜索词或公共媒体直链。", 422);
     const direct = request.startsWith("https://");
@@ -60,6 +62,7 @@ export class AgentNodeExecutor {
   }
 
   async executeWriterAgent(projectId: string, node: GraphNode, inputs: Record<string, PortMaterial>): Promise<Record<string, { bytes: Buffer; mime: string; metadata: Record<string, unknown> }>> {
+    assertZeroPaidAllowed("llm_gateway", "AgentNodeExecutor.executeWriterAgent");
     if (process.env.ACP_REAL_ONLY !== "1" || !this.agent) throw new PlatformError("ADAPTER_UNAVAILABLE", "编剧节点需要真实 Agent 模型", "配置真实模型网关后运行。", 503);
     return new ScreenwritingService(this.runtime).runBound({ projectId, kind: "short_video", key: `canvas:${node.id}:${createHash("sha256").update(JSON.stringify({ params: node.params, theme: inputs.theme?.material_id, previous: this.previousRun(projectId, node) })).digest("hex")}`, title: node.title, stage: "script", prompt: inputs.theme?.bytes.toString("utf8") ?? "" },
       prompt => this.writeScript(projectId, node, inputs, prompt === (inputs.theme?.bytes.toString("utf8") ?? "") ? "" : prompt), outputs => outputs.script!.bytes.toString("utf8"));

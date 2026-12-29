@@ -69,9 +69,11 @@ export class SongService {
     return structuredClone(value);
   }
   private event(songId: string, revision: number, kind: "created" | "version_created" | "selected" | "finalized", versionId: string | null,
-    detail: Record<string, unknown>, at: string): void {
+    detail: Record<string, unknown>, at: string): string {
+    const eventId = `songev_${randomUUID()}`;
     this.store.db.prepare("INSERT INTO song_events (event_id,song_id,revision,kind,version_id,detail_json,created_at) VALUES (?,?,?,?,?,?,?)")
-      .run(`songev_${randomUUID()}`, songId, revision, kind, versionId, JSON.stringify(detail), at);
+      .run(eventId, songId, revision, kind, versionId, JSON.stringify(detail), at);
+    return eventId;
   }
 
   /** The native Comfy YuE2 source proof binds the only Song of its Project. Once that project holds a native candidate (marker, pinned prompt or pinned
@@ -227,7 +229,37 @@ export class SongService {
         ...payload.license_snapshots.flatMap(snapshot => [...snapshot.applies_to, ...snapshot.evidence_refs]).map((ref, index) => ({ ...ref, role: "license_ref", label: `license-${index}`, source: "original" }))];
       const insert = this.store.db.prepare("INSERT INTO song_version_materials (version_id,material_id,sha256,role,label,source) VALUES (?,?,?,?,?,?)");
       for (const ref of refs) insert.run(versionId, ref.material_id, ref.sha256, ref.role, ref.label, ref.source);
-      this.event(songId, song.revision, "version_created", versionId, { content_sha256: contentHash, version: number }, at);
+      const eventId = this.event(songId, song.revision, "version_created", versionId, { content_sha256: contentHash, version: number }, at);
+      if (this.store.hasTable("mv_matrix_batches")) {
+        const primaryAudio = payload.assets.find(asset => asset.role === "master")
+          ?? payload.assets.find(asset => asset.role === "audio")
+          ?? payload.assets.find(asset => asset.role === "original_audio");
+        if (primaryAudio) {
+          const lyricsRef = payload.lyrics?.source_refs?.[0] ?? null;
+          this.store.db.prepare(`
+            INSERT OR IGNORE INTO mv_matrix_batches (
+              batch_id, project_id, song_id, version_id, idempotency_key,
+              trigger_source, trigger_event_id, source_audio_material_id, source_audio_sha256,
+              lyrics_material_id, lyrics_sha256, fps, status, max_concurrency, metadata_json,
+              created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, 'version_created', ?, ?, ?, ?, ?, 30, 'queued', 2, ?, ?, ?)
+          `).run(
+            `mvmat_${randomUUID()}`,
+            song.project_id,
+            songId,
+            versionId,
+            `version_created:${versionId}`,
+            eventId,
+            primaryAudio.material_id,
+            primaryAudio.sha256,
+            lyricsRef?.material_id ?? null,
+            lyricsRef?.sha256 ?? null,
+            JSON.stringify({ version: number, content_sha256: contentHash, created_in_version_tx: true }),
+            at,
+            at,
+          );
+        }
+      }
       return this.getVersion(songId, versionId);
     });
   }

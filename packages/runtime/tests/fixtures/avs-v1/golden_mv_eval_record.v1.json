@@ -22,7 +22,7 @@
     "rubric_version": "bars.zh.1",
     "pair_version": "ring.1",
     "manifest_id": "mf-07-r2",
-    "manifest_sha256": "bed279680114cac17b672a8788f336f43f7c4a9a8214d94871e0f06c3af6b917",
+    "manifest_sha256": "e70a056336b7aa02beb5356cdae7d6d924d7134fe4e6470e94e580d3358955e7",
     "tool_lock_id": "demo-cpu.1",
     "exception_ids": []
   },
@@ -141,7 +141,7 @@
     "computed_at": "2026-12-28T04:42:00Z",
     "decided_at": "2026-12-28T04:45:00Z",
     "tools": {"evaluator":"demo-cpu.1"},
-    "bundle_sha256": "1bc4df80f94a22003e0d0e30e5d7e938bc2127118cc39194acaee4567c078109",
+    "bundle_sha256": "1c105735db88c247e82d4307194a179637429daf3c7b2d4561601946333b4c4f",
     "supersedes_id": null
   }
 }

@@ -16,6 +16,7 @@ import { cloudWorkflowField } from '../execution/workflow-inputs.ts';
 import { snapshotHash } from '../execution/json-snapshot.ts';
 import { libraryDocSha256 } from '../workflows/workflow-service.ts';
 import { defaultRunningHubClient, type RunningHubClientResolver } from '../execution/runninghub-sites.ts';
+import { assertZeroPaidAllowed } from '../execution/zero-paid-guard.ts';
 import { libraryPins, NATIVE_COMFY_FUNC_SHA256, NATIVE_COMFY_PROMPT_SHA256 } from './native-comfy-yue2-source-proof.ts';
 import { simpleMusicCandidateRequest } from './simple-candidate-input.ts';
 import { runtimeConfigDir } from '../system/runtime-config-dir.ts';
@@ -185,6 +186,7 @@ export function assertNativeComfyFields(native: { ports: NativeComfyTemplatePort
 
 /** Fresh read of the pinned cloud graph and its node catalog; no upload, no task. */
 export async function qualifyNativeComfyCloud(binding: NativeComfyMusicBinding, pins: NativeComfyMusicPins, clients: RunningHubClientResolver = defaultRunningHubClient): Promise<RunningHubWorkflowPrompt> {
+  assertZeroPaidAllowed('non_commercial_music_generation', `qualifyNativeComfyCloud(${binding.binding_id})`);
   const pin = pins.libraries[binding.region];
   if (!pin) return refuse('该原生协议未配置此区域');
   const cloud = pin.cloud, client = clients(binding.region);

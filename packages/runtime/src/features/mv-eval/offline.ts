@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { MvRegistration } from "@acp/contract";
 import type { AvsCliExecutor } from "../video/execution/avs-offline-adapter.ts";
 import { resolveInsideAvsWorkspace, sha256Hex } from "../video/execution/avs-workspace.ts";
+import { buildOfflineSubprocessEnv } from "../../execution/zero-paid-guard.ts";
 import { canonical, parseExchange, requireMv } from "./validation.ts";
 
 const execute: AvsCliExecutor = request => new Promise(resolve => {
@@ -54,7 +55,7 @@ export class OfflineMv {
       command: this.env.ACP_AVS_PYTHON || "python",
       args: ["-B", "-m", "avs", "mv-eval", "--workspace", this.workspace, "--bundle", bundle, "--video", reg.video, "--out", out],
       cwd: moduleRoot, timeoutMs: 300000,
-      env: { PATH: this.env.PATH, PYTHONPATH: moduleRoot, PYTHONNOUSERSITE: "1", HF_HUB_OFFLINE: "1", TRANSFORMERS_OFFLINE: "1" },
+      env: buildOfflineSubprocessEnv(this.env, { avsRepoRoot: moduleRoot }),
     });
     requireMv([0, 2, 3].includes(result.exitCode), "AVS exit", 502);
     const path = this.file(out);
@@ -78,7 +79,7 @@ export class OfflineMv {
           "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-f", "mov", "-i", input,
           "-map", "0:V:0", "-map", "0:a:0", "-map_metadata", "-1", "-map_metadata:s", "-1", "-map_chapters", "-1",
           "-c", "copy", "-bsf:v", "filter_units=remove_types=6", "-movflags", "+faststart", output,
-        ], { timeout: 30000, env: { PATH: this.env.PATH } }, err => err ? reject(err) : resolve());
+        ], { timeout: 30000, env: buildOfflineSubprocessEnv(this.env) }, err => err ? reject(err) : resolve());
       });
       const data = readFileSync(output);
       this.cached = { sha: reg.artifact_sha256, data };

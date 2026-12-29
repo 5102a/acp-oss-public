@@ -22,6 +22,7 @@ import { instrumentalGraph } from '../music/instrumental-graph.ts';
 import { SqliteAutopilotStore } from '../features/autopilot/store.ts';
 import { requireMvPreflight } from '../features/autopilot/mv/preflight.ts';
 import { AUTOPILOT_FINAL_PRODUCTION_STATES } from '@acp/contract/autopilot';
+import { assertZeroPaidAllowed, isZeroPaidMode } from './zero-paid-guard.ts';
 
 /**
  * Server-side paid submission gate (docs/acp-cli/P2-paid-gate-design.md, P2-paid-gate-spec.md; user rules of design section 9).
@@ -68,7 +69,12 @@ const imagePipelines = new Set(['text-to-image','image-to-image','image-edit']);
 export interface ResolvedPaidPolicy { source: "file" | "default"; policy_id: string; domains: Record<PaidDomain, PaidDomainPolicy>; failure_safety_stop: number; enforce_from: string | null }
 export const PAID_POLICY_FILE = "paid-submission-policy.json";
 
-export function resolvePaidPolicy(dataDir: string): ResolvedPaidPolicy {
+export function resolvePaidPolicy(dataDir: string, options: { zeroPaidMode?: boolean; env?: NodeJS.ProcessEnv } = {}): ResolvedPaidPolicy {
+  if (options.zeroPaidMode === true || isZeroPaidMode(options.env)) {
+    const locked = Object.fromEntries((Object.keys(DEFAULT_DOMAINS) as PaidDomain[]).map(domain =>
+      [domain, { mode: "enforce", standing: false, token_allowed: false, cap: 0 } as PaidDomainPolicy])) as Record<PaidDomain, PaidDomainPolicy>;
+    return { source: "default", policy_id: "zero-paid-hard-enforce", failure_safety_stop: 1, enforce_from: null, domains: locked };
+  }
   const file = join(dataDir, PAID_POLICY_FILE);
   const merged = (parsed: PaidSubmissionPolicy | null, id: string, source: "file" | "default"): ResolvedPaidPolicy => ({
     source, policy_id: id, failure_safety_stop: parsed?.failure_safety_stop ?? 3, enforce_from: parsed?.enforce_from ?? null,
@@ -357,8 +363,14 @@ type Resolution = { decision: PaidDecision; enforce: boolean; hard: boolean };
 
 export class PaidSubmissionGate {
   private ledgerChecked = false;
-  constructor(private readonly store: Store, private readonly options: { dataDir: string; workspaceDir?: string; seedance?: SeedancePolicy }) {}
+  constructor(private readonly store: Store, private readonly options: { dataDir: string; workspaceDir?: string; seedance?: SeedancePolicy; zeroPaidMode?: boolean; env?: NodeJS.ProcessEnv }) {}
   private get db() { return this.store.db; }
+  private zeroPaidActive(): boolean { return this.options.zeroPaidMode === true || isZeroPaidMode(this.options.env); }
+  private assertZeroPaidBlockedIfPaid(info: PaidClassification, context: string): void {
+    if (this.zeroPaidActive() && info.paid && !info.zero_paid_verified) {
+      throw new PlatformError("PAID_AUTHORIZATION_REQUIRED", `零付费硬隔离已开启，强制全域 enforce 并禁止所有付费提交 [${context}]（${info.domain}/${info.target_key}）`, "零付费模式关闭 standing、token_allowed 与 audit 放行，仅允许服务端核验通过的本地零付费节点。", 403);
+    }
+  }
 
   /** Reads can report an unavailable ledger; paid admissions must call requireReady. */
   ready(): boolean {
@@ -370,7 +382,7 @@ export class PaidSubmissionGate {
   private requireReady(): void {
     if (!this.ready()) throw new PlatformError('ADAPTER_UNAVAILABLE', '付费提交账本尚未迁移，不能安全核验成功次数或未知任务', '完成版本化迁移并用 ACP_SCHEMA_MODE=versioned 启动；原任务仍可查询和恢复，禁止新建云端任务。', 503);
   }
-  policy(): ResolvedPaidPolicy { return resolvePaidPolicy(this.options.dataDir); }
+  policy(): ResolvedPaidPolicy { return resolvePaidPolicy(this.options.dataDir, { zeroPaidMode: this.options.zeroPaidMode, env: this.options.env }); }
   policyView(): PaidSubmissionPolicyView {
     const policy = this.policy();
     return { schema: PAID_POLICY_SCHEMA, source: policy.source, domains: policy.domains, failure_safety_stop: policy.failure_safety_stop, enforce_from: policy.enforce_from };
@@ -679,6 +691,7 @@ export class PaidSubmissionGate {
     this.guardSeedance(ctx);
     const info = this.classify(ctx.project_id, ctx.node);
     if (info.zero_paid_verified) return null;
+    this.assertZeroPaidBlockedIfPaid(info, "assertAdmissible");
     this.assertStoryboardConfirmed(info, ctx.project_id, ctx.node);
     const resolution = this.resolve({ project_id: ctx.project_id, node_id: String(ctx.node.id ?? ""), node_run_id: ctx.node_run_id, info });
     if (!resolution) return null;
@@ -692,6 +705,7 @@ export class PaidSubmissionGate {
     this.guardSeedance(ctx);
     const info = this.classify(ctx.project_id, ctx.node);
     if (info.zero_paid_verified) return null;
+    this.assertZeroPaidBlockedIfPaid(info, "admit");
     this.assertStoryboardConfirmed(info, ctx.project_id, ctx.node);
     const resolution = this.resolve({ project_id: ctx.project_id, node_id: String(ctx.node.id ?? ""), node_run_id: ctx.node_run_id, info });
     if (!resolution) return null;
@@ -703,6 +717,9 @@ export class PaidSubmissionGate {
 
   /** Legacy RunningHubAdapter worker path (`/submit`, `/workitems`, graph-originated generated-media work items): there is no provider receipt. */
   admitLegacy(ctx: PaidLegacyContext): PaidDecision | null {
+    if (this.zeroPaidActive()) {
+      throw new PlatformError("PAID_AUTHORIZATION_REQUIRED", `零付费硬隔离已开启，强制全域 enforce 并禁止遗留付费提交 [${ctx.submission_id}]`, "零付费模式关闭所有云端/遗留付费通道。", 403);
+    }
     this.requireReady();
     return this.tx(() => {
     const graphRun = ctx.idempotency_key?.startsWith("graph_") ? ctx.idempotency_key.slice("graph_".length) : null;
@@ -762,6 +779,7 @@ export class PaidSubmissionGate {
     const none = { paid: false, would_deny: null, domain: null, target_key: null, detail: null };
     const node = this.loadNode(projectId, nodeId), info = this.classify(projectId,node, nodeId);
     if (!info.paid) return none;
+    this.assertZeroPaidBlockedIfPaid(info, "assertJobSubmittable");
     this.requireReady();
     const policy = this.policy(), domainPolicy = policy.domains[info.domain];
     if ((domainPolicy.mode === "off" || idempotencyKey.startsWith('sop:')) && PRODUCT_CAPS[info.domain] === undefined && !info.conflict) return none;
@@ -791,6 +809,7 @@ export class PaidSubmissionGate {
   /** `/projects/:id/graph/nodes/:nodeId/run` (no graph job): in enforce a paid RunningHub node must go through a job. */
   assertSyncRunAllowed(projectId: string, nodeId: string): void {
     const node = this.loadNode(projectId, nodeId), info = this.classify(projectId,node, nodeId);
+    if (info.paid) this.assertZeroPaidBlockedIfPaid(info, "assertSyncRunAllowed");
     if (info.paid) this.requireReady();
     const wrong=this.targetConflict(projectId,info);
     if(info.paid&&wrong)throw denialFor('target_mismatch',wrong,info.domain);
@@ -801,6 +820,7 @@ export class PaidSubmissionGate {
   assertLegacySubmitAllowed(inputs: Record<string, unknown> | undefined, idempotencyKey?: string | null, pipeline?:string, projectId?:string|null): void {
     if (inputs && seedanceBackend({ kind: "pipeline", params: inputs })) throw denialFor("target_mismatch", "Seedance");
     if (inputs?.preferred_backend !== "runninghub") return;
+    if (this.zeroPaidActive()) assertZeroPaidAllowed("cloud_task_submit", "PaidSubmissionGate.assertLegacySubmitAllowed", this.options.env);
     this.requireReady();
     if (idempotencyKey?.startsWith("graph_")) return;
     this.assertLegacyTarget(projectId, pipeline);
@@ -835,6 +855,9 @@ export class PaidSubmissionGate {
 
   /** POST /paid-authorizations. The server recomputes the digest; the caller only proves it saw the same request (token) or invokes a standing policy. */
   authorize(raw: CreatePaidAuthorizationInput & { source_ref?: Record<string, unknown> }, snapshot: PaidRunSnapshot): PaidAuthorizationResult {
+    if (this.zeroPaidActive()) {
+      throw new PlatformError("PAID_AUTHORIZATION_REQUIRED", "零付费硬隔离已开启，禁止签发任何付费授权（standing / token / retry_of 均已关闭）", "零付费模式禁止任何付费提交与授权。", 403);
+    }
     if (!this.ready()) throw new PlatformError("ADAPTER_UNAVAILABLE", "付费提交账本尚未迁移", "应用版本化迁移 0047。", 503);
     const input = { ...raw, source_ref: raw.source_ref ?? {} };
     const info = this.classify(input.project_id,this.loadNode(input.project_id, input.node_id), input.node_id);
@@ -868,6 +891,9 @@ export class PaidSubmissionGate {
    * `grant_id` is the start grant (the id `grants.admit` answers with); a grant that is not the project's own is refused.
    */
   authorizeForAutopilotGrant(input: { project_id: string; node_id: string; idempotency_key: string; grant_id: string }, snapshot: PaidRunSnapshot, grants: AutopilotKeyframeGrants): PaidAuthorizationResult {
+    if (this.zeroPaidActive()) {
+      throw new PlatformError("PAID_AUTHORIZATION_REQUIRED", "零付费硬隔离已开启，禁止签发 Autopilot 付费关键帧授权", "零付费模式禁止付费生成。", 403);
+    }
     if (!this.ready()) throw new PlatformError("ADAPTER_UNAVAILABLE", "付费提交账本尚未迁移", "应用版本化迁移 0047。", 503);
     const found = grants.grantFor(input.project_id);
     if (!found || found.grant.grant_id !== input.grant_id)
@@ -894,6 +920,7 @@ export class PaidSubmissionGate {
     const none = { paid: false, mode: null, authorization: null, would_deny: null };
     const info = this.classify(input.project_id,input.node, input.node_id);
     if (!info.paid) return none;
+    this.assertZeroPaidBlockedIfPaid(info, "authorizeForPlanStage");
     this.requireReady();
     const policy = this.policy(), domainPolicy = policy.domains[info.domain];
     const productTarget=this.targetConflict(input.project_id,info);
@@ -1078,7 +1105,7 @@ export class PaidSubmissionGate {
 // Per-Store registry (bootstrap installs; nothing is gated without it)
 // ---------------------------------------------------------------------------------------------------------------------------------------------
 const gates = new WeakMap<Store, PaidSubmissionGate>();
-export function installPaidSubmissionGate(store: Store, options: { dataDir: string }): PaidSubmissionGate {
+export function installPaidSubmissionGate(store: Store, options: { dataDir: string; workspaceDir?: string; zeroPaidMode?: boolean; env?: NodeJS.ProcessEnv }): PaidSubmissionGate {
   const gate = new PaidSubmissionGate(store, options);
   gates.set(store, gate);
   return gate;

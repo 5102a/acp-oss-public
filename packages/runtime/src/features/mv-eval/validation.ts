@@ -17,13 +17,46 @@ export function requireMv(condition: unknown, field: string, status = 422): asse
   if (!condition) throw new PlatformError(status === 409 ? "GRAPH_CONFLICT" : "VALIDATION_FAILED",
     "MV 评测请求未通过 · " + field, "核对版本、证据和当前封卷进度。", status);
 }
+function compareUnicodeCodePoints(a: string, b: string): number {
+  const ap = Array.from(a, ch => ch.codePointAt(0)!);
+  const bp = Array.from(b, ch => ch.codePointAt(0)!);
+  const len = Math.min(ap.length, bp.length);
+  for (let i = 0; i < len; i++) {
+    if (ap[i]! !== bp[i]!) return ap[i]! - bp[i]!;
+  }
+  return ap.length - bp.length;
+}
+
 export function canonical(value: unknown): string {
   if (Array.isArray(value)) return "[" + value.map(canonical).join(",") + "]";
   if (value && typeof value === "object") return "{" + Object.entries(value)
-    .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => compareUnicodeCodePoints(a, b))
     .map(([k, v]) => JSON.stringify(k) + ":" + canonical(v)).join(",") + "}";
-  requireMv(typeof value !== "number" || Number.isFinite(value), "finite number");
+  if (typeof value === "number") {
+    requireMv(Number.isFinite(value), "finite number");
+    const normalized = Number.isInteger(value) ? (Object.is(value, -0) ? 0 : Math.trunc(value)) : value;
+    return JSON.stringify(normalized);
+  }
   return JSON.stringify(value);
+}
+
+/**
+ * Computes AVS-compatible `protocol.manifest_sha256` for an `mv_eval_bundle.v1` object:
+ * - Does not mutate the input object; excludes only `protocol.manifest_sha256`.
+ * - Recursively normalizes finite integer-valued floats (`-0.0->0`, `1.0->1`, `-2.0->-2`), rejects NaN/Infinity.
+ * - Serializes with Unicode code-point sorted keys, compact `,` / `:` separators, direct UTF-8 (`ensure_ascii=False`),
+ *   no BOM, no trailing newline, and hashes with SHA-256 (64 lowercase hex).
+ */
+export function computeMvEvalManifestSha256(bundle: unknown): string {
+  requireMv(bundle && typeof bundle === "object" && !Array.isArray(bundle), "manifest bundle");
+  const copy: Record<string, unknown> = { ...(bundle as Record<string, unknown>) };
+  if (copy.protocol && typeof copy.protocol === "object" && !Array.isArray(copy.protocol)) {
+    const protocolCopy: Record<string, unknown> = { ...(copy.protocol as Record<string, unknown>) };
+    delete protocolCopy.manifest_sha256;
+    copy.protocol = protocolCopy;
+  }
+  return sha256Hex(canonical(copy));
 }
 
 // A valid JSON object's colon tokens correspond one-to-one to its surviving keys.
@@ -60,6 +93,12 @@ function checkBox([left, top, right, bottom]: number[]) {
     0 <= top! && top! < bottom! && bottom! <= 1080, "box");
 }
 
+function checkLyricBox([left, top, right, bottom]: number[]) {
+  // Allow out-of-canvas lyric boxes to pass through so AVS G06 can measure overflow_px,
+  // while still rejecting inverted or zero-area geometry.
+  requireMv(left! < right! && top! < bottom!, "box");
+}
+
 export function checkBundle(raw: unknown) {
   requireMv(validateBundle(raw), "bundle" + validateBundle.errors?.[0]?.instancePath);
   const b = MvEvalBundleV1.parse(raw);
@@ -90,8 +129,8 @@ export function checkBundle(raw: unknown) {
   for (const region of b.ui_regions) checkBox(region);
   for (const subject of b.subject_refs) checkBox(subject.box);
   for (const layout of b.lyrics.layouts ?? []) {
-    for (const glyph of layout.glyphs) checkBox(glyph);
-    if (layout.plate) checkBox(layout.plate);
+    for (const glyph of layout.glyphs) checkLyricBox(glyph);
+    if (layout.plate) checkLyricBox(layout.plate);
   }
   let end = 0, duration = 0;
   for (const e of [...b.exceptions].sort((a, b) => a.start_ms - b.start_ms)) {
@@ -231,7 +270,7 @@ export function checkReceipt(raw: unknown, reg: MvRegistration, exitCode?: numbe
   // A short artifact can report missing footage through the end of the target.
   const eventLimit = Math.max(duration, target_duration_ms);
   for (const event of l0.events) {
-    requireMv(event.start_ms <= event.end_ms && event.end_ms <= eventLimit, "event range");
+    requireMv(event.start_ms < event.end_ms && event.end_ms <= eventLimit, "event range");
     if (event.disposition === "waived") requireMv(b.exceptions.some(ex => ex.id === event.exception_id &&
       event.check_id === "G03" && event.code === "E_" + ex.type.toUpperCase() &&
       ex.start_ms <= event.start_ms && ex.end_ms >= event.end_ms && event.end_ms - event.start_ms <= ex.limit_ms), "waiver");

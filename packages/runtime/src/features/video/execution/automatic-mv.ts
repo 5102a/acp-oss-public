@@ -12,6 +12,7 @@ import type { RuntimeService } from '../../../store.ts';
 import { SongService, canonicalSongJson } from '../../../music/song-service.ts';
 import { MvPipelineService } from '../services/mv-pipeline-service.ts';
 import { SongMVConfirmationService } from '../services/song-mv-confirmation-service.ts';
+import { assertZeroPaidAllowed } from '../../../execution/zero-paid-guard.ts';
 
 export type AutomaticMvProgress = { decision_id: string; storyboard_id: string; plan_digest: string; version_id: string;
   state: 'queued' | 'running' | 'waiting_user' | 'agent' | 'blocked' | 'done' | 'delivered'; message: string; updated_at: string;
@@ -94,6 +95,7 @@ export class AutomaticMvExecution {
     } catch (error) { console.error('[runtime] autopilot hook failed', { song_id: row.song_id, error: String(error) }); }
   }
   schedule(songId: string, tag: string, retry = false): void {
+    assertZeroPaidAllowed("automatic_mv_schedule", `AutomaticMvExecution.schedule(${songId}:${tag})`);
     if (this.stopping) return;
     const parsed = MvAspectTag.safeParse(tag);
     if (!parsed.success) return;
@@ -113,6 +115,7 @@ export class AutomaticMvExecution {
     } catch (error) { console.error('[runtime] cannot schedule MV', { song_id: songId, error: String(error) }); }
   }
   scheduleSubtitleStyle(songId: string, tag: string, raw: unknown): void {
+    assertZeroPaidAllowed("automatic_mv_schedule", `AutomaticMvExecution.scheduleSubtitleStyle(${songId}:${tag})`);
     const parsed = ApplySubtitleAppearanceInput.safeParse(raw);
     if (!parsed.success)
       throw new PlatformError('VALIDATION_FAILED', '请选择有效的字幕风格', '刷新后重新选择。', 422);
@@ -207,6 +210,7 @@ export class AutomaticMvExecution {
     await this.idle();
   }
   private async drive(songId: string, aspect: MVAspectRatio, signal: AbortSignal): Promise<void> {
+    assertZeroPaidAllowed("automatic_mv_schedule", `AutomaticMvExecution.drive(${songId}:${aspect})`);
     const row = this.row(songId, aspect), marker = row && this.marker(row);
     if (!row || !marker || signal.aborted) return;
     const update = (state: AutomaticMvProgress['state'], message: string) => {

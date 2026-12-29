@@ -5,12 +5,14 @@ import { WorkflowService } from '../workflows/workflow-service.ts';
 import { InlineCapabilityService } from '../workflows/inline-capability-service.ts';
 import { capabilityBindingId, findCapabilityBinding, graphJsonSha256, inlineNodeParams } from '../execution/capability-inline-graphs.ts';
 import { defaultRunningHubClient, type RunningHubClientResolver } from '../execution/runninghub-sites.ts';
+import { assertZeroPaidAllowed } from '../execution/zero-paid-guard.ts';
 import { assertInstrumentalRequest, instrumentalGraph, instrumentalWorkflow, type InstrumentalStage } from './instrumental-graph.ts';
 import { SongProductionService } from './song-production-service.ts';
 
 /** Three idempotent graph jobs: paid model plan -> free validated voice transfer -> paid native audio render. */
 export async function prepareInstrumentalCandidate(runtime: RuntimeService, graph: GraphService, workflows: WorkflowService,
   projectId: string, nodeId: string, input: PrepareSimpleMusicCandidateInput, song: Song, region: 'cn' | 'international', clients: RunningHubClientResolver = defaultRunningHubClient) {
+  assertZeroPaidAllowed('non_commercial_music_generation', `prepareInstrumentalCandidate(${song?.song_id ?? 'unknown'})`);
   const stages = ['music_plan', 'music_instrumental'] as const;
   const entries = await Promise.all(stages.map(stage => new InlineCapabilityService(runtime, clients).require(findCapabilityBinding({ kind: stage, binding_id: capabilityBindingId(stage, stage === 'music_plan' ? stage : `${stage}-5min`, region) })!, 'probe')));
   const request = SimpleMusicCandidateRequest.parse({ project_id: projectId, song_id: song.song_id, input, creative_review: 'not_reviewed', native_template: instrumentalGraph('music_instrumental') });

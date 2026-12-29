@@ -6,6 +6,7 @@ import { CreateProjectInput, MusicCreateDefaults, MusicCreateOmpRunRecord, Music
 import type { RuntimeService } from '../store.ts';
 import { GraphService } from '../graph-service.ts';
 import { assertRuntimeAcceptingNewWork } from '../runtime-maintenance.ts';
+import { assertZeroPaidAllowed } from '../execution/zero-paid-guard.ts';
 import { assertMusicModelHost, beginMusicModelReview } from './music-model-boundary.ts';
 import { closeOrphanedCreativeOmp, creativeOmpLockAlive, creativeOmpTerminalEvidence, executeCreativeOmp, ompOverlay, resolveOmpCli, type OmpDeps } from './creative-omp-runner.ts';
 const repo = fileURLToPath(new URL('../../../../', import.meta.url));
@@ -22,6 +23,7 @@ type Options = { assertOwned?: () => void; omp?: OmpDeps; repo?: string };
 export class MusicCreativeOmpService {
   constructor(private readonly runtime: RuntimeService, private readonly options: Options = {}) {}
   async run(raw: unknown): Promise<MusicCreativeOmpResponse> {
+    assertZeroPaidAllowed('omp_cli', 'MusicCreativeOmpService.run');
     const input = MusicCreativeOmpRequest.parse(raw), store = this.runtime.getStore();
     const database = store.db.prepare('PRAGMA database_list').all().find(r => r.name === 'main')?.file;
     if (store.schemaMode !== 'versioned' || typeof database !== 'string' || !database) fail('创作执行要求目标 Runtime 的持久版本化数据库');

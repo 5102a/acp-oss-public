@@ -2,11 +2,14 @@ import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, statSync } from "node:fs";
 import { join } from "node:path";
 import {
-  CreateSongMVConfirmationInput, MUSIC_PIPELINE_RUN_KEY_PREFIX, MV_REJECT_REASON_LABELS, MusicMvCandidateSummary, PlatformError, SONG_MV_CONFIRMATION_ACTOR,
+  CreateSongMVConfirmationInput, MUSIC_PIPELINE_RUN_KEY_PREFIX, MV_FAILURES, MV_REJECT_REASON_LABELS, MusicMvCandidateSummary, PlatformError, SONG_MV_CONFIRMATION_ACTOR,
   SongMVConfirmation, type MVAspectRatio, type MaterialDescriptor, type Song,
 } from "@acp/contract";
 import type { RuntimeService } from "../../../store.ts";
 import { SongService, canonicalSongJson } from "../../../music/song-service.ts";
+import { sha256Hex } from "../execution/avs-workspace.ts";
+import type { Session } from "../../mv-eval/session.ts";
+import { MV_PROPOSAL_EVENT } from "./mv-proposal-service.ts";
 
 type Row = { confirmation_id: string; song_id: string; version_id: string; project_id: string; mv_material_id: string; mv_sha256: string; aspect: string;
   scope: string; window_json: string | null; run_key: string; proposal_digest: string; decision: string; note: string | null; actor_json: string; created_at: string;
@@ -111,6 +114,154 @@ export class SongMVConfirmationService {
     return null;
   }
 
+  /**
+   * W1-P4 AVS evidence verification branch:
+   * Resolves and strictly verifies a candidate from `mv_matrix_variants` backed by:
+   * 1) `mv_matrix_variants` + `mv_matrix_batches` ownership (`song_id`, `version_id`, `project_id`),
+   * 2) an immutable `mv.proposal.verified` event matching `proposal_digest` and `mv_sha256`,
+   * 3) `ingestAvsReceipt` zero-paid lineage (`produced_by LIKE 'avs_offline:%'`, `paid: false`, `receipt_sha256`),
+   * 4) Stage 1 `mv-eval` ledger verification (projection hash, latest revision, non-synthetic, L0 pass,
+   *    zero open L0 events, zero unresolved blocker/major review failures, and owner `approve` decision on approve).
+   */
+  private verifyAvsMatrixEvidence(
+    song: Song,
+    versionId: string,
+    input: { decision: "approve" | "reject"; mv_material_id: string; mv_sha256: string; proposal_digest: string },
+  ): { variantId: string; aspect: MVAspectRatio; projectId: string; runKey: string } | null {
+    const store = this.runtime.getStore();
+    if (!store.hasTable("mv_matrix_variants") || !store.hasTable("mv_matrix_batches")) return null;
+    const variant = this.db.prepare(`
+      SELECT variant_id, batch_id, project_id, song_id, version_id, avs_aspect_preset,
+             final_mv_material_id, final_mv_sha256, receipt_sha256,
+             eval_task_id, eval_sample_id, eval_record_id,
+             proposal_digest, proposal_event_id
+      FROM mv_matrix_variants
+      WHERE song_id=? AND version_id=? AND final_mv_sha256=? AND proposal_digest=?
+      ORDER BY updated_at DESC, rowid DESC LIMIT 1
+    `).get(song.song_id, versionId, input.mv_sha256, input.proposal_digest) as {
+      variant_id: string;
+      batch_id: string;
+      project_id: string;
+      song_id: string;
+      version_id: string;
+      avs_aspect_preset: MVAspectRatio;
+      final_mv_material_id: string | null;
+      final_mv_sha256: string | null;
+      receipt_sha256: string | null;
+      eval_task_id: string | null;
+      eval_sample_id: string | null;
+      eval_record_id: string | null;
+      proposal_digest: string | null;
+      proposal_event_id: string | null;
+    } | undefined;
+    if (!variant) return null;
+
+    if (!song.finalization || song.finalization.kind !== "human" || song.finalized_version_id !== versionId) {
+      return refuse("当前定稿不是你在页面上的真人定稿", "先在页面完成歌曲真人定稿后再确认 MV。");
+    }
+    if (variant.project_id !== song.project_id || variant.final_mv_material_id !== input.mv_material_id) {
+      return stale("页面上的 AVS MV 已不是最新提议");
+    }
+    if (!variant.receipt_sha256 || !variant.eval_sample_id || !variant.eval_record_id || !variant.proposal_event_id) {
+      return refuse("AVS MV 缺少完整回执、mv-eval 或提议事件证据", "先完成回执入库、mv-eval 评测与提议核验。");
+    }
+
+    // 1. Verify immutable mv.proposal.verified event matching proposal_digest and mv_sha256.
+    const handle = `mv-proposal:${song.song_id}`;
+    const events = store.listEvents(handle).filter(ev => ev.type === MV_PROPOSAL_EVENT);
+    const matchedProposalEvent = events.find(ev => {
+      try {
+        const parsed = JSON.parse(ev.payload_json) as Record<string, unknown>;
+        return (
+          parsed.source === "avs_mv_matrix" &&
+          parsed.proposal_event_id === variant.proposal_event_id &&
+          parsed.proposal_digest === input.proposal_digest &&
+          parsed.mv_material_id === input.mv_material_id &&
+          parsed.mv_sha256 === input.mv_sha256 &&
+          parsed.variant_id === variant.variant_id
+        );
+      } catch {
+        return false;
+      }
+    });
+    if (!matchedProposalEvent) {
+      return refuse("缺少对应的 mv.proposal.verified 核验事件", "重新执行 AVS 变体提议核验后再确认。");
+    }
+
+    // 2. Verify ingestAvsReceipt zero-paid lineage provenance.
+    let lineage: ReturnType<RuntimeService["getLineage"]>;
+    try {
+      lineage = this.runtime.getLineage(input.mv_material_id);
+    } catch {
+      return refuse("AVS MV 缺少入库血缘记录", "确认该成片已通过 ingestAvsReceipt 入库。");
+    }
+    const bindings = lineage.input_bindings as Record<string, unknown>;
+    if (
+      !lineage.produced_by?.startsWith("avs_offline:") ||
+      bindings.paid !== false ||
+      bindings.receipt_sha256 !== variant.receipt_sha256 ||
+      bindings.artifact_role !== "final_mv"
+    ) {
+      return refuse("AVS MV 血缘与零付费回执不匹配", "仅允许确认通过离线零付费回执核验入库的 AVS MV。");
+    }
+
+    // 3. Verify Stage 1 mv-eval ledger evidence (projection hash, latest revision, L0 pass, zero unresolved blockers).
+    if (!store.hasTable("mv_eval_batches") || !store.hasTable("mv_eval_revisions") || !store.hasTable("mv_eval_events")) {
+      return refuse("mv-eval 评测账本未迁移", "应用 mv-eval 迁移后重试。");
+    }
+    const revRow = this.db.prepare("SELECT * FROM mv_eval_revisions WHERE sample_id=?")
+      .get(variant.eval_sample_id) as { sample_id: string; task_id: string; artifact_sha256: string; attempt: number; session_id: string } | undefined;
+    if (!revRow || revRow.artifact_sha256 !== input.mv_sha256) {
+      return refuse("mv-eval 样本修订记录缺失或摘要不符", "重新核验该样本的 mv-eval 记录。");
+    }
+    const latestRev = this.db.prepare("SELECT sample_id FROM mv_eval_revisions WHERE task_id=? ORDER BY attempt DESC LIMIT 1")
+      .get(revRow.task_id) as { sample_id: string } | undefined;
+    if (latestRev?.sample_id !== variant.eval_sample_id) {
+      return stale("该 AVS MV 样本已被更新的修订替代");
+    }
+    const evalBatch = this.db.prepare("SELECT * FROM mv_eval_batches WHERE session_id=?")
+      .get(revRow.session_id) as { session_id: string; batch_id: string; state: string; snapshot_event: string | null } | undefined;
+    const lastEv = this.db.prepare("SELECT state_hash FROM mv_eval_events WHERE session_id=? ORDER BY seq DESC LIMIT 1")
+      .get(revRow.session_id) as { state_hash: string } | undefined;
+    if (!evalBatch || !lastEv || lastEv.state_hash !== sha256Hex(evalBatch.state)) {
+      return corrupt("mv-eval 会话投影哈希损坏，拒绝确认");
+    }
+    const session = JSON.parse(evalBatch.state) as Session;
+    const sample = session.samples.find(s => s.bundle.task.sample_id === variant.eval_sample_id);
+    if (!sample || !sample.record || sample.record.record_id !== variant.eval_record_id || sample.artifact_sha256 !== input.mv_sha256) {
+      return refuse("mv-eval 样本评测回执缺失或摘要不一致", "确认 submit_qc_receipt 已入账。");
+    }
+    if (sample.bundle.synthetic) {
+      return refuse("合成演练样本不可通过真人终审确认", "请对真实非合成 MV 样本完成评测与确认。");
+    }
+    if (
+      sample.record.l0.status !== "complete" ||
+      sample.record.l0.result !== "pass" ||
+      sample.record.l0.action !== "none" ||
+      sample.record.l0.events.some(e => e.disposition === "open")
+    ) {
+      return refuse("mv-eval L0 门禁未通过或存在未关闭事件，不能确认", "修复阻断项并通过全片 L0 复验后再确认。");
+    }
+    if (sample.stopped || sample.review?.failures.some(f => MV_FAILURES[f.id][1] !== "minor")) {
+      return refuse("mv-eval 存在未解决的阻断/严重审片问题，不能确认", "处理完所有 blocker/major 项后再确认。");
+    }
+    if (input.decision === "approve") {
+      if (!evalBatch.snapshot_event || !sample.review) {
+        return refuse("mv-eval 盲评尚未封卷揭盲，不能最终确认", "先完成盲评审片、成对投票与揭盲后再确认。");
+      }
+      if (sample.decision !== "approve") {
+        return refuse("mv-eval 尚未记录真人 owner approve 签核", "先通过 record_owner_decision 签核 approve 后再最终确认 MV。");
+      }
+    }
+
+    return {
+      variantId: variant.variant_id,
+      aspect: variant.avs_aspect_preset,
+      projectId: variant.project_id,
+      runKey: mvRunKey(song.song_id),
+    };
+  }
+
   async create(songId: string, versionId: string, raw: unknown): Promise<SongMVConfirmation> {
     this.ready();
     const parsed = CreateSongMVConfirmationInput.safeParse(raw);
@@ -120,8 +271,49 @@ export class SongMVConfirmationService {
     songs.getVersion(songId, versionId);
     this.assertActive(song.project_id);
     if (song.finalized_version_id !== versionId) refuse("该版本不是这首歌当前的定稿版本", "只能确认当前定稿版本的 MV；先在页面「确认定稿」。");
-    // Each aspect has its own proposal (migration 0054); a song without per-aspect state is decided against its legacy mv:<song_id> run, as before.
+
+    // Check legacy mv_runs / music_pipeline_runs proposal first; fall back to AVS matrix evidence branch.
     const found = this.proposalFor(songId, { mv_sha256: input.mv_sha256, proposal_digest: input.proposal_digest });
+    if (!found) {
+      const avsEvidence = this.verifyAvsMatrixEvidence(song, versionId, input);
+      if (avsEvidence) {
+        const aspect: MVAspectRatio = avsEvidence.aspect;
+        const rejectedShots = input.decision === "reject" ? input.rejected_shots ?? [] : [];
+        const reasons = input.decision === "reject" ? input.reasons ?? [] : [];
+        const material = await this.verifiedMaterial(input.mv_material_id, input.mv_sha256, avsEvidence.projectId);
+        return this.runtime.getStore().transaction(() => {
+          this.assertActive(song.project_id);
+          const rechecked = this.verifyAvsMatrixEvidence(song, versionId, input);
+          if (!rechecked || rechecked.variantId !== avsEvidence.variantId) return stale("页面上的 AVS MV 已不是最新提议");
+          const labels = reasons.map(reason => MV_REJECT_REASON_LABELS[reason]).join("、");
+          const note = input.note ? input.note : input.decision === "reject" ? `不认可镜头 ${rejectedShots.join("、")}${labels ? `（${labels}）` : ""}` : null;
+          const last = this.db.prepare(`${SELECT_ROW} WHERE c.version_id=? AND c.aspect=? ORDER BY c.created_at DESC, c.rowid DESC LIMIT 1`)
+            .get(versionId, aspect) as Row | undefined;
+          if (last && last.mv_sha256 === input.mv_sha256 && last.decision === input.decision && last.note === note && last.proposal_digest === input.proposal_digest
+            && JSON.stringify(parseList(last.rejected_shots_json)) === JSON.stringify(rejectedShots) && JSON.stringify(parseList(last.reasons_json)) === JSON.stringify(reasons)) return this.record(last);
+          const newest = (this.db.prepare("SELECT MAX(created_at) AS at FROM song_mv_confirmations WHERE song_id=?").get(songId) as { at: string | null }).at;
+          const now = new Date().toISOString();
+          const created_at = newest && newest >= now ? new Date(Date.parse(newest) + 1).toISOString() : now;
+          const record = SongMVConfirmation.parse({
+            confirmation_id: `songmvc_${randomUUID()}`, song_id: songId, version_id: versionId, project_id: song.project_id,
+            mv_material_id: material.material_id, mv_sha256: material.sha256, aspect, scope: "full", window: null,
+            run_key: rechecked.runKey, proposal_digest: input.proposal_digest, decision: input.decision, note, rejected_shots: rejectedShots, reasons, actor: { ...SONG_MV_CONFIRMATION_ACTOR }, created_at,
+          });
+          this.db.prepare(`INSERT INTO song_mv_confirmations (confirmation_id,song_id,version_id,project_id,mv_material_id,mv_sha256,aspect,scope,window_json,run_key,
+            proposal_digest,decision,note,actor_json,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+            .run(record.confirmation_id, songId, versionId, record.project_id, record.mv_material_id, record.mv_sha256, record.aspect, record.scope,
+              null, record.run_key, record.proposal_digest, record.decision, record.note,
+              canonicalSongJson(record.actor), record.created_at);
+          if (record.decision === "reject" && rejectedShots.length)
+            this.db.prepare("INSERT INTO song_mv_reject_details (confirmation_id,rejected_shots_json,reasons_json) VALUES (?,?,?)").run(record.confirmation_id, JSON.stringify(rejectedShots), JSON.stringify(reasons));
+          this.db.prepare("UPDATE mv_matrix_variants SET status=?, updated_at=? WHERE variant_id=?")
+            .run(record.decision === "approve" ? "approved" : "rejected", created_at, rechecked.variantId);
+          return record;
+        });
+      }
+    }
+
+    // Each aspect has its own proposal (migration 0054); a song without per-aspect state is decided against its legacy mv:<song_id> run, as before.
     const blocker = SongMVConfirmationService.blocker(song, found?.run ?? this.mvRun(songId));
     if (blocker) refuse(blocker, "刷新页面；MV 提议到位后再确认。");
     if (!found || found.proposal.mv_material_id !== input.mv_material_id) return stale("页面上的 MV 已不是最新提议");

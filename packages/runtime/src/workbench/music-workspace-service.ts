@@ -8,6 +8,7 @@ import { SongProductionService } from '../music/song-production-service.ts';
 import { SongCreativeFreezeService } from '../music/song-creative-freeze-service.ts';
 import { creativeFreezeSha256 } from '../music/song-creative-freeze-service.ts';
 import { snapshotHash } from '../execution/json-snapshot.ts';
+import { assertZeroPaidAllowed } from '../execution/zero-paid-guard.ts';
 import { defaultRunningHubClient, type RunningHubClientResolver } from '../execution/runninghub-sites.ts';
 import {
   buildNativeComfyMusicNode, loadNativeComfyMusicBindings, nativeComfyMusicPins, nativeComfyBindingPins, NATIVE_COMFY_MUSIC_REASON, nativeComfyOverrides, nativeComfyTemplate, qualifyNativeComfyCloud,
@@ -140,11 +141,13 @@ export class MusicWorkspaceService {
 
   /** Ordinary candidates use the same fixed render and GraphJob; complete creative plans keep prepare() below. */
   async prepareSimple(projectId: string, raw: PrepareSimpleMusicCandidateInput): Promise<PreparedSimpleMusicCandidate> {
+    assertZeroPaidAllowed('non_commercial_music_generation', 'MusicWorkspaceService.prepareSimple');
     return this.prepareNativeCandidate(projectId, raw, false);
   }
 
   /** An explicit one-candidate proof run; it grants no readiness and retains the normal freeze, round and paid submission gates. */
   async prepareQualification(projectId: string, raw: PrepareSimpleMusicCandidateInput): Promise<PreparedSimpleMusicCandidate> {
+    assertZeroPaidAllowed('non_commercial_music_generation', 'MusicWorkspaceService.prepareQualification');
     return this.prepareNativeCandidate(projectId, raw, true);
   }
 
@@ -244,6 +247,7 @@ export class MusicWorkspaceService {
   }
 
   async prepare(projectId: string, raw: PrepareMusicCandidateInput): Promise<PreparedMusicCandidate> {
+    assertZeroPaidAllowed('non_commercial_music_generation', 'MusicWorkspaceService.prepare');
     const input = PrepareMusicCandidateInput.parse(raw), digest = snapshotHash(input), key = `full_${snapshotHash(input.idempotency_key)}`;
     const legacyId = 'music_' + snapshotHash(input.idempotency_key).slice(0, 24), nodeId = 'music_simple_' + snapshotHash(key).slice(0, 24);
     const nodes = this.graph.getGraph(projectId).nodes, existing = nodes.find(node => node.id === legacyId || node.id === nodeId && node.params.workbench_music_request_sha256 !== undefined);

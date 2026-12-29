@@ -11,6 +11,7 @@ import type {Store} from '../db.ts';
 import {assertRuntimeAcceptingNewWork} from '../runtime-maintenance.ts';
 import {beginMusicModelReview} from '../music/music-model-boundary.ts';
 import {paidGateFor} from '../execution/paid-submission-gate.ts';
+import {assertZeroPaidAllowed} from '../execution/zero-paid-guard.ts';
 import {prepareObservationInput} from './release-observation-input.ts';
 import type {LlmSettingsService} from '../system/llm-settings.ts';
 const sha=(s:string|Buffer)=>createHash('sha256').update(s).digest('hex');
@@ -30,6 +31,7 @@ export function nativeObservationFindings(value:unknown,measured:{has_audio:bool
 }
 // Native models may wait longer than fetch's five-minute header deadline.
 export const releaseModelFetch:typeof fetch=(input,init={})=>new Promise((resolve,reject)=>{
+ try{assertZeroPaidAllowed('listening_gateway','releaseModelFetch');}catch(error){reject(error);return;}
  const url=new URL(String(input)),request=(url.protocol==='https:'?httpsRequest:httpRequest)(url,{method:init.method,headers:Object.fromEntries(new Headers(init.headers)),signal:init.signal??undefined},response=>{
   const headers=new Headers();for(const [key,value]of Object.entries(response.headers))for(const item of Array.isArray(value)?value:value===undefined?[]:[value])headers.append(key,item);
   try{const empty=[204,304].includes(response.statusCode??0);if(empty)response.resume();resolve(new Response(empty?null:Readable.toWeb(response) as ReadableStream<Uint8Array>,{status:response.statusCode??502,headers}));}catch(error){response.destroy();reject(error);}
@@ -62,6 +64,7 @@ export function nativeCoverageFindings(value:ReleaseObservation,measured:{has_au
 }
 /** Direct configured HTTP; complete lossless windows, not excerpts standing in for a whole work. */
 export async function observeReleaseMedia(args:{folder:string;packet:ReleaseReviewPacket;project_id:string;material_id:string;path:string;mime:string;route:ReleaseModelRoute;store:Store;fetchImpl?:typeof fetch;onReserved?:(row:ReleaseObservation)=>void;independent_transcript?:ReleaseObservation['independent_transcript'];retry_unknown_receipt_sha256?:string}):Promise<ReleaseObservation>{
+ assertZeroPaidAllowed('listening_gateway','observeReleaseMedia');
  const asset=args.packet.assets.find(a=>a.material_id===args.material_id&&['primary','episode'].includes(a.role));
  if(!asset)throw new PlatformError('VALIDATION_FAILED','只能观察本任务冻结的完整成品','使用任务包中的primary/episode素材。',422);
  const dir=join(args.folder,'observations');mkdirSync(dir,{recursive:true});const receipt=join(dir,args.packet.assignment.assignment_id+'-'+asset.sha256+'.json');

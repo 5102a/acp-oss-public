@@ -9,7 +9,9 @@ import { RecoverCloudGraphJobInput, type RecoverCloudGraphJobInput as CloudRecov
 import { parseRunningHubBinding } from "./execution/runninghub-sites.ts";
 import { assertRuntimeAcceptingNewWork, isRuntimeRestartFence, setRestartPlanner } from "./runtime-maintenance.ts";
 import { SongProductionService } from "./music/song-production-service.ts";
-import { paidGateFor } from "./execution/paid-submission-gate.ts";
+import { classifyPaidNode, paidGateFor } from "./execution/paid-submission-gate.ts";
+import { assertZeroPaidAllowed, isZeroPaidMode } from "./execution/zero-paid-guard.ts";
+import { GraphService } from "./graph-service.ts";
 import type { CreatePaidAuthorizationInput, PaidAuthorizationResult, PaidQuote } from "@acp/contract";
 import { GraphJobProviderFailure, type GraphJobProviderTask, type GraphJobProviderTasks } from "@acp/contract";
 import { captureSkillOrigin, planSkillOrigin, readSkillReceipt, skillReceipt } from "./agent/skill-provenance.ts";
@@ -202,7 +204,17 @@ export class GraphJobService {
       const snapshot = this.executor.snapshotRunInput(projectId, nodeId);
       const skill = inherited ?? (options.skill_source ? captureSkillOrigin(this.store, options.skill_source, "graph.job-submit") : undefined);
       // Paid gate: a NEW paid job needs a stored authorization (enforce refuses with 409 PAID_*; audit only records the would-deny as a job event).
-      const paid = paidGateFor(this.store)?.assertJobSubmittable(projectId, nodeId, idempotencyKey);
+      const gate = paidGateFor(this.store);
+      if (!gate && isZeroPaidMode()) {
+        const graphNode = new GraphService(this.store).getGraph(projectId).nodes.find(entry => entry.id === nodeId);
+        if (graphNode) {
+          const info = classifyPaidNode(graphNode as unknown as { id?: string; kind: string; params: Record<string, unknown> }, nodeId);
+          if (info.paid && !info.zero_paid_verified) {
+            assertZeroPaidAllowed("cloud_task_submit", `GraphJobService.submit(${nodeId})`);
+          }
+        }
+      }
+      const paid = gate?.assertJobSubmittable(projectId, nodeId, idempotencyKey);
       const requestHash = createHash("sha256").update(JSON.stringify({ projectId, nodeId, options })).digest("hex");
       const id = `job_${randomUUID()}`;
       const at = nowIso();
