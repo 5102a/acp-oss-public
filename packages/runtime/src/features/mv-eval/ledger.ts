@@ -14,9 +14,11 @@ export const operations = ["register_sample", "submit_qc_receipt", "seal_review"
 type Operation = typeof operations[number];
 
 function cohort({ bundle: b, batch_size }: MvRegistration) {
-  const { currency, cost_policy, budget_cost, budget_s } = b.efficiency;
+  const { currency, cost_policy, budget_cost, budget_s } = b.efficiency_input;
+  const { sha256, start_sample, end_sample } = b.reference_audio;
   return canonical({ batch_size, segment: b.task.segment_id, synthetic: b.synthetic,
-    version: b.protocol.protocol_version, lock: b.protocol.tool_lock_id, master: b.master, lyrics: b.lyrics,
+    version: b.protocol.protocol_version, lock: b.protocol.tool_lock_id,
+    master: { sha256, start_sample, end_sample }, lyrics: b.lyrics.lines,
     beats: b.beats, currency, cost_policy, budget_cost, budget_s });
 }
 
@@ -115,8 +117,8 @@ export class MvLedger {
       const old = prev.sample.bundle;
       requireMv(old.task.direction_id === t.direction_id && old.task.segment_id === t.segment_id &&
         old.synthetic === bundle.synthetic && (last.session_id === s.session_id || prev.s.snapshot_event), "revision lineage", 409);
-      requireMv(prev.sample.record && bundle.efficiency.attempts.length > old.efficiency.attempts.length &&
-        canonical(bundle.efficiency.attempts.slice(0, old.efficiency.attempts.length)) ===
+      requireMv(prev.sample.record && bundle.efficiency_input.attempts.length > old.efficiency_input.attempts.length &&
+        canonical(bundle.efficiency_input.attempts.slice(0, old.efficiency_input.attempts.length)) ===
         canonical(prev.sample.record.efficiency.attempts), "attempt history", 409);
     }
     if (s.samples.length) requireMv(cohort(s.samples[0]!) === cohort(reg), "comparison cohort", 409);
@@ -125,6 +127,7 @@ export class MvLedger {
     s.samples = s.samples.filter(sample => sample !== previous);
     requireMv(s.samples.length < reg.batch_size && !s.samples.some(x =>
       x.bundle.task.direction_id === t.direction_id || x.artifact_sha256 === artifact_sha256), "batch roster", 409);
+    requireMv(bundle.video_sha256 === artifact_sha256, "video_sha256");
     this.media.video(reg);
     const sample: Sample = { ...reg, blind_id: randomUUID(), preview_id: randomUUID() };
     s.samples.push(sample);

@@ -14,7 +14,11 @@
 
 将 Runtime 的 `ACP_MV_EVAL_WORKSPACE` 设为专用本地素材目录，文件只用相对于该目录的安全 POSIX 路径。先在上游清除画面内的水印与来源提示。播放器复核 SHA-256 后用本地 FFmpeg 转封装，去掉文件名、封面、章节、元数据和 H.264 用户数据，保留原时间关系。程序无法保证画风和画面内文字不暴露来源，首评和对局都可记录识别情况。每支视频上限 256 MiB。用 `ACP_MV_EVAL_FFMPEG` 可指定可执行文件。
 
-两份 Draft 2020-12 契约位于 `packages/contract/schemas/`，Zod 入口为 `@acp/contract/video`。用 `node --import tsx --test packages/runtime/tests/mv-eval.test.ts` 检查生成字节、正反样例和接入行为。`packages/runtime/tests/fixtures/avs-v1/golden_mv_eval_*.v1.json` 展示合成第二版与已解盲状态，不能直接充当第一版机器回执。示例中的哈希、计费和外键均为合成值。
+两份 Draft 2020-12 契约位于 `packages/contract/schemas/`，Zod 入口为 `@acp/contract/video`。用 `node --import tsx --test packages/runtime/tests/mv-eval.test.ts` 核验 AVS 冻结文件的 SHA-256、Unicode 正则、正反样例和接入行为。两份 Schema 以公开 AVS 版本为准，Zod 负责解析，Runtime 复核样片、门禁与分数。`packages/runtime/tests/fixtures/avs-v1/golden_mv_eval_*.v1.json` 展示合成第二版与已解盲状态，不能直接充当第一版机器回执。示例中的哈希、计费和外键均为合成值。
+
+注册清单的 `video_sha256` 必须与注册摘要和视频字节一致。参考音频与无字视频分别用 `reference_audio.relpath` 和 `clean_video_relpath` 指定。输入用 `efficiency_input` 记录投入，回执的 `efficiency` 补充结果与汇总。回执须保留 `protocol.manifest_sha256`，例外 ID 取自清单的 `exceptions`。若回执提供 `audit.bundle_sha256`，按下述规范序列化整个 bundle 核对，和 ACP 写给 CLI 的字节一致。
+
+未盲评的机器回执可将 `l2` 和 `ranking` 设为 null。L0 通过时必须有完整产物与 L1 对象，离线模式的 `vlm` 固定禁用。非通过回执若 `artifact` 或 `l1` 为 null，需在 `audit.missing_reason` 中说明原因。此类样片只进异常清单。BT 区间不可估时，交换记录可用 `snapshot_id` 与 `missing_reason` 表示缺测，前沿和分歧由快照按批计算。
 
 所有变更都向 Runtime 的 `/mv-eval/<操作名>` 发送 JSON POST。外层是 `{ event_id, payload, payload_hash? }`。客户端提供哈希时，使用递归按键名的 UTF-16 顺序排序、数组保序、无额外空格的 ECMAScript JSON 序列化，再取 UTF-8 SHA-256 小写十六进制。只计算 payload，操作名单独比对。服务端总会计算并返回哈希。请求中断后用原事件和原内容重试。冲突返回 409。账本保留原始事件、CLI 回执、封卷、排程与快照，校验投影摘要，禁止直接更新或删除历史。数据库和专用目录应按私有数据管理，该机制无法抵御拥有数据库管理权限的攻击者。
 
@@ -27,6 +31,6 @@
 | `materialize_snapshot` | 本人确认 session_id 与冻结的 calibration_version `cal.1.0.0`。只有所有安全样片与应答对局完成后才可解盲。返回 snapshot_id，重放只返回原收据。 |
 | `record_owner_decision` | 本人签署 snapshot_id、sample_id、artifact_sha256 和 decision（rework、reject、approve）。当前修订须通过 L0 且没有未解决的重大或阻断问题，合成样例不可标为可交付。此操作不发布。 |
 
-可选 CLI 路径仅运行管理员配置的本地 AVS 模块，设置 `ACP_AVS_REPO_ROOT` 和可选的 `ACP_AVS_PYTHON`，在可信的离线环境中执行。ACP 不联网、不加载模型、不传 API 凭据。第三方进程的网络隔离由运行环境保证。命令为 `python -B -m avs mv-eval --workspace <dir> --bundle <relpath> --video <relpath> --out <relpath>`。输入与回执文件用独立随机名保存在专用目录。退出码 0、2、3 分别对应通过、失败和待补证。其他退出码或结论不符拒收。
+可选 CLI 路径仅运行管理员配置的本地 AVS 模块，设置 `ACP_AVS_REPO_ROOT` 和可选的 `ACP_AVS_PYTHON`，在可信的离线环境中执行。ACP 不联网、不加载模型、不传 API 凭据。第三方进程的网络隔离由运行环境保证。命令为 `python -B -m avs mv-eval --workspace <dir> --bundle <relpath> --video <relpath> --out <relpath>`。输入与回执文件用独立随机名保存在专用目录。退出码 0、2、3 分别对应通过、失败和待补证。退出码 1 表示执行错误，即便存在输出文件也拒收。其他未知退出码或结论不符也拒收。
 
 页面在同源代理下读取 `/api/mv-eval/get_blind_item`。只有当前匿名播放句柄可读 `preview/<handle>`。盲评时 `snapshot/<id>` 一律拒绝，解盲后按 ID 返回不可变快照及独立的最新签署状态。全部读取以及四项本人操作都要求既有网页凭证。与平台其他人工决定一致，同一系统用户下能读取凭证的特权进程不在此隔离边界内。

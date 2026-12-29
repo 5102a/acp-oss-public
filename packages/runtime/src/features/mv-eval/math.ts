@@ -5,7 +5,7 @@ export function ownerScore({ V, R, L, N, W }: MvReview["scores"]) {
   return (20 * V + 25 * R + 15 * L + 15 * N + 25 * W - 100) / 4;
 }
 
-export function offlineScore(atoms: MvEvalRecordV1["l1"]["atoms"]) {
+export function offlineScore(atoms: NonNullable<MvEvalRecordV1["l1"]>["atoms"]) {
   const values = new Map(atoms.map(a => [a.id, a.normalized_0_100]));
   const get = (id: string) => {
     const value = values.get(id);

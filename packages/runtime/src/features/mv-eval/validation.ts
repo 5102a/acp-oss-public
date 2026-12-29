@@ -1,6 +1,7 @@
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { readFileSync } from "node:fs";
 import { PlatformError, MvEvalBundleV1, MvEvalRecordV1, type MvRegistration } from "@acp/contract";
+import { sha256Hex } from "../video/execution/avs-workspace.ts";
 import { offlineScore, prior } from "./math.ts";
 
 const ajv = new Ajv2020({ strict: true, ownProperties: true });
@@ -56,17 +57,26 @@ const close = (x: number | null | undefined, y: number) => x != null && Math.abs
 export function checkBundle(raw: unknown) {
   requireMv(validateBundle(raw), "bundle" + validateBundle.errors?.[0]?.instancePath);
   const b = MvEvalBundleV1.parse(raw);
-  requireMv(b.master.end_sample - b.master.start_sample === 1440000 &&
-    b.beats.every(beat => beat.sample >= b.master.start_sample && beat.sample < b.master.end_sample) &&
-    b.beats.some(beat => beat.required), "master/beats");
-  requireMv(b.task.seed !== null || b.task.seed_reason, "task.seed_reason");
-  requireMv(b.task.models.every(m => m.version !== "latest"), "task.models");
-  requireMv([b.beats, b.lyrics, b.protected_regions, b.target_boxes, b.exceptions, b.efficiency.attempts].every(unique), "duplicate id");
-  requireMv(same(b.exceptions.map(e => e.id).sort(), [...b.protocol.exception_ids].sort()), "protocol.exception_ids");
-  for (const span of [...b.lyrics, ...b.target_boxes, ...b.protected_regions, ...b.exceptions]) {
+  const { reference_audio: audio, protocol, task } = b;
+  requireMv(protocol.target_duration_ms === 30000 && audio.end_sample - audio.start_sample === 1440000 &&
+    task.segment_id === audio.segment_id && task.segment_id === protocol.segment_id, "segment");
+  requireMv(protocol.rubric_version === "bars.zh.1" && protocol.pair_version === "ring.1", "rubric / pairs");
+  requireMv(task.seed !== null || task.seed_reason, "task.seed_reason");
+  const targets = [...b.required_cuts, ...b.required_motion];
+  const beats = new Set(b.beats);
+  requireMv(beats.size === b.beats.length && b.beats.every(time => {
+    const [n, d] = time.split("/").map(Number);
+    return n! < 30 * d!;
+  }) && targets.length && targets.every(v => beats.has(v.beat_time)), "beats");
+  const spans = [b.lyrics.lines, b.shots, b.framing_targets, b.protected_regions, b.subject_refs, b.exceptions];
+  requireMv([...spans, targets, b.music_accents, b.sync_anchors, b.rendered_events ?? [],
+    b.style_boards, b.efficiency_input.attempts].every(unique), "duplicate id");
+  for (const span of spans.flat()) {
     requireMv(span.start_ms < span.end_ms && span.end_ms <= 30000, "time range");
-    if ("width" in span) requireMv(span.width > 0 && span.height > 0 &&
-      span.x + span.width <= 1 && span.y + span.height <= 1, "box");
+  }
+  for (const [x, y, w, h] of [b.active_box, ...b.protected_regions.map(v => v.box),
+    ...b.framing_targets.map(v => v.target)]) {
+    requireMv(x! >= 0 && y! >= 0 && w! > 0 && h! > 0 && x! + w! <= 1920 && y! + h! <= 1080, "box");
   }
   let end = 0, duration = 0;
   for (const e of [...b.exceptions].sort((a, b) => a.start_ms - b.start_ms)) {
@@ -78,9 +88,10 @@ export function checkBundle(raw: unknown) {
 }
 
 function checkPass(r: MvEvalRecordV1, b: MvEvalBundleV1) {
+  requireMv(r.artifact && "duration_ms" in r.artifact && r.l1, "pass evidence");
   const o = (k: number) => r.l0.checks.find(c => c.id === "G0" + k)!.observed;
   requireMv(o(0).hash_ok && o(0).segment_ok && o(0).decode_errors === 0, "G00");
-  requireMv(o(1).required === b.beats.filter(v => v.required).length && o(1).missing === 0 &&
+  requireMv(o(1).required === b.required_cuts.length + b.required_motion.length && o(1).missing === 0 &&
     o(1).max_abs_ms! <= 80 && o(1).over_80 === 0, "G01");
   const { anchor_times_s: anchors, residual_ms: residual, drift_ms } = o(2);
   requireMv(anchors && residual && anchors.length >= 3 && anchors.length === residual.length &&
@@ -106,8 +117,16 @@ function checkPass(r: MvEvalRecordV1, b: MvEvalBundleV1) {
 
 function checkQuality({ l1, calibration: cal }: MvEvalRecordV1) {
   requireMv(cal.state === "prior" && cal.calibration_version === "cal.1.0.0" && same(cal.weights, prior), "calibration");
+  if (!l1) {
+    requireMv(cal.calibrated_score === null, "missing L1");
+    return;
+  }
   requireMv(unique(l1.atoms), "l1.atoms");
   for (const a of l1.atoms) {
+    if (a.valid !== undefined && a.expected !== undefined) {
+      requireMv(a.valid <= a.expected && (l1.status !== "complete" || a.id.startsWith("E") ||
+        (a.expected > 0 && a.valid / a.expected >= .8)), a.id + ".coverage");
+    }
     if (a.raw_value == null || a.normalized_0_100 == null) requireMv(a.missing_reason, a.id + ".missing_reason");
   }
   if (l1.status !== "complete") {
@@ -120,10 +139,13 @@ function checkQuality({ l1, calibration: cal }: MvEvalRecordV1) {
   const down = (x: number, lo: number, hi: number) => 100 - up(x, lo, hi);
   const beat = l1.atoms.find(a => a.id === "A01")!, raw = beat.raw_value;
   if (typeof raw === "object" && raw !== null) {
-    requireMv(raw.events === raw.cuts + raw.motion && raw.matched_cuts <= raw.cuts &&
-      raw.matched_motion <= raw.motion && raw.matched_cuts + raw.matched_motion <= raw.targets &&
-      raw.weight_sum <= raw.matched_cuts + raw.matched_motion &&
-      close(beat.normalized_0_100, 200 * raw.weight_sum / (raw.events + raw.targets)), "A01");
+    const { events, targets, cuts, motion, matched_cuts, matched_motion, weight_sum } = raw;
+    const count = (x: unknown): x is number => typeof x === "number" && Number.isSafeInteger(x) && x >= 0;
+    requireMv(count(events) && count(targets) && targets > 0 && count(cuts) && count(motion) &&
+      count(matched_cuts) && count(matched_motion) && typeof weight_sum === "number" && weight_sum >= 0 &&
+      events === cuts + motion && matched_cuts <= cuts && matched_motion <= motion &&
+      matched_cuts + matched_motion <= targets && weight_sum <= matched_cuts + matched_motion &&
+      close(beat.normalized_0_100, 200 * weight_sum / (events + targets)), "A01");
   } else requireMv(typeof raw === "number" && close(beat.normalized_0_100, raw), "A01");
   const mappings: Record<string, (x: number) => number> = {
     A02: x => up(x, 0, .60), A03: x => down(x, .01, .06), A04: x => down(x, .05, .35),
@@ -147,52 +169,56 @@ export function checkReceipt(raw: unknown, reg: MvRegistration, exitCode?: numbe
   const r = MvEvalRecordV1.parse(raw), b = reg.bundle, { l0, efficiency: e } = r;
   requireMv(r.l2 == null && r.ranking == null && r.attribution.every(a => a.source !== "owner") &&
     !r.audit.sealed_at && !r.audit.revealed_at && !r.audit.decided_at && !r.audit.pairs_sealed_at, "machine fields");
-  requireMv(r.artifact.sha256 === reg.artifact_sha256 && same(r.task, b.task) &&
-    same(r.protocol, b.protocol) && r.synthetic === b.synthetic, "sample / digest / protocol");
-  const { attempts, first_pass, reworked, ...costs } = e;
-  const locked = b.efficiency;
-  requireMv(same({ ...costs, attempts: attempts.map((a, i) => i === attempts.length - 1 ? { ...a, l0: locked.attempts[i]?.l0 } : a),
-    first_pass: locked.first_pass, reworked: locked.reworked }, locked) &&
+  const { segment_id, target_duration_ms, ...protocol } = b.protocol;
+  const { exception_ids, ...reported } = r.protocol;
+  requireMv(segment_id === r.task.segment_id && b.video_sha256 === reg.artifact_sha256 && (!r.artifact || r.artifact.sha256 === reg.artifact_sha256) &&
+    same(r.task, b.task) && same(protocol, reported) && r.synthetic === b.synthetic &&
+    same([...exception_ids].sort(), b.exceptions.map(e => e.id).sort()), "sample / digest / protocol");
+  if (r.audit.bundle_sha256 !== undefined) {
+    requireMv(r.audit.bundle_sha256 === sha256Hex(canonical(b)), "audit.bundle_sha256");
+  }
+  const duration = r.artifact && "duration_ms" in r.artifact ? r.artifact.duration_ms : target_duration_ms;
+  const { attempts, first_pass, reworked, total_cost, cost_per_s, wall_s, missing_reason, ...costs } = e;
+  const locked = b.efficiency_input;
+  requireMv(same({ ...costs, attempts: attempts.map((a, i) => i === attempts.length - 1 ? { ...a, l0: locked.attempts[i]?.l0 } : a) }, locked) &&
     attempts.at(-1)?.l0 === (l0.result ?? "pending") && first_pass === (attempts[0]?.l0 === "pass") &&
     reworked === (r.task.attempt > 1), "efficiency.attempts");
-  if (e.total_cost === null || e.wall_s === null) requireMv(e.missing_reason, "efficiency.missing_reason");
-  if (e.total_cost !== null) {
+  if (total_cost === null) requireMv(missing_reason, "efficiency.missing_reason");
+  if (total_cost !== null) {
     const amounts = attempts.flatMap(a => [a.generation, a.render, a.delivery, a.other]);
     requireMv(amounts.every(x => x !== null) &&
-      close(e.total_cost, amounts.reduce<number>((s, v) => s + Math.round(v! * 1e6), 0) / 1e6), "efficiency.total_cost");
+      close(total_cost, amounts.reduce<number>((s, v) => s + Math.round(v! * 1e6), 0) / 1e6), "efficiency.total_cost");
   }
-  if (e.cost_per_s !== null) requireMv(e.total_cost !== null &&
-    close(e.cost_per_s, e.total_cost * 1000 / r.artifact.duration_ms), "efficiency.cost_per_s");
-  if (e.wall_s !== null) requireMv(e.critical_path_s &&
-    close(e.wall_s, Object.values(e.critical_path_s).reduce((s, v) => s + v, 0)), "efficiency.wall_s");
+  if (cost_per_s !== null) requireMv(total_cost !== null &&
+    close(cost_per_s, total_cost * 1000 / duration), "efficiency.cost_per_s");
+  requireMv(close(wall_s, Object.values(e.critical_path_s).reduce((s, v) => s + v, 0)), "efficiency.wall_s");
   const values: Record<string, number | null> = {
-    E01: e.total_cost, E02: e.cost_per_s, E03: e.wall_s, E04: Number(reworked), E05: Number(first_pass),
+    E01: total_cost, E02: cost_per_s, E03: wall_s, E04: Number(reworked), E05: Number(first_pass),
   };
-  for (const a of r.l1.atoms.filter(a => a.id.startsWith("E"))) {
+  for (const a of r.l1?.atoms.filter(a => a.id.startsWith("E")) ?? []) {
     const expected = values[a.id];
     requireMv(expected == null ? a.raw_value === null && a.normalized_0_100 === null :
       typeof a.raw_value === "number" && close(a.raw_value, expected), a.id);
   }
   requireMv(unique(l0.checks) && unique(l0.events), "duplicate check / event");
-  const whole = (v: string) => ["whole_mv_fail", "whole_fail"].includes(v);
-  const local = (v: string) => ["shot_track_rework", "rework"].includes(v);
   for (const c of l0.checks) {
     if (c.result === "pass") requireMv(c.action === "none" && !c.error_codes.length, c.id);
-    else if (c.result === "fail") requireMv((whole(c.action) || local(c.action)) && c.error_codes.length &&
+    else if (c.result === "fail") requireMv((c.action === "whole_fail" || c.action === "rework") && c.error_codes.length &&
       c.error_codes.every(code => l0.events.some(ev => ev.check_id === c.id && ev.code === code && ev.disposition === "open")), c.id);
     else requireMv(c.action === "hold" && c.error_codes.includes("E_EVIDENCE"), c.id);
   }
   for (const event of l0.events) {
-    requireMv(event.end_ms <= r.artifact.duration_ms && event.start_ms < event.end_ms, "event range");
+    requireMv(event.end_ms <= duration && event.start_ms < event.end_ms, "event range");
     if (event.disposition === "waived") requireMv(b.exceptions.some(ex => ex.id === event.exception_id &&
-      ex.check_id === event.check_id && ex.start_ms <= event.start_ms && ex.end_ms >= event.end_ms), "waiver");
+      event.check_id === "G03" && event.code === "E_" + ex.type.toUpperCase() &&
+      ex.start_ms <= event.start_ms && ex.end_ms >= event.end_ms && event.end_ms - event.start_ms <= ex.limit_ms), "waiver");
   }
   const fail = l0.checks.some(c => c.result === "fail");
-  const pending = l0.checks.length < 9 || l0.checks.some(c => c.result === null);
+  const pending = l0.checks.some(c => c.result === null);
   requireMv(l0.status === (!fail && pending ? "pending" : "complete") &&
     l0.result === (fail ? "fail" : pending ? null : "pass") &&
-    (fail ? (l0.checks.some(c => whole(c.action)) ? whole(l0.action) : local(l0.action))
-      : l0.action === (pending ? "hold" : "none")), "l0");
+    l0.action === (fail ? (l0.checks.some(c => c.action === "whole_fail") ? "whole_fail" : "rework")
+      : pending ? "hold" : "none"), "l0");
   if (exitCode !== undefined) requireMv(exitCode === (fail ? 2 : pending ? 3 : 0), "AVS exit");
   if (l0.result === "pass") {
     requireMv(!l0.events.some(ev => ev.disposition === "open"), "open event");

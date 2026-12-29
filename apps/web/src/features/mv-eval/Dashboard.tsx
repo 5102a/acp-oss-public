@@ -91,7 +91,7 @@ export function Dashboard({ data, submit, busy, choose }: { data: MvDashboard; s
     </Inline>
     <p className="ds-hint">{snap.synthetic ? "合成演示 · " : ""}{snap.segment_id} · {snap.protocol_version} · {snap.calibration_version} · {snap.snapshot_id}</p>
     {exceptions.map(row => <Card key={row.sample_id}><Inline justify="between"><strong>{row.direction_id} {row.direction}</strong>
-      <StatusChip tone="stall">{row.action === "hold" ? "待补证" : ["whole_mv_fail", "whole_fail"].includes(row.action) ? "整片退回" : "局部返工"}</StatusChip></Inline>
+      <StatusChip tone="stall">{row.action === "hold" ? "待补证" : row.action === "whole_fail" ? "整片退回" : "局部返工"}</StatusChip></Inline>
       {row.events.map(e => <p key={e.id}>{e.check_id} · {e.code} · {e.start_ms}–{e.end_ms} 毫秒 · {e.asset_id}</p>)}
       {row.failures.map(f => <p key={f.id}>{MV_FAILURES[f.id][0]} · {f.start_ms}–{f.end_ms} 毫秒</p>)}
       {row.attribution.map((a, i) => <p key={i}>{a.ref} · {a.action}</p>)}{sign(row)}</Card>)}

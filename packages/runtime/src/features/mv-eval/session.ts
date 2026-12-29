@@ -121,7 +121,9 @@ export function sealReview(s: Session, review: MvReview | { blind_id: string; st
   const current = blindItem(s);
   requireMv(current.stage === "review" && current.blind_id === review.blind_id, "blind_id", 409);
   const sample = s.samples.find(v => v.blind_id === current.blind_id)!;
-  const duration = sample.record!.artifact.duration_ms;
+  const artifact = sample.record!.artifact;
+  requireMv(artifact && "duration_ms" in artifact, "review artifact");
+  const duration = artifact.duration_ms;
   if ("stop_ms" in review) {
     requireMv(review.stop_ms < duration, "stop_ms");
     sample.stopped = { id: "SAFE01", start_ms: review.stop_ms, end_ms: review.stop_ms + 1 };
@@ -152,28 +154,29 @@ export function snapshot(s: Session, snapshot_id: string) {
   };
   const bt = bradleyTerry(order.length, edges.sort((a, b) => index(a) - index(b)));
   const points = order.map((sample, k) => {
-    const { task, efficiency, l1, calibration, attribution, artifact } = sample.record!;
+    const { task, efficiency, l1, calibration, attribution } = sample.record!;
+    requireMv(l1, "ranked L1");
     const review = sample.review!, H = ownerScore(review.scores), Qcal = calibration.calibrated_score;
     const failures = review.failures.map(f => ({ ...f, severity: MV_FAILURES[f.id][1], module: MV_FAILURES[f.id][2] }));
     return {
       sample_id: task.sample_id, direction_id: task.direction_id, direction: task.direction, mode: task.mode,
       models: task.models, attempt: task.attempt, prior_sample_id: task.prior_sample_id,
-      artifact_sha256: artifact.sha256, preview_id: sample.preview_id,
+      artifact_sha256: sample.artifact_sha256, preview_id: sample.preview_id,
       H, W: review.scores.W, Q: l1.offline_score, Qcal, delta: Qcal === null ? null : H - Qcal,
       cost: efficiency.total_cost, wall_s: efficiency.wall_s, attempts: efficiency.attempts,
       first_pass: efficiency.first_pass, reworked: efficiency.reworked,
       bt: bt.rows[k]!, opponents: edges.filter(e => e.i === k || e.j === k).length,
       atoms: l1.atoms, failures, blocked: blocked(sample), overtime: review.elapsed_s > 120,
-      attribution: [...failures.map((f, i) => ({ source: "owner", ref: f.id, priority: i + 1, action: "复核" + f.module })), ...attribution],
+      attribution: [...failures.map((f, i) => ({ source: "owner" as const, ref: f.id, priority: i + 1, action: "复核" + f.module })), ...attribution],
     };
   });
   const rows = points.map(p => ({ ...p, frontier: pareto(points, p) }))
     .sort((a, b) => (a.bt.rank ?? 0) - (b.bt.rank ?? 0));
   const exceptions = s.samples.filter(sample => !safe(sample)).map(sample => {
-    const { task, l0, attribution, artifact } = sample.record!;
+    const { task, l0, attribution } = sample.record!;
     return { sample_id: task.sample_id, direction_id: task.direction_id, direction: task.direction,
-      artifact_sha256: artifact.sha256, mode: task.mode, models: task.models,
-      action: passed(sample) ? "whole_mv_fail" : l0.action, events: l0.events, attribution,
+      artifact_sha256: sample.artifact_sha256, mode: task.mode, models: task.models,
+      action: passed(sample) ? "whole_fail" as const : l0.action, events: l0.events, attribution,
       failures: sample.stopped ? [sample.stopped] : sample.review?.failures ?? [] };
   });
   const first = s.samples[0]!.record!;
@@ -183,8 +186,8 @@ export function snapshot(s: Session, snapshot_id: string) {
     currency: first.efficiency.currency, rows, exceptions,
     counts: {
       pending: exceptions.filter(e => e.action === "hold").length + rows.filter(r => r.Q === null).length,
-      returned: exceptions.filter(e => ["whole_mv_fail", "whole_fail"].includes(e.action)).length,
-      rework: exceptions.filter(e => ["shot_track_rework", "rework"].includes(e.action)).length + rows.filter(r => r.blocked).length,
+      returned: exceptions.filter(e => e.action === "whole_fail").length,
+      rework: exceptions.filter(e => e.action === "rework").length + rows.filter(r => r.blocked).length,
     },
     disagreements: rows.filter(p => p.delta !== null).sort((a, b) => Math.abs(b.delta!) - Math.abs(a.delta!))
       .map(p => ({ sample_id: p.sample_id, delta: p.delta! })),

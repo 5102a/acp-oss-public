@@ -20,7 +20,7 @@ export interface MvRanked extends Entry {
   first_pass: boolean; reworked: boolean; overtime: boolean; opponents: number;
   frontier: { d2: string[]; d3: string[] } | null;
   bt: { score: number | null; ci95: number[] | null; rank: number | null; rank_ci95: number[] | null };
-  atoms: MvEvalRecordV1["l1"]["atoms"];
+  atoms: NonNullable<MvEvalRecordV1["l1"]>["atoms"];
 }
 export interface MvDashboard {
   snapshot: {
@@ -28,7 +28,7 @@ export interface MvDashboard {
     calibration_version: string; currency: string; warnings: string[];
     counts: { pending: number; returned: number; rework: number };
     rows: MvRanked[];
-    exceptions: (Entry & { action: string; events: MvEvalRecordV1["l0"]["events"] })[];
+    exceptions: (Entry & { action: MvEvalRecordV1["l0"]["action"]; events: MvEvalRecordV1["l0"]["events"] })[];
     disagreements: { sample_id: string; delta: number }[];
   };
   history: string[];

@@ -1,8 +1,11 @@
 import { z } from "zod";
 import { isSafeAvsRelPath } from "./avs-contract-v1.ts";
 
-const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$/);
-const label = z.string().trim().min(1).max(512);
+const eventId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$/);
+const label = z.string().min(1).max(256);
+const id = label;
+const pinned = label.regex(/^(?!latest$).+/i);
+const path = z.string().refine(isSafeAvsRelPath);
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const nonnegative = z.number().nonnegative();
 const count = z.int().nonnegative();
@@ -14,38 +17,61 @@ const span = { start_ms: count, end_ms: positive };
 const version = z.enum(["MV30-SDR-v1", "MV24-SDR-v1"]);
 const protocol = obj({
   protocol_version: version, gate_version: z.literal("gate.1.0.0"), metric_version: z.literal("metric.1.0.0"),
-  rubric_version: z.literal("bars.zh.1"), pair_version: z.literal("ring.1"),
-  manifest_id: id, manifest_sha256: digest, tool_lock_id: id, exception_ids: z.array(id),
+  rubric_version: pinned, pair_version: pinned,
+  manifest_id: id, manifest_sha256: digest, tool_lock_id: id,
 });
+const list = <T extends z.ZodType>(item: T) => z.array(item).max(10000);
 const task = obj({
   id, batch_id: id, sample_id: id, direction_id: id, direction: label, segment_id: id,
   mode: z.enum(["A", "B", "C"]), seed: z.int().nullable(), seed_reason: label.optional(),
   attempt: positive, prior_sample_id: id.nullable(),
-  models: z.array(obj({ role: label, id: label, version: label })).min(1),
+  models: list(obj({ role: label, id: label, version: pinned })).min(1),
 });
-const box = obj({ id, ...span, x: fraction, y: fraction, width: fraction, height: fraction });
+const box = z.array(z.int()).length(4);
+const histogram = z.array(fraction).length(64);
+const beatTime = z.string().regex(/^[0-9]{1,12}\/[1-9][0-9]{0,11}$/);
+const target = obj({ id, beat_time: beatTime, design_offset_ms: z.number(), is_climax: z.boolean(), shot_id: id });
+const baseline = z.array(z.number()).length(2);
 const gateId = z.string().regex(/^G0[0-8]$/);
 const attempt = obj({ id, generation: nonnegative.nullable(), render: nonnegative.nullable(),
-  delivery: nonnegative.nullable(), other: nonnegative.nullable(), l0: z.enum(["pass", "fail", "pending"]).nullable() });
-const efficiency = obj({
+  delivery: nonnegative.nullable(), other: nonnegative.nullable(), l0: z.enum(["pass", "fail", "pending", "aborted"]).nullable() });
+const efficiencyInput = obj({
   currency: z.string().regex(/^[A-Z]{3}$/), cost_policy: id, budget_cost: nonnegative, budget_s: nonnegative,
-  total_cost: nonnegative.nullable(), cost_per_s: nonnegative.nullable(), wall_s: nonnegative.nullable(),
-  missing_reason: label.optional(), attempts: z.array(attempt).min(1),
+  attempts: list(attempt).min(1),
   critical_path_s: obj({ queue: nonnegative, generation: nonnegative, render: nonnegative,
-    rework_wait: nonnegative, qc: nonnegative }).nullable(),
-  quota_units: nonnegative, labor_min: nonnegative, first_pass: z.boolean(), reworked: z.boolean(),
+    rework_wait: nonnegative, qc: nonnegative }),
+  quota_units: nonnegative, labor_min: nonnegative,
+});
+const efficiency = efficiencyInput.extend({
+  total_cost: nonnegative.nullable(), cost_per_s: nonnegative.nullable(), wall_s: nonnegative,
+  missing_reason: label.optional(), first_pass: z.boolean(), reworked: z.boolean(),
 });
 
 export const MvEvalBundleV1 = obj({
-  schema_version: z.literal("mv_eval_bundle.v1"), synthetic: z.boolean(), task, protocol,
-  master: obj({ sha256: digest, sample_rate_hz: z.literal(48000), start_sample: count, end_sample: positive }),
-  beats: z.array(obj({ id, sample: count, target: z.enum(["cut", "motion", "either"]), offset_ms: z.number(),
-    required: z.boolean(), climax: z.boolean() })).min(1),
-  lyrics: z.array(obj({ id, ...span, text: label })).min(1),
-  target_boxes: z.array(box).min(1), protected_regions: z.array(box).min(1),
-  exceptions: z.array(obj({ id, check_id: z.enum(["G01", "G02", "G03", "G05", "G06", "G07", "G08"]),
-    ...span, purpose: label, limit: nonnegative, confirmed_by: label })),
-  efficiency,
+  schema_version: z.literal("mv_eval_bundle.v1"), synthetic: z.boolean(), task,
+  protocol: protocol.extend({ segment_id: id, target_duration_ms: positive.max(30000) }),
+  video_sha256: digest,
+  reference_audio: obj({ relpath: path, sha256: digest, segment_id: id, start_sample: count, end_sample: positive }),
+  clean_video_relpath: path, clean_video_sha256: digest, active_box: box,
+  beats: list(beatTime), music_accents: list(obj({ id, beat_time: beatTime, type: z.enum(["cut", "motion", "any"]) })),
+  required_cuts: list(target), required_motion: list(target),
+  rendered_events: list(obj({ id, kind: z.enum(["motion", "cut", "dissolve"]), frame: count,
+    weights: list(fraction).min(1).optional() })).nullable(),
+  sync_anchors: list(obj({ id, window_start_ms: count, window_end_ms: positive, video_time: beatTime,
+    frame: count, marker_box: box, marker_rgb: z.array(count.max(255)).length(3) })),
+  shots: list(obj({ id, ...span, source: label, dynamic: z.boolean(), style_id: id })).min(1),
+  framing_targets: list(obj({ id, ...span, target: box, actual: box.nullable(), confirmed_absent: z.boolean() })),
+  protected_regions: list(obj({ id, ...span, box })), ui_regions: list(box),
+  subject_refs: list(obj({ id, ...span, box, reference: histogram, confirmed_absent: z.boolean() })),
+  style_boards: list(obj({ id, histogram })),
+  lyrics: obj({ language: label, layout_version: pinned,
+    lines: list(obj({ id, ...span, text: label, graphemes: list(label).min(1), read_start_ms: count, read_end_ms: positive })),
+    layouts: list(obj({ line_id: id, start_frame: count, end_frame: positive, text: z.string().max(256),
+      glyphs: list(box), alpha: fraction, plate: box.nullable(), plate_alpha: fraction, baseline,
+      planned_baseline: baseline })).nullable() }),
+  exceptions: list(obj({ id, ...span, type: z.enum(["black", "freeze", "flash_glitch", "lighting"]),
+    purpose: label, limit_ms: positive, approved_by: label })),
+  efficiency_input: efficiencyInput,
 });
 export type MvEvalBundleV1 = z.infer<typeof MvEvalBundleV1>;
 
@@ -53,14 +79,22 @@ const artifact = obj({
   sha256: digest, duration_ms: positive, audio_duration_ms: positive, container: label,
   video: obj({
     codec: label, profile: label, width: positive, height: positive, sar: label, scan: label, fps: label,
-    timing: label, time_base: label, pix_fmt: label, color_range: label, primaries: label, transfer: label,
+    timing: z.enum(["CFR", "VFR"]), time_base: label, pix_fmt: label, color_range: label, primaries: label, transfer: label,
     matrix: label, bitrate_bps: count,
   }),
   audio: obj({ codec: label, profile: label, sample_rate_hz: positive, channels: positive, bitrate_bps: count }),
 });
 const result = z.enum(["pass", "fail"]).nullable();
-const action = z.enum(["none", "hold", "shot_track_rework", "whole_mv_fail", "rework", "whole_fail"]);
-const observed = obj({
+const action = z.enum(["none", "hold", "rework", "whole_fail"]);
+const code = z.enum([
+  "E_INPUT_INTEGRITY", "E_DECODE", "E_EVIDENCE", "E_CUT_MISS", "E_CUT_80", "E_CUT_SYSTEM", "E_MOTION_80",
+  "E_AV_LOCAL", "E_AV_OFFSET", "E_AV_DRIFT", "E_BLACK", "E_FREEZE", "E_FLASH_GLITCH", "E_FLASH_RISK",
+  "E_DROPOUT", "E_CLIP", "E_POP", "E_LYR_BOUNDS", "E_LYR_OVERLAP", "E_LYR_OCCLUDE", "E_LYR_TEXT",
+  "E_LUFS_I", "E_LUFS_S", "E_TRUE_PEAK", "E_AUDIO_MASTER", "E_CONTAINER", "E_VIDEO_SPEC", "E_VFR",
+  "E_RATE", "E_AUDIO_SPEC", "E_DURATION",
+]);
+const evidence = z.record(z.string(), z.unknown());
+const observed = z.looseObject({
   hash_ok: z.boolean(), decode_errors: count, segment_ok: z.boolean(),
   required: count, missing: count, max_abs_ms: nonnegative, over_80: count,
   anchor_times_s: z.array(nonnegative), residual_ms: z.array(z.number()), drift_ms: nonnegative, lip_required: z.boolean(),
@@ -72,24 +106,24 @@ const observed = obj({
   frames: count, max_pts_error_ticks: nonnegative, duration_delta_ms: z.number(), spec_match: z.boolean(),
   missing_reason: label,
 }).partial();
+const distinct = (items: { id: string }[]) => new Set(items.map(v => v.id)).size === items.length;
 const l0 = obj({
   status: z.enum(["pending", "complete"]), result, action,
-  checks: z.array(obj({ id: gateId, result, action, error_codes: z.array(id), observed, evidence_id: id })).max(9),
-  events: z.array(obj({ id, check_id: gateId, code: id, ...span, scope: label, asset_id: id,
-    value: z.union([z.number(), label]), threshold: z.union([z.number(), label]), unit: label, evidence_id: id,
-    disposition: z.enum(["open", "waived", "fixed"]), exception_id: id.nullable() })),
+  checks: z.array(obj({ id: gateId, result, action, error_codes: list(code), observed, evidence_id: id })).length(9).refine(distinct),
+  events: z.array(obj({ id, check_id: gateId, code, ...span, scope: label, asset_id: id,
+    value: z.union([z.number(), label, z.boolean()]), threshold: z.union([z.number(), label, z.boolean()]), unit: label, evidence_id: id,
+    disposition: z.enum(["open", "waived", "fixed"]), exception_id: id.nullable() })).max(100000),
 });
 const atom = obj({
   id: z.string().regex(/^(A0[1-9]|A1[01]|U0[1-3]|E0[1-5])$/),
-  raw_value: z.union([z.number(), obj({ events: count, targets: positive, cuts: count, motion: count,
-    matched_cuts: count, matched_motion: count, weight_sum: nonnegative })]).nullable(),
-  normalized_0_100: score.nullable(), tool_version: id, category_offline_or_vlm: z.literal("offline"),
+  raw_value: z.union([z.number(), evidence]).nullable(), valid: count.optional(), expected: count.optional(),
+  normalized_0_100: score.nullable(), tool_version: pinned, category_offline_or_vlm: z.literal("offline"),
   missing_reason: label.optional(),
 });
 const groups = obj({ R: score, E: score, T: score, V: score, L: score });
 const l1 = obj({
   status: z.enum(["pending", "partial", "complete"]), evidence_id: id, coverage_min: fraction,
-  atoms: z.array(atom).max(19), groups: groups.nullable(), g: fraction.nullable(), cap: score.nullable(),
+  evidence: evidence.optional(), atoms: z.array(atom).length(19).refine(distinct), groups: groups.nullable(), g: fraction.nullable(), cap: score.nullable(),
   offline_score: score.nullable(),
   vlm: obj({ enabled: z.literal(false), status: z.literal("disabled"), atoms: z.array(z.never()).max(0) }),
 });
@@ -113,28 +147,34 @@ const failure = obj({ id: tag, ...span });
 const review = obj({ scores, elapsed_s: positive, novelty: z.enum(["yes", "no", "unsure"]), recognized: z.boolean(),
   failures: z.array(failure).max(2), note: z.string().max(1000) });
 const decision = z.enum(["rework", "reject", "approve"]);
-const l2 = review.extend({ review_id: id, reviewer: z.literal("owner"), blind_id: id, status: z.literal("sealed"),
+const l2 = review.extend({ elapsed_s: count, note: z.string(), review_id: id, reviewer: z.literal("owner"), blind_id: id, status: z.literal("sealed"),
   total: score, failures: z.array(failure.extend({ severity: z.enum(["minor", "major", "blocker"]),
-    module: label, source: z.literal("owner"), reason: label.optional() })),
-  pair_ids: z.array(id), owner_decision: z.union([decision, z.literal("pending")]) });
+    module: label, source: label })).max(10000),
+  pair_ids: list(id), owner_decision: z.union([decision, z.literal("pending")]) });
 const interval = z.array(score).length(2);
-const ranking = obj({ snapshot_id: id, node: count, pairs: count, score: score.nullable(), ci95: interval.nullable(),
-  rank: nonnegative.nullable(), rank_ci95: interval.nullable(), bootstrap: z.literal("fixed_parametric"),
-  draws: z.literal(2000), seed: count, lambda: z.literal(1), reason: label.optional() });
+const rank = z.number().min(1);
+const ranking = z.union([
+  obj({ snapshot_id: id, node: count, pairs: count, score, ci95: interval, rank, rank_ci95: z.array(rank).length(2),
+    bootstrap: label, draws: positive, seed: z.int(), lambda: z.number().positive() }),
+  obj({ snapshot_id: id, missing_reason: label }),
+]);
 const utc = z.iso.datetime();
 export const MvEvalRecordV1 = obj({
   schema_version: z.literal("mv_eval_record.v1"), record_id: id, synthetic: z.boolean(),
-  task, protocol, artifact, efficiency, l0, l1, l2: l2.nullish(), ranking: ranking.nullish(),
-  calibration: obj({ calibration_version: id, weights: obj({ R: fraction, E: fraction, T: fraction, V: fraction, L: fraction }),
+  task, protocol: protocol.extend({ exception_ids: list(id) }), efficiency, l0,
+  artifact: z.union([artifact, obj({ sha256: digest, missing_reason: label })]).nullable(), l1: l1.nullable(), l2: l2.nullish(), ranking: ranking.nullish(),
+  calibration: obj({ calibration_version: pinned, weights: obj({ R: fraction, E: fraction, T: fraction, V: fraction, L: fraction }),
     calibrated_score: score.nullable(), state: z.enum(["prior", "shadow", "approved"]) }),
-  attribution: z.array(obj({ source: id, ref: id, priority: positive, action: label })),
+  attribution: z.array(obj({ source: z.enum(["owner", "offline", "l0"]), ref: id, priority: positive, action: label,
+    event_id: id.optional(), asset_id: id.optional(), start_ms: count.optional(), end_ms: positive.optional() })).max(100000),
   audit: obj({ started_at: utc, qc_at: utc, sealed_at: utc.optional(), pairs_sealed_at: utc.optional(),
-    revealed_at: utc.optional(), computed_at: utc.optional(), decided_at: utc.optional(), supersedes_id: id.nullable() }),
-});
+    revealed_at: utc.optional(), computed_at: utc, decided_at: utc.optional(), supersedes_id: id.nullable(),
+    bundle_sha256: digest.optional(), tools: evidence.optional(), missing_reason: label.optional() }),
+}).refine(r => r.l0.result === "pass" ? r.artifact && "duration_ms" in r.artifact && r.l1 !== null :
+  r.l2 == null && r.ranking == null && ((r.artifact !== null && r.l1 !== null) || !!r.audit.missing_reason));
 export type MvEvalRecordV1 = z.infer<typeof MvEvalRecordV1>;
 
-const path = z.string().refine(isSafeAvsRelPath);
-export const MvEvent = obj({ event_id: id, payload_hash: digest.optional(), payload: z.unknown() });
+export const MvEvent = obj({ event_id: eventId, payload_hash: digest.optional(), payload: z.unknown() });
 export const MvRegistration = obj({
   bundle: MvEvalBundleV1, artifact_sha256: digest, video: path, batch_size: positive.max(10),
 });

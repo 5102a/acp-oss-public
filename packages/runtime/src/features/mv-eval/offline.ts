@@ -40,6 +40,10 @@ export class OfflineMv {
 
   async run(reg: MvRegistration) {
     this.video(reg);
+    // Check existing path components before AVS opens the two auxiliary inputs.
+    // Missing files remain reportable by AVS as missing evidence.
+    this.file(reg.bundle.reference_audio.relpath);
+    this.file(reg.bundle.clean_video_relpath);
     const stem = "mv-" + randomUUID();
     const bundle = stem + ".bundle.json", out = stem + ".record.json";
     const moduleRoot = this.env.ACP_AVS_REPO_ROOT;

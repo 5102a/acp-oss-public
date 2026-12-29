@@ -39,193 +39,516 @@
     "manifest_id": "mf-07-r2",
     "manifest_sha256": "bed279680114cac17b672a8788f336f43f7c4a9a8214d94871e0f06c3af6b917",
     "tool_lock_id": "demo-cpu.1",
-    "exception_ids": []
+    "segment_id": "music-fixture-01@0-30",
+    "target_duration_ms": 30000
   },
-  "master": {
+  "video_sha256": "f41ebc6d019833c2318a637d04b15f320d6dc39a48a99b32126cf2cd735140ef",
+  "reference_audio": {
+    "relpath": "master.wav",
     "sha256": "1111111111111111111111111111111111111111111111111111111111111111",
-    "sample_rate_hz": 48000,
     "start_sample": 0,
-    "end_sample": 1440000
+    "end_sample": 1440000,
+    "segment_id": "music-fixture-01@0-30"
   },
+  "clean_video_relpath": "clean.mp4",
+  "clean_video_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+  "active_box": [
+    0,
+    0,
+    1920,
+    1080
+  ],
   "beats": [
+    "1/1",
+    "2/1",
+    "3/1",
+    "4/1",
+    "5/1",
+    "6/1",
+    "7/1",
+    "8/1",
+    "9/1",
+    "10/1",
+    "11/1",
+    "12/1",
+    "13/1",
+    "14/1",
+    "15/1",
+    "16/1",
+    "17/1",
+    "18/1",
+    "19/1",
+    "20/1"
+  ],
+  "music_accents": [
+    {
+      "id": "accent-0",
+      "beat_time": "1/1",
+      "type": "cut"
+    },
+    {
+      "id": "accent-1",
+      "beat_time": "2/1",
+      "type": "cut"
+    },
+    {
+      "id": "accent-2",
+      "beat_time": "3/1",
+      "type": "cut"
+    },
+    {
+      "id": "accent-3",
+      "beat_time": "4/1",
+      "type": "cut"
+    },
+    {
+      "id": "accent-4",
+      "beat_time": "5/1",
+      "type": "cut"
+    },
+    {
+      "id": "accent-5",
+      "beat_time": "6/1",
+      "type": "cut"
+    },
+    {
+      "id": "accent-6",
+      "beat_time": "7/1",
+      "type": "cut"
+    },
+    {
+      "id": "accent-7",
+      "beat_time": "8/1",
+      "type": "cut"
+    },
+    {
+      "id": "accent-8",
+      "beat_time": "9/1",
+      "type": "motion"
+    },
+    {
+      "id": "accent-9",
+      "beat_time": "10/1",
+      "type": "motion"
+    },
+    {
+      "id": "accent-10",
+      "beat_time": "11/1",
+      "type": "motion"
+    },
+    {
+      "id": "accent-11",
+      "beat_time": "12/1",
+      "type": "motion"
+    },
+    {
+      "id": "accent-12",
+      "beat_time": "13/1",
+      "type": "motion"
+    },
+    {
+      "id": "accent-13",
+      "beat_time": "14/1",
+      "type": "motion"
+    },
+    {
+      "id": "accent-14",
+      "beat_time": "15/1",
+      "type": "motion"
+    },
+    {
+      "id": "accent-15",
+      "beat_time": "16/1",
+      "type": "motion"
+    },
+    {
+      "id": "accent-16",
+      "beat_time": "17/1",
+      "type": "motion"
+    },
+    {
+      "id": "accent-17",
+      "beat_time": "18/1",
+      "type": "motion"
+    },
+    {
+      "id": "accent-18",
+      "beat_time": "19/1",
+      "type": "motion"
+    },
+    {
+      "id": "accent-19",
+      "beat_time": "20/1",
+      "type": "motion"
+    }
+  ],
+  "required_cuts": [
     {
       "id": "beat-0",
-      "sample": 48000,
-      "target": "cut",
-      "offset_ms": 0,
-      "required": true,
-      "climax": false
+      "beat_time": "1/1",
+      "design_offset_ms": 0,
+      "is_climax": false,
+      "shot_id": "shot-1"
     },
     {
       "id": "beat-1",
-      "sample": 96000,
-      "target": "cut",
-      "offset_ms": 0,
-      "required": true,
-      "climax": false
+      "beat_time": "2/1",
+      "design_offset_ms": 0,
+      "is_climax": false,
+      "shot_id": "shot-2"
     },
     {
       "id": "beat-2",
-      "sample": 144000,
-      "target": "cut",
-      "offset_ms": 0,
-      "required": true,
-      "climax": false
+      "beat_time": "3/1",
+      "design_offset_ms": 0,
+      "is_climax": false,
+      "shot_id": "shot-3"
     },
     {
       "id": "beat-3",
-      "sample": 192000,
-      "target": "cut",
-      "offset_ms": 0,
-      "required": true,
-      "climax": false
+      "beat_time": "4/1",
+      "design_offset_ms": 0,
+      "is_climax": false,
+      "shot_id": "shot-4"
     },
     {
       "id": "beat-4",
-      "sample": 240000,
-      "target": "cut",
-      "offset_ms": 0,
-      "required": true,
-      "climax": false
+      "beat_time": "5/1",
+      "design_offset_ms": 0,
+      "is_climax": false,
+      "shot_id": "shot-5"
     },
     {
       "id": "beat-5",
-      "sample": 288000,
-      "target": "cut",
-      "offset_ms": 0,
-      "required": true,
-      "climax": true
-    },
-    {
-      "id": "beat-6",
-      "sample": 336000,
-      "target": "either",
-      "offset_ms": 0,
-      "required": false,
-      "climax": false
-    },
-    {
-      "id": "beat-7",
-      "sample": 384000,
-      "target": "either",
-      "offset_ms": 0,
-      "required": false,
-      "climax": false
-    },
-    {
-      "id": "beat-8",
-      "sample": 432000,
-      "target": "either",
-      "offset_ms": 0,
-      "required": false,
-      "climax": false
-    },
-    {
-      "id": "beat-9",
-      "sample": 480000,
-      "target": "either",
-      "offset_ms": 0,
-      "required": false,
-      "climax": false
-    },
-    {
-      "id": "beat-10",
-      "sample": 528000,
-      "target": "either",
-      "offset_ms": 0,
-      "required": false,
-      "climax": false
-    },
-    {
-      "id": "beat-11",
-      "sample": 576000,
-      "target": "either",
-      "offset_ms": 0,
-      "required": false,
-      "climax": false
-    },
-    {
-      "id": "beat-12",
-      "sample": 624000,
-      "target": "either",
-      "offset_ms": 0,
-      "required": false,
-      "climax": false
-    },
-    {
-      "id": "beat-13",
-      "sample": 672000,
-      "target": "either",
-      "offset_ms": 0,
-      "required": false,
-      "climax": false
-    },
-    {
-      "id": "beat-14",
-      "sample": 720000,
-      "target": "either",
-      "offset_ms": 0,
-      "required": false,
-      "climax": false
-    },
-    {
-      "id": "beat-15",
-      "sample": 768000,
-      "target": "either",
-      "offset_ms": 0,
-      "required": false,
-      "climax": false
-    },
-    {
-      "id": "beat-16",
-      "sample": 816000,
-      "target": "either",
-      "offset_ms": 0,
-      "required": false,
-      "climax": false
-    },
-    {
-      "id": "beat-17",
-      "sample": 864000,
-      "target": "either",
-      "offset_ms": 0,
-      "required": false,
-      "climax": false
-    },
-    {
-      "id": "beat-18",
-      "sample": 912000,
-      "target": "either",
-      "offset_ms": 0,
-      "required": false,
-      "climax": false
-    },
-    {
-      "id": "beat-19",
-      "sample": 960000,
-      "target": "either",
-      "offset_ms": 0,
-      "required": false,
-      "climax": false
+      "beat_time": "6/1",
+      "design_offset_ms": 0,
+      "is_climax": true,
+      "shot_id": "shot-6"
     }
   ],
-  "lyrics": [
+  "required_motion": [],
+  "rendered_events": [
     {
-      "id": "phrase",
+      "id": "event-0",
+      "kind": "cut",
+      "frame": 30
+    },
+    {
+      "id": "event-1",
+      "kind": "cut",
+      "frame": 60
+    },
+    {
+      "id": "event-2",
+      "kind": "cut",
+      "frame": 90
+    },
+    {
+      "id": "event-3",
+      "kind": "cut",
+      "frame": 120
+    },
+    {
+      "id": "event-4",
+      "kind": "cut",
+      "frame": 150
+    },
+    {
+      "id": "event-5",
+      "kind": "cut",
+      "frame": 180
+    },
+    {
+      "id": "event-6",
+      "kind": "cut",
+      "frame": 210
+    },
+    {
+      "id": "event-7",
+      "kind": "cut",
+      "frame": 240
+    },
+    {
+      "id": "event-8",
+      "kind": "motion",
+      "frame": 270
+    },
+    {
+      "id": "event-9",
+      "kind": "motion",
+      "frame": 300
+    },
+    {
+      "id": "event-10",
+      "kind": "motion",
+      "frame": 330
+    },
+    {
+      "id": "event-11",
+      "kind": "motion",
+      "frame": 360
+    },
+    {
+      "id": "event-12",
+      "kind": "motion",
+      "frame": 390
+    },
+    {
+      "id": "event-13",
+      "kind": "motion",
+      "frame": 420
+    },
+    {
+      "id": "event-14",
+      "kind": "motion",
+      "frame": 450
+    },
+    {
+      "id": "event-15",
+      "kind": "motion",
+      "frame": 480
+    },
+    {
+      "id": "event-16",
+      "kind": "motion",
+      "frame": 510
+    },
+    {
+      "id": "event-17",
+      "kind": "motion",
+      "frame": 540
+    },
+    {
+      "id": "event-18",
+      "kind": "motion",
+      "frame": 570
+    },
+    {
+      "id": "event-19",
+      "kind": "motion",
+      "frame": 600
+    }
+  ],
+  "sync_anchors": [
+    {
+      "id": "sync-0",
+      "window_start_ms": 500,
+      "window_end_ms": 1500,
+      "video_time": "1/1",
+      "frame": 30,
+      "marker_box": [
+        0,
+        0,
+        16,
+        16
+      ],
+      "marker_rgb": [
+        255,
+        255,
+        255
+      ]
+    },
+    {
+      "id": "sync-1",
+      "window_start_ms": 4500,
+      "window_end_ms": 5500,
+      "video_time": "5/1",
+      "frame": 150,
+      "marker_box": [
+        0,
+        0,
+        16,
+        16
+      ],
+      "marker_rgb": [
+        255,
+        255,
+        255
+      ]
+    },
+    {
+      "id": "sync-2",
+      "window_start_ms": 9500,
+      "window_end_ms": 10500,
+      "video_time": "10/1",
+      "frame": 300,
+      "marker_box": [
+        0,
+        0,
+        16,
+        16
+      ],
+      "marker_rgb": [
+        255,
+        255,
+        255
+      ]
+    },
+    {
+      "id": "sync-3",
+      "window_start_ms": 14500,
+      "window_end_ms": 15500,
+      "video_time": "15/1",
+      "frame": 450,
+      "marker_box": [
+        0,
+        0,
+        16,
+        16
+      ],
+      "marker_rgb": [
+        255,
+        255,
+        255
+      ]
+    },
+    {
+      "id": "sync-4",
+      "window_start_ms": 19500,
+      "window_end_ms": 20500,
+      "video_time": "20/1",
+      "frame": 600,
+      "marker_box": [
+        0,
+        0,
+        16,
+        16
+      ],
+      "marker_rgb": [
+        255,
+        255,
+        255
+      ]
+    },
+    {
+      "id": "sync-5",
+      "window_start_ms": 24500,
+      "window_end_ms": 25500,
+      "video_time": "25/1",
+      "frame": 750,
+      "marker_box": [
+        0,
+        0,
+        16,
+        16
+      ],
+      "marker_rgb": [
+        255,
+        255,
+        255
+      ]
+    },
+    {
+      "id": "sync-6",
+      "window_start_ms": 28500,
+      "window_end_ms": 29500,
+      "video_time": "29/1",
+      "frame": 870,
+      "marker_box": [
+        0,
+        0,
+        16,
+        16
+      ],
+      "marker_rgb": [
+        255,
+        255,
+        255
+      ]
+    }
+  ],
+  "shots": [
+    {
+      "id": "shot-0",
       "start_ms": 0,
+      "end_ms": 1000,
+      "source": "demo",
+      "dynamic": true,
+      "style_id": "style-1"
+    },
+    {
+      "id": "shot-1",
+      "start_ms": 1000,
+      "end_ms": 2000,
+      "source": "demo",
+      "dynamic": true,
+      "style_id": "style-1"
+    },
+    {
+      "id": "shot-2",
+      "start_ms": 2000,
       "end_ms": 3000,
-      "text": "示例文本"
+      "source": "demo",
+      "dynamic": true,
+      "style_id": "style-1"
+    },
+    {
+      "id": "shot-3",
+      "start_ms": 3000,
+      "end_ms": 4000,
+      "source": "demo",
+      "dynamic": true,
+      "style_id": "style-1"
+    },
+    {
+      "id": "shot-4",
+      "start_ms": 4000,
+      "end_ms": 5000,
+      "source": "demo",
+      "dynamic": true,
+      "style_id": "style-1"
+    },
+    {
+      "id": "shot-5",
+      "start_ms": 5000,
+      "end_ms": 6000,
+      "source": "demo",
+      "dynamic": true,
+      "style_id": "style-1"
+    },
+    {
+      "id": "shot-6",
+      "start_ms": 6000,
+      "end_ms": 7000,
+      "source": "demo",
+      "dynamic": true,
+      "style_id": "style-1"
+    },
+    {
+      "id": "shot-7",
+      "start_ms": 7000,
+      "end_ms": 8000,
+      "source": "demo",
+      "dynamic": true,
+      "style_id": "style-1"
+    },
+    {
+      "id": "shot-8",
+      "start_ms": 8000,
+      "end_ms": 30000,
+      "source": "demo",
+      "dynamic": true,
+      "style_id": "style-1"
     }
   ],
-  "target_boxes": [
+  "framing_targets": [
     {
       "id": "frame",
       "start_ms": 0,
       "end_ms": 30000,
-      "x": 0.15,
-      "y": 0.15,
-      "width": 0.65,
-      "height": 0.6
+      "target": [
+        288,
+        162,
+        1248,
+        648
+      ],
+      "actual": [
+        288,
+        162,
+        1248,
+        648
+      ],
+      "confirmed_absent": false
     }
   ],
   "protected_regions": [
@@ -233,25 +556,239 @@
       "id": "focus",
       "start_ms": 0,
       "end_ms": 30000,
-      "x": 0.15,
-      "y": 0.15,
-      "width": 0.2,
-      "height": 0.25
+      "box": [
+        288,
+        162,
+        384,
+        270
+      ]
     }
   ],
+  "ui_regions": [],
+  "subject_refs": [
+    {
+      "id": "subject",
+      "start_ms": 0,
+      "end_ms": 30000,
+      "box": [
+        288,
+        162,
+        384,
+        270
+      ],
+      "reference": [
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "confirmed_absent": false
+    }
+  ],
+  "style_boards": [
+    {
+      "id": "style-1",
+      "histogram": [
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    }
+  ],
+  "lyrics": {
+    "language": "zh",
+    "layout_version": "layout.1",
+    "lines": [
+      {
+        "id": "phrase",
+        "start_ms": 0,
+        "end_ms": 3000,
+        "text": "示例文本",
+        "graphemes": [
+          "示",
+          "例",
+          "文",
+          "本"
+        ],
+        "read_start_ms": 0,
+        "read_end_ms": 3000
+      }
+    ],
+    "layouts": [
+      {
+        "line_id": "phrase",
+        "start_frame": 0,
+        "end_frame": 90,
+        "text": "示例文本",
+        "glyphs": [
+          [
+            860,
+            910,
+            48,
+            48
+          ],
+          [
+            910,
+            910,
+            48,
+            48
+          ],
+          [
+            960,
+            910,
+            48,
+            48
+          ],
+          [
+            1010,
+            910,
+            48,
+            48
+          ]
+        ],
+        "alpha": 1,
+        "plate": null,
+        "plate_alpha": 0,
+        "baseline": [
+          860,
+          958
+        ],
+        "planned_baseline": [
+          860,
+          958
+        ]
+      }
+    ]
+  },
   "exceptions": [],
-  "efficiency": {
+  "efficiency_input": {
     "currency": "CNY",
     "cost_policy": "incremental-demo-v1",
     "budget_cost": 10,
     "budget_s": 600,
-    "total_cost": 10,
-    "cost_per_s": 0.3333333333,
-    "wall_s": 600,
     "quota_units": 0,
     "labor_min": 2,
-    "first_pass": false,
-    "reworked": true,
     "attempts": [
       {
         "id": "a1",
@@ -267,7 +804,7 @@
         "render": 1,
         "delivery": 1,
         "other": 0,
-        "l0": "pass"
+        "l0": null
       }
     ],
     "critical_path_s": {

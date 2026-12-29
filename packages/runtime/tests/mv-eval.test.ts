@@ -24,8 +24,30 @@ const goldenBundle = JSON.parse(readFileSync(new URL("./fixtures/avs-v1/golden_m
 const token = randomUUID();
 const human = { "x-acp-human-token": token };
 
+// Rebind a synthetic machine receipt after changing a sample or its cost history.
+function bind(reg: MvRegistration, r: MvEvalRecordV1) {
+  const { first_pass, reworked, total_cost, cost_per_s, wall_s, missing_reason, ...input } = r.efficiency;
+  reg.bundle.efficiency_input = structuredClone(input);
+  reg.bundle.efficiency_input.attempts.at(-1)!.l0 = null;
+  reg.bundle.video_sha256 = reg.artifact_sha256;
+  r.audit.bundle_sha256 = sha256Hex(canonical(reg.bundle));
+  const values = [total_cost, cost_per_s, wall_s, Number(reworked), Number(first_pass)];
+  for (const atom of r.l1?.atoms ?? []) {
+    if (!atom.id.startsWith("E")) continue;
+    const value = values[Number(atom.id.slice(1)) - 1]!;
+    atom.raw_value = value;
+    if (value === null) {
+      atom.normalized_0_100 = null;
+      atom.missing_reason = missing_reason;
+    } else if (atom.id === "E04" || atom.id === "E05") {
+      atom.normalized_0_100 = atom.id === "E04" ? 100 * (1 - value) : 100 * value;
+    }
+  }
+}
+
 function fixture(n = 1, size = 1, result: "pass" | "fail" | "pending" = "pass", batch = "b1") {
   const r = MvEvalRecordV1.parse(golden);
+  assert.ok(r.artifact && "duration_ms" in r.artifact && r.l1);
   const suffix = batch + "-" + n;
   const bytes = Buffer.from("fixture-" + suffix);
   r.record_id = "rec-" + suffix;
@@ -35,18 +57,15 @@ function fixture(n = 1, size = 1, result: "pass" | "fail" | "pending" = "pass", 
   r.artifact.sha256 = sha256Hex(bytes);
   r.l2 = null;
   r.ranking = null;
-  // The golden tariff indicators describe its second attempt. These isolated
-  // single-attempt cases only carry the effect atoms and raw cost ledger.
-  r.l1.atoms = r.l1.atoms.filter(a => !a.id.startsWith("E"));
   r.attribution = r.attribution.filter(item => item.source !== "owner");
-  r.audit = { started_at: r.audit.started_at, qc_at: r.audit.qc_at, supersedes_id: null };
+  r.audit = { started_at: r.audit.started_at, qc_at: r.audit.qc_at, computed_at: r.audit.computed_at, supersedes_id: null };
   Object.assign(r.efficiency, { first_pass: result === "pass", reworked: false,
     attempts: [{ id: "run", generation: 6, render: 2, delivery: 1, other: 1, l0: result }] });
   if (result !== "pass") {
     const check = r.l0.checks[4]!;
     const fail = result === "fail";
     check.result = fail ? "fail" : null;
-    check.action = fail ? "whole_mv_fail" : "hold";
+    check.action = fail ? "whole_fail" : "hold";
     check.error_codes = [fail ? "E_FLASH_RISK" : "E_EVIDENCE"];
     Object.assign(r.l0, { status: fail ? "complete" : "pending", result: check.result, action: check.action });
     if (fail) {
@@ -56,16 +75,11 @@ function fixture(n = 1, size = 1, result: "pass" | "fail" | "pending" = "pass", 
         disposition: "open", exception_id: null });
     }
   }
-  const box = { id: "region", start_ms: 0, end_ms: 30000, x: .1, y: .1, width: .3, height: .3 };
-  const reg: MvRegistration = {
-    artifact_sha256: r.artifact.sha256, batch_size: size, video: suffix + ".mp4",
-    bundle: { schema_version: "mv_eval_bundle.v1", synthetic: r.synthetic, task: r.task, protocol: r.protocol,
-      master: { sha256: "1".repeat(64), sample_rate_hz: 48000, start_sample: 0, end_sample: 1440000 },
-      beats: Array.from({ length: 6 }, (_, i) => ({ id: "beat-" + i, sample: 48000 * (i + 1), target: "cut",
-        required: true, offset_ms: 0, climax: false })),
-      lyrics: [{ id: "line", start_ms: 0, end_ms: 2000, text: "测试" }],
-      target_boxes: [box], protected_regions: [box], exceptions: [], efficiency: r.efficiency },
-  };
+  const bundle = MvEvalBundleV1.parse(goldenBundle);
+  bundle.task = r.task;
+  bundle.synthetic = r.synthetic;
+  const reg: MvRegistration = { artifact_sha256: r.artifact.sha256, batch_size: size, video: suffix + ".mp4", bundle };
+  bind(reg, r);
   return { reg, r, bytes };
 }
 
@@ -122,17 +136,26 @@ const review = (blind_id: string, failures: unknown[] = []) => ({ blind_id, scor
 test("MV Draft 2020-12 + strict Zod, nested negatives, duplicate keys, invalid receipts", () => {
   const { reg, r } = fixture();
   assert.equal(Object.keys(MV_FAILURES).length, 21);
-  assert.ok(validateRecord(golden));
+  assert.equal(validateRecord(golden), true);
   assert.deepEqual(MvEvalRecordV1.parse(golden), golden);
   assert.deepEqual(checkBundle(goldenBundle), goldenBundle);
-  for (const schema of [MvEvalBundleV1, MvEvalRecordV1]) {
-    const file = new URL("../../contract/schemas/" + schema.shape.schema_version.value + ".schema.json", import.meta.url);
-    const generated = schema.toJSONSchema({ target: "draft-2020-12", reused: "ref" });
-    assert.equal(JSON.stringify(generated, null, 2) + "\n", readFileSync(file, "utf8"));
+  // The public AVS schemas are authoritative, independent of Zod serialization.
+  for (const [name, sha] of [
+    ["bundle", "884dce0718dfbae9dee92bccc70a66263ed28f832d6b6707f019a822eaa94ebe"],
+    ["record", "135d5aa9ce2b0b1b4bfd4a3fc1b602e44d7fafcc16ab253eabe62bd2b7052b76"],
+  ]) {
+    const file = new URL("../../contract/schemas/mv_eval_" + name + ".v1.schema.json", import.meta.url);
+    const bytes = readFileSync(file);
+    assert.equal(sha256Hex(bytes), sha);
+    JSON.parse(bytes.toString(), (key, value) => {
+      if (key === "pattern") assert.doesNotThrow(() => new RegExp(value, "u"));
+      return value;
+    });
   }
   const machine = structuredClone(golden);
   machine.l2 = machine.ranking = null;
-  machine.audit = { started_at: golden.audit.started_at, qc_at: golden.audit.qc_at, supersedes_id: null };
+  machine.audit = { started_at: golden.audit.started_at, qc_at: golden.audit.qc_at, computed_at: golden.audit.computed_at,
+    bundle_sha256: golden.audit.bundle_sha256, supersedes_id: null };
   machine.attribution = [golden.attribution[1]];
   assert.ok(checkReceipt(machine, { ...reg, bundle: goldenBundle, artifact_sha256: golden.artifact.sha256 }));
   assert.ok(validateBundle(reg.bundle));
@@ -152,25 +175,75 @@ test("MV Draft 2020-12 + strict Zod, nested negatives, duplicate keys, invalid r
   for (const change of [
     (v: MvEvalRecordV1) => v.l0.checks.pop(),
     (v: MvEvalRecordV1) => v.l0.checks[4]!.observed.max_red_per_s = 4,
-    (v: MvEvalRecordV1) => v.l1.coverage_min = .79999,
-    (v: MvEvalRecordV1) => v.l1.atoms.shift(),
-    (v: MvEvalRecordV1) => v.l1.atoms[1]!.raw_value = .6,
-    (v: MvEvalRecordV1) => v.l1.offline_score = 100,
+    (v: MvEvalRecordV1) => v.l1!.coverage_min = .79999,
+    (v: MvEvalRecordV1) => v.l1!.atoms.shift(),
+    (v: MvEvalRecordV1) => v.l1!.atoms[1]!.raw_value = .6,
+    (v: MvEvalRecordV1) => v.l1!.offline_score = 100,
     (v: MvEvalRecordV1) => v.protocol.manifest_sha256 = "d".repeat(64),
-    (v: MvEvalRecordV1) => v.artifact.sha256 = "f".repeat(64),
+    (v: MvEvalRecordV1) => v.artifact!.sha256 = "f".repeat(64),
     (v: MvEvalRecordV1) => v.protocol.protocol_version = "MV24-SDR-v1",
-    (v: MvEvalRecordV1) => v.artifact.video.fps = "24/1",
+    (v: MvEvalRecordV1) => Object.assign(v.artifact!, { video: { ...golden.artifact.video, fps: "24/1" } }),
+    (v: MvEvalRecordV1) => v.audit.bundle_sha256 = "3".repeat(64),
+    (v: MvEvalRecordV1) => v.protocol.exception_ids.push("unbound"),
+    (v: MvEvalRecordV1) => v.l1!.atoms[1]!.valid = 79,
     (v: MvEvalRecordV1) => v.l2 = golden.l2,
-    (v: MvEvalRecordV1) => v.l1.vlm.enabled = true as never,
+    (v: MvEvalRecordV1) => v.l1!.vlm.enabled = true as never,
   ]) {
     const v = structuredClone(r);
     change(v);
     assert.throws(() => checkReceipt(v, reg));
   }
-  r.protocol.protocol_version = "MV24-SDR-v1";
+  assert.ok(r.artifact && "duration_ms" in r.artifact);
+  reg.bundle.protocol.protocol_version = r.protocol.protocol_version = "MV24-SDR-v1";
+  bind(reg, r);
   r.artifact.video.fps = "24/1";
   r.l0.checks[8]!.observed.frames = 720;
   assert.ok(checkReceipt(r, reg));
+});
+
+test("MV sealed records preserve all BARS tags, decisions, audit, and unavailable rankings", () => {
+  const record = structuredClone(golden);
+  record.l2.failures = Object.entries(MV_FAILURES).map(([id, [, severity, module]], i) =>
+    ({ id, severity, module, source: "owner", start_ms: i, end_ms: i + 1 }));
+  record.l2.pair_ids = Array.from({ length: 15 }, (_, i) => "p-" + i);
+  record.ranking = { snapshot_id: "tie", missing_reason: "all_ties" };
+  for (const choice of ["pending", "approve", "reject", "rework"]) {
+    record.l2.owner_decision = choice;
+    assert.ok(validateRecord(record));
+    assert.deepEqual(MvEvalRecordV1.parse(record), record);
+  }
+  for (const value of ["whole_mv_fail", "shot_track_rework"]) {
+    for (const obj of [record.l0, record.l0.checks[0]]) {
+      obj.action = value;
+      assert.equal(validateRecord(record), false);
+      assert.equal(MvEvalRecordV1.safeParse(record).success, false);
+      obj.action = "none";
+    }
+  }
+});
+
+test("MV frozen input bounds and machine digest binding", () => {
+  const { reg, r } = fixture();
+  for (const change of [
+    (b: MvEvalBundleV1) => b.reference_audio.relpath = "../master.wav",
+    (b: MvEvalBundleV1) => b.clean_video_relpath = "/clean.mp4",
+    (b: MvEvalBundleV1) => b.protocol.segment_id = "other",
+    (b: MvEvalBundleV1) => b.protocol.target_duration_ms = 29999,
+    (b: MvEvalBundleV1) => b.task.models[0]!.version = "Latest",
+    (b: MvEvalBundleV1) => b.beats[0] = "30/1",
+    (b: MvEvalBundleV1) => b.protected_regions[0]!.box = [0, 0, 0, 1],
+    (b: MvEvalBundleV1) => b.shots[0]!.end_ms = 30001,
+  ]) {
+    const bundle = structuredClone(reg.bundle);
+    change(bundle);
+    assert.throws(() => checkBundle(bundle));
+  }
+  reg.bundle.clean_video_sha256 = "7".repeat(64);
+  assert.throws(() => checkReceipt(r, reg), /bundle_sha256/);
+  bind(reg, r);
+  assert.ok(checkReceipt(r, reg));
+  reg.bundle.video_sha256 = "8".repeat(64);
+  assert.throws(() => checkReceipt(r, reg), /digest/);
 });
 
 test("MV synthetic: raw atoms, BARS, seeded 15-edge BT bootstrap, Pareto", () => {
@@ -185,7 +258,7 @@ test("MV synthetic: raw atoms, BARS, seeded 15-edge BT bootstrap, Pareto", () =>
   assert.deepEqual(bradleyTerry(10, edges), bt);
   assert.equal(bt.differences.length, 45);
   console.log({ Q, H, BT: score, ci95, rank_ci95 });
-  const points = [[80,10,600],[78,12,650],[79,11,300]].map(([H,cost,wall_s],i) => ({ H, cost, wall_s, sample_id: String(i) }));
+  const points = ([[80,10,600],[78,12,650],[79,11,300]] as const).map(([H,cost,wall_s],i) => ({ H, cost, wall_s, sample_id: String(i) }));
   assert.deepEqual(pareto(points, points[2]!), { d2: ["0"], d3: [] });
   assert.deepEqual(pareto(points, points[1]!), { d2: ["0", "2"], d3: ["0", "2"] });
 });
@@ -193,7 +266,8 @@ test("MV synthetic: raw atoms, BARS, seeded 15-edge BT bootstrap, Pareto", () =>
 test("MV HTTP authorization, append-only replay across restart, no writes on conflicts", async t => {
   const h = await harness(t), f = fixture();
   for (const op of ["seal_review", "seal_pair", "materialize_snapshot", "record_owner_decision"]) {
-    for (const headers of [{}, { "x-acp-human-token": randomUUID() }]) await h.post(op, {}, 403, randomUUID(), headers);
+    await h.post(op, {}, 403, randomUUID(), {});
+    await h.post(op, {}, 403, randomUUID(), { "x-acp-human-token": randomUUID() });
   }
   for (const path of ["get_blind_item", "snapshot/x", "preview/x"]) for (const method of ["GET", "HEAD"] as const)
     assert.equal((await h.app.inject({ method, url: "/mv-eval/" + path })).statusCode, 403);
@@ -246,6 +320,7 @@ test("MV new revision gets a fresh blind ID, unsealed votes and a digest-bound o
   g.r.efficiency.attempts[0]!.id = "next";
   g.r.efficiency.attempts.unshift(f.r.efficiency.attempts[0]!);
   g.r.efficiency.total_cost = 20; g.r.efficiency.cost_per_s = 20 / 30;
+  bind(g.reg, g.r);
   await h.register(g); await h.submit(g.r);
   const next = await h.get();
   assert.equal(next.stage, "review");
@@ -273,6 +348,8 @@ test("MV blind 10 × 3, no double voting, all draws and missing cost degrade saf
     const f = fixture(n, 10);
     f.r.efficiency.total_cost = f.r.efficiency.cost_per_s = null;
     f.r.efficiency.missing_reason = "unknown";
+    f.r.efficiency.attempts[0]!.generation = null;
+    bind(f.reg, f.r);
     await h.register(f); await h.submit(f.r);
   }
   for (let k = 0; k < 10; k++) await h.post("seal_review", review((await h.get()).blind_id));
@@ -327,6 +404,8 @@ test("MV snapshot reconstructs the seeded reference despite shuffled playback an
     const f = fixture(n, 10);
     f.r.efficiency.total_cost = f.r.efficiency.cost_per_s = null;
     f.r.efficiency.missing_reason = "unknown";
+    f.r.efficiency.attempts[0]!.generation = null;
+    bind(f.reg, f.r);
     await h.register(f); await h.submit(f.r);
   }
   for (let k = 0; k < 10; k++) await h.post("seal_review", review((await h.get()).blind_id));
@@ -358,9 +437,9 @@ test("MV never mixes cohorts and holds downstream decisions until pending eviden
   assert.equal((await h.get()).stage, "waiting");
   for (const change of [
     (reg: MvRegistration) => reg.bundle.protocol.protocol_version = "MV24-SDR-v1",
-    (reg: MvRegistration) => reg.bundle.master.sha256 = "9".repeat(64),
+    (reg: MvRegistration) => reg.bundle.reference_audio.sha256 = "9".repeat(64),
     (reg: MvRegistration) => reg.bundle.synthetic = true,
-    (reg: MvRegistration) => reg.bundle.efficiency.currency = "EUR",
+    (reg: MvRegistration) => reg.bundle.efficiency_input.currency = "EUR",
   ]) {
     const reg = structuredClone(b.reg);
     change(reg);
@@ -402,6 +481,65 @@ for (const [result, exitCode] of [["pass", 0], ["fail", 2], ["pending", 3]] as c
   });
 }
 
+test("MV CLI exit 1 rejects even an existing pass file without appending a receipt", async t => {
+  const f = fixture();
+  const h = await harness(t, async ({ args }) => {
+    writeFileSync(join(args[5]!, args[11]!), JSON.stringify(f.r));
+    return { exitCode: 1, stdout: "", stderr: "" };
+  });
+  await h.register(f);
+  await h.post("submit_qc_receipt", { sample_id: f.r.task.sample_id, run: true }, 502);
+  assert.equal(h.db.prepare("SELECT COUNT(*) AS n FROM mv_eval_qc").get()!.n, 0);
+  assert.equal((await h.get()).stage, "waiting");
+});
+
+test("MV partial AVS evidence stays quarantined, preserves attribution and uses the registered digest", async t => {
+  const h = await harness(t);
+  for (const [n, result] of [[1, "fail"], [2, "pending"]] as const) {
+    const f = fixture(n, 2, result);
+    f.reg.bundle.task.mode = "B";
+    bind(f.reg, f.r);
+    const r = f.r;
+    r.artifact = n === 1 ? { sha256: f.reg.artifact_sha256, missing_reason: "decode" } : null;
+    r.l1 = null;
+    r.calibration.calibrated_score = null;
+    r.audit.tools = { evaluator: "test.1" };
+    assert.equal(validateRecord(r), false);
+    r.audit.missing_reason = "missing evidence";
+    if (result === "fail") {
+      r.l0.action = r.l0.checks[4]!.action = "rework";
+      r.attribution = [{ source: "l0", ref: "G04", event_id: "e1", asset_id: "all",
+        start_ms: 0, end_ms: 1000, priority: 1, action: "rework" }];
+    }
+    assert.deepEqual(checkReceipt(r, f.reg, n === 1 ? 2 : 3), r);
+    await h.register(f);
+    await h.submit(r);
+  }
+  const snapshot = await h.reveal();
+  assert.equal(snapshot.rows.length, 0);
+  assert.deepEqual(snapshot.counts, { pending: 1, returned: 0, rework: 1 });
+  assert.equal(snapshot.exceptions[0].attribution[0].event_id, "e1");
+  assert.equal(snapshot.exceptions[1].artifact_sha256, fixture(2, 2).reg.artifact_sha256);
+});
+
+test("MV CLI refuses symlinked reference audio and clean video before execution", async t => {
+  let runs = 0;
+  const h = await harness(t, async () => {
+    runs++;
+    return { exitCode: 1, stdout: "", stderr: "" };
+  });
+  for (const n of [1, 2]) {
+    const f = fixture(n, 2);
+    const link = "input-" + n;
+    symlinkSync("invalid", join(h.root, link));
+    if (n === 1) f.reg.bundle.reference_audio.relpath = link;
+    else f.reg.bundle.clean_video_relpath = link;
+    await h.register(f);
+    await h.post("submit_qc_receipt", { sample_id: f.r.task.sample_id, run: true }, 422);
+  }
+  assert.equal(runs, 0);
+});
+
 test("MV workspace paths, emergency stop and no unsafe preview", async t => {
   const h = await harness(t), f = fixture();
   for (const video of ["../v.mp4", "/v.mp4", "https://invalid.example/video", "bad\\path"]) {
@@ -423,7 +561,8 @@ test("MV remux strips original tags and supports seeking", { skip: spawnSync("ff
   execFileSync("ffmpeg", ["-nostdin", "-v", "error", "-f", "lavfi", "-i", "color=size=64x64:duration=1",
     "-f", "lavfi", "-i", "anullsrc", "-t", "1", "-c:v", "libx264", "-c:a", "aac", "-metadata", "title=SECRET_SOURCE", file]);
   f.bytes = readFileSync(file);
-  f.reg.artifact_sha256 = f.r.artifact.sha256 = sha256Hex(f.bytes);
+  f.reg.artifact_sha256 = f.r.artifact!.sha256 = sha256Hex(f.bytes);
+  bind(f.reg, f.r);
   await h.register(f); await h.submit(f.r);
   const url = "/mv-eval/preview/" + (await h.get()).blind_id;
   const response = await h.app.inject({ method: "GET", url, headers: human });

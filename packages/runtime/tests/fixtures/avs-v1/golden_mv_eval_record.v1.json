@@ -85,10 +85,11 @@
   "l1": {
     "status": "complete",
     "evidence_id": "features-07",
+    "evidence": {"synthetic":true},
     "coverage_min": 0.94,
     "atoms": [
       {"id":"A01","raw_value":{"events":20,"targets":20,"cuts":8,"motion":12,"matched_cuts":6,"matched_motion":10,"weight_sum":16},"normalized_0_100":80,"tool_version":"demo-cpu.1","category_offline_or_vlm":"offline"},
-      {"id":"A02","raw_value":0.45,"normalized_0_100":75,"tool_version":"demo-cpu.1","category_offline_or_vlm":"offline"},
+      {"id":"A02","raw_value":0.45,"normalized_0_100":75,"tool_version":"demo-cpu.1","category_offline_or_vlm":"offline","valid":94,"expected":100},
       {"id":"A03","raw_value":0.02,"normalized_0_100":80,"tool_version":"demo-cpu.1","category_offline_or_vlm":"offline"},
       {"id":"A04","raw_value":0.11,"normalized_0_100":80,"tool_version":"demo-cpu.1","category_offline_or_vlm":"offline"},
       {"id":"A05","raw_value":0.13,"normalized_0_100":80,"tool_version":"demo-cpu.1","category_offline_or_vlm":"offline"},
@@ -139,6 +140,8 @@
     "revealed_at": "2026-12-28T04:41:00Z",
     "computed_at": "2026-12-28T04:42:00Z",
     "decided_at": "2026-12-28T04:45:00Z",
+    "tools": {"evaluator":"demo-cpu.1"},
+    "bundle_sha256": "14af96aa34d69fc03e9b01d3c6c85807c40691d64dcb303bb9ab748bd3a18cec",
     "supersedes_id": null
   }
 }
