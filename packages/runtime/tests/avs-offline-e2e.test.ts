@@ -27,7 +27,7 @@ import {
   ingestAvsReceipt,
   loadAvsShotLedgers,
 } from "../src/features/video/execution/avs-receipt-ingest.ts";
-import { verifyRenderedVideo } from "../src/features/video/media/mv-verify.ts";
+import { probeMedia, verifyRenderedVideo } from "../src/features/video/media/mv-verify.ts";
 import { MvPipelineService } from "../src/features/video/services/mv-pipeline-service.ts";
 import { buildEditsInput, buildMvWizardModel, isDirty, mvCoins } from "../../../apps/web/src/features/sop-wizard/mv/mv-wizard-model.ts";
 import { validateAgainstDraft202012 } from "./helpers/json-schema-2020-12.ts";
@@ -35,6 +35,9 @@ import { validateAgainstDraft202012 } from "./helpers/json-schema-2020-12.ts";
 const FIXTURES_DIR = join(dirname(fileURLToPath(import.meta.url)), "fixtures/avs-v1");
 const SCHEMA_JOB = JSON.parse(readFileSync(join(FIXTURES_DIR, "hybrid_render_job.v1.schema.json"), "utf8")) as Record<string, unknown>;
 const SCHEMA_RECEIPT = JSON.parse(readFileSync(join(FIXTURES_DIR, "render_artifact_receipt.v1.schema.json"), "utf8")) as Record<string, unknown>;
+
+const TEST_PLAN_STAMP = `avs-hybrid-v1:${"c".repeat(64)}`;
+const OTHER_PLAN_STAMP = `avs-hybrid-v1:${"d".repeat(64)}`;
 
 function generateFixtures(workspace: string): {
   sourceWavPath: string;
@@ -74,6 +77,7 @@ function generateFixtures(workspace: string): {
     "-frames:v", "48", "-r", "24",
     "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
     "-c:a", "aac", "-ar", "48000", "-ac", "2", "-shortest",
+    "-metadata", `comment=${TEST_PLAN_STAMP}`,
     finalMp4Path,
   ]);
   execFileSync("ffmpeg", [
@@ -83,6 +87,7 @@ function generateFixtures(workspace: string): {
     "-frames:v", "48", "-r", "24",
     "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
     "-c:a", "aac", "-ar", "48000", "-ac", "2", "-shortest",
+    "-metadata", `comment=${TEST_PLAN_STAMP}`,
     cleanMp4Path,
   ]);
   execFileSync("ffmpeg", [
@@ -92,6 +97,7 @@ function generateFixtures(workspace: string): {
     "-frames:v", "60", "-r", "30",
     "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
     "-c:a", "aac", "-ar", "48000", "-ac", "2", "-shortest",
+    "-metadata", `comment=${TEST_PLAN_STAMP}`,
     fps30Mp4Path,
   ]);
 
@@ -516,6 +522,11 @@ test("offline E2E: authoritative schemas, P1-3/P1-4 tamper checks, P1-5 cross-re
       { name: "media_probe.frame_count mismatch", reason: "MEDIA_PROBE_MISMATCH", mutate: r => { r.media_probe.frame_count = 47; } },
       { name: "media_probe.audio_sample_rate_hz mismatch", reason: "MEDIA_PROBE_MISMATCH", mutate: r => { r.media_probe.audio_sample_rate_hz = 44100; } },
       { name: "media_probe.audio_channels mismatch", reason: "MEDIA_PROBE_MISMATCH", mutate: r => { r.media_probe.audio_channels = 1; } },
+      { name: "media_probe.duration_ms mismatch", reason: "MEDIA_PROBE_MISMATCH", mutate: r => { r.media_probe.duration_ms = 999; } },
+      { name: "media_probe.video_codec mismatch", reason: "MEDIA_PROBE_MISMATCH", mutate: r => { r.media_probe.video_codec = "hevc"; } },
+      { name: "media_probe.audio_codec mismatch", reason: "MEDIA_PROBE_MISMATCH", mutate: r => { r.media_probe.audio_codec = "opus"; } },
+      { name: "media_probe.pix_fmt mismatch", reason: "MEDIA_PROBE_MISMATCH", mutate: r => { r.media_probe.pix_fmt = "yuv444p"; } },
+      { name: "media_probe.avg_fps mismatch", reason: "MEDIA_PROBE_MISMATCH", mutate: r => { r.media_probe.avg_fps = 30; } },
     ];
     for (const tc of tamperCases) {
       const tampered = structuredClone(okReceipt) as any;
@@ -833,6 +844,590 @@ test("offline E2E: authoritative schemas, P1-3/P1-4 tamper checks, P1-5 cross-re
     assert.equal(aspectAfter.render_mode, "code_motion");
     assert.equal(aspectAfter.execution_backend, "avs_local");
     assert.equal(aspectAfter.lip_sync_mode, "ambient");
+  } finally {
+    store.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("adversarial ingest closure: output_spec binding, embedded plan_stamp, P1-3 QA invariants, 11-field media_probe, and image magic MIME reject with zero DB writes", async () => {
+  const root = mkdtempSync(join(tmpdir(), "acp-avs-adv-"));
+  const workspace = join(root, "ws");
+  const dataDir = join(root, "data");
+  const dbFile = join(dataDir, "runtime.sqlite");
+  mkdirSync(workspace, { recursive: true });
+  mkdirSync(dataDir, { recursive: true });
+
+  const store = openVersionedStore(dbFile);
+  const runtime = new RuntimeService(store, [], join(dataDir, "materials"), { mode: "mock", materialsV2Dir: join(dataDir, "materials-v2") });
+  try {
+    const project = runtime.createProject(CreateProjectInput.parse({ name: "avs-adversarial" }));
+    const fx = generateFixtures(workspace);
+
+    const remuxWithComment = (src: string, outRel: string, comment: string | null) => {
+      const outPath = join(workspace, outRel);
+      execFileSync("ffmpeg", [
+        "-v", "error", "-y", "-i", src,
+        "-map", "0", "-c", "copy",
+        "-map_metadata", "-1",
+        ...(comment !== null ? ["-metadata", `comment=${comment}`] : []),
+        outPath,
+      ]);
+      const bytes = readFileSync(outPath);
+      return { relpath: outRel, path: outPath, bytes, size: bytes.byteLength, sha: sha256Hex(bytes) };
+    };
+
+    const finalNoComment = remuxWithComment(fx.finalMp4Path, "outputs/final_no_comment.mp4", null);
+    const finalWrongComment = remuxWithComment(fx.finalMp4Path, "outputs/final_wrong_comment.mp4", OTHER_PLAN_STAMP);
+    const cleanWrongComment = remuxWithComment(fx.cleanMp4Path, "outputs/clean_wrong_comment.mp4", OTHER_PLAN_STAMP);
+    const clipWrongComment = remuxWithComment(fx.finalMp4Path, "outputs/clip_wrong_comment.mp4", OTHER_PLAN_STAMP);
+
+    const sheetPngPath = join(workspace, "outputs/sheet.png");
+    const thumbJpgPath = join(workspace, "outputs/thumb.jpg");
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x114477:s=64x36", "-frames:v", "1", sheetPngPath]);
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x772211:s=64x36", "-frames:v", "1", thumbJpgPath]);
+    const sheetPngBytes = readFileSync(sheetPngPath);
+    const thumbJpgBytes = readFileSync(thumbJpgPath);
+    // Minimal RIFF....WEBP header bytes for WebP magic/extension positive check (synthetic header, not decoded here).
+    const webpBytes = Buffer.concat([
+      Buffer.from("RIFF", "ascii"),
+      Buffer.from([0x18, 0x00, 0x00, 0x00]),
+      Buffer.from("WEBP", "ascii"),
+      Buffer.from("VP8 ", "ascii"),
+      Buffer.from([0x0c, 0x00, 0x00, 0x00]),
+      Buffer.alloc(12, 0),
+    ]);
+    const fakePngPath = join(workspace, "outputs/fake_png.png");
+    const corruptPngPath = join(workspace, "outputs/corrupt.png");
+    const corruptJpgPath = join(workspace, "outputs/corrupt.jpg");
+    const wrongExtTxtPath = join(workspace, "outputs/wrong_ext.txt");
+    const wrongExtWebpPath = join(workspace, "outputs/wrong_ext.webp");
+    const realWebpPath = join(workspace, "outputs/real_sheet.webp");
+    writeFileSync(fakePngPath, thumbJpgBytes);
+    writeFileSync(corruptPngPath, Buffer.from("NOT_AN_IMAGE_PAYLOAD_123456"));
+    writeFileSync(corruptJpgPath, Buffer.from([0x00, 0x11, 0x22, 0x33, 0x44, 0x55]));
+    writeFileSync(wrongExtTxtPath, sheetPngBytes);
+    writeFileSync(wrongExtWebpPath, sheetPngBytes);
+    writeFileSync(realWebpPath, webpBytes);
+
+    const fileEntry = (role: string, relpath: string, bytes: Buffer, extra: Record<string, unknown> = {}) => ({
+      role,
+      relpath,
+      size_bytes: bytes.byteLength,
+      sha256: sha256Hex(bytes),
+      ...extra,
+    });
+
+    // Verify mv-verify.ts probeMedia extracts all 6 extended fields accurately
+    const probedFinal = await probeMedia(fx.finalMp4Path, { countFrames: true });
+    assert.equal(probedFinal.video_codec, "h264");
+    assert.equal(probedFinal.audio_codec, "aac");
+    assert.equal(probedFinal.pix_fmt, "yuv420p");
+    assert.ok(probedFinal.avg_fps !== null && Math.abs(probedFinal.avg_fps - 24) < 0.001);
+    assert.ok(Math.abs(probedFinal.duration_ms - 2000) <= 50, `unexpected duration_ms=${probedFinal.duration_ms}`);
+    assert.equal(probedFinal.format_comment, TEST_PLAN_STAMP);
+    assert.equal((await probeMedia(finalNoComment.path)).format_comment, null);
+    assert.equal((await probeMedia(finalWrongComment.path)).format_comment, OTHER_PLAN_STAMP);
+
+    const srcBytes = readFileSync(fx.sourceWavPath);
+    const normBytes = readFileSync(fx.normalizedWavPath);
+    const lrcText = readFileSync(fx.lrcPath, "utf8");
+    const finalBytes = readFileSync(fx.finalMp4Path);
+    const cleanBytes = readFileSync(fx.cleanMp4Path);
+    const srcSha = sha256Hex(srcBytes);
+    const normSha = sha256Hex(normBytes);
+    const lrcSha = sha256Hex(lrcText);
+    const lrcCues = parseLrcCues(lrcText, { duration_ms: 2000 });
+    const timeline = makeTimelineDoc({ srcSha, normSha, lrcSha, lrcCues });
+    const timelineText = JSON.stringify(timeline, null, 2);
+    const timelineSha = sha256Hex(timelineText);
+    writeFileSync(join(workspace, "work/timeline.json"), timelineText);
+
+    const baseJob = buildHybridRenderJobFromTimeline({
+      job_id: "job_adv_base",
+      project_id: "acp_avs_adv",
+      idempotency_key: "acp_avs_adv:job_adv_base:v1",
+      timeline,
+      timeline_relpath: "work/timeline.json",
+      timeline_sha256: timelineSha,
+      aspect_preset: "9:16",
+      fps: 24,
+      final_output_relpath: "outputs/final.mp4",
+      clean_output_relpath: "outputs/clean.mp4",
+    });
+    const fullJob = {
+      ...baseJob,
+      output_spec: {
+        ...baseJob.output_spec,
+        preview_sheet_relpath: "outputs/sheet.png",
+      },
+    };
+    const fullJobText = JSON.stringify(fullJob, null, 2);
+    const fullJobSha = sha256Hex(fullJobText);
+    writeFileSync(join(workspace, "work/full_job.json"), fullJobText);
+
+    const noCleanNoSheetJob = {
+      ...baseJob,
+      job_id: "job_adv_minimal",
+      idempotency_key: "acp_avs_adv:job_adv_minimal:v1",
+      output_spec: {
+        ...baseJob.output_spec,
+        clean_output_relpath: null,
+        preview_sheet_relpath: null,
+      },
+    };
+    const noCleanNoSheetText = JSON.stringify(noCleanNoSheetJob, null, 2);
+    const noCleanNoSheetSha = sha256Hex(noCleanNoSheetText);
+    writeFileSync(join(workspace, "work/minimal_job.json"), noCleanNoSheetText);
+
+    const makeOkReceipt = (jobObj: typeof fullJob | typeof noCleanNoSheetJob, jobSha: string, artifacts: any[]) => ({
+      schema_version: "render_artifact_receipt.v1",
+      job_id: jobObj.job_id,
+      project_id: jobObj.project_id,
+      idempotency_key: jobObj.idempotency_key,
+      input_job_sha256: jobSha,
+      timeline_sha256: timelineSha,
+      render_mode: "code_motion",
+      paid: false,
+      status: "ok",
+      exit_code: 0,
+      started_at: "2026-12-29T13:50:42.000Z",
+      finished_at: "2026-12-29T13:50:45.000Z",
+      next_action: null,
+      errors: [],
+      artifacts,
+      media_probe: {
+        frame_count: 48,
+        fps_int: 24,
+        avg_fps: 24.0,
+        width: 1080,
+        height: 1920,
+        duration_ms: probedFinal.duration_ms,
+        video_codec: "h264",
+        audio_codec: "aac",
+        audio_sample_rate_hz: 48000,
+        audio_channels: 2,
+        pix_fmt: "yuv420p",
+        color_space: "bt709",
+        color_primaries: null,
+        color_transfer: null,
+        integrated_lufs: -18.0,
+        true_peak_dbtp: -2.0,
+        pcm_sha256: "a".repeat(64),
+      },
+      qa: {
+        verify_ok: true,
+        beat_cut_sync: {
+          threshold_ms: 80,
+          cuts_evaluated: 1,
+          max_offset_ms: 16,
+          mean_offset_ms: 16,
+          p95_offset_ms: 16,
+          pass: true,
+          outliers: [],
+        },
+        anomalies: {
+          black_frames: { detected: false, count: 0, max_consecutive: 0, ranges: [] },
+          freeze_frames: { detected: false, count: 0, max_duration_ms: 0, shot_ids: [] },
+          silence_gaps: { detected: false, count: 0, max_duration_ms: 0, ranges_ms: [] },
+          flash_frames: { detected: false, count: 0, frames: [] },
+        },
+        lyric_safe_margin: {
+          checked: true,
+          mode: "overlay_layer",
+          pass: true,
+          min_horizontal_margin_ratio: 0.14,
+          min_vertical_margin_ratio: 0.085,
+          overflow_line_ids: [],
+        },
+        unchecked: ["creative_approval"],
+        rework_shots: [],
+      },
+      reproducibility: {
+        avs_version: "0.1.0.dev0",
+        template_catalog_version: "1.0.0",
+        templates_used: [{ template_id: "atmos.horizon_mist", template_version: "1.0.0", shot_count: 1 }],
+        input_digests: { job: jobSha, audio: normSha, music_timeline: timelineSha },
+        ffmpeg_version: "9.1",
+        ffprobe_version: "9.1",
+        python_version: "3.12.16",
+        platform: "darwin-arm64",
+        render_elapsed_ms: 1200,
+        peak_temp_disk_mb: 1.5,
+        temp_cache_cleaned: true,
+      },
+    });
+
+    const fullArtifacts = [
+      fileEntry("final_mv", "outputs/final.mp4", finalBytes, { plan_stamp: TEST_PLAN_STAMP }),
+      fileEntry("clean_mv", "outputs/clean.mp4", cleanBytes, { plan_stamp: TEST_PLAN_STAMP }),
+      fileEntry("contact_sheet", "outputs/sheet.png", sheetPngBytes),
+      fileEntry("preview_thumbnail", "outputs/thumb.jpg", thumbJpgBytes),
+    ];
+
+    const countRows = () => ({
+      mats: Number((store.db.prepare("SELECT COUNT(*) n FROM materials_v2 WHERE project_id=?").get(project.project_id) as { n: number }).n),
+      lins: Number((store.db.prepare("SELECT COUNT(*) n FROM material_lineages").get() as { n: number }).n),
+      ledgers: Number((store.db.prepare("SELECT COUNT(*) n FROM mv_shot_ledgers WHERE project_id=?").get(project.project_id) as { n: number }).n),
+    });
+    assert.deepEqual(countRows(), { mats: 0, lins: 0, ledgers: 0 });
+
+    const advCases: Array<{
+      name: string;
+      reason: string;
+      jobRelpath?: string;
+      job?: typeof fullJob;
+      jobSha256?: string;
+      receipt: any;
+    }> = [
+      // 1. output_spec role/count/path binding
+      {
+        name: "missing clean_mv when output_spec.clean_output_relpath is configured",
+        reason: "ARTIFACT_SPEC_MISMATCH",
+        jobRelpath: "work/full_job.json",
+        receipt: makeOkReceipt(fullJob, fullJobSha, fullArtifacts.filter(a => a.role !== "clean_mv")),
+      },
+      {
+        name: "duplicate final_mv entries",
+        reason: "ARTIFACT_SPEC_MISMATCH",
+        jobRelpath: "work/full_job.json",
+        receipt: makeOkReceipt(fullJob, fullJobSha, [
+          ...fullArtifacts,
+          fileEntry("final_mv", "outputs/final.mp4", finalBytes, { plan_stamp: TEST_PLAN_STAMP }),
+        ]),
+      },
+      {
+        name: "duplicate clean_mv entries",
+        reason: "ARTIFACT_SPEC_MISMATCH",
+        jobRelpath: "work/full_job.json",
+        receipt: makeOkReceipt(fullJob, fullJobSha, [
+          ...fullArtifacts,
+          fileEntry("clean_mv", "outputs/clean.mp4", cleanBytes, { plan_stamp: TEST_PLAN_STAMP }),
+        ]),
+      },
+      {
+        name: "duplicate contact_sheet entries",
+        reason: "ARTIFACT_SPEC_MISMATCH",
+        jobRelpath: "work/full_job.json",
+        receipt: makeOkReceipt(fullJob, fullJobSha, [
+          ...fullArtifacts,
+          fileEntry("contact_sheet", "outputs/sheet.png", sheetPngBytes),
+        ]),
+      },
+      {
+        name: "final_mv relpath does not match output_spec.output_relpath",
+        reason: "ARTIFACT_SPEC_MISMATCH",
+        jobRelpath: "work/full_job.json",
+        receipt: makeOkReceipt(fullJob, fullJobSha, [
+          fileEntry("final_mv", "outputs/clean.mp4", cleanBytes, { plan_stamp: TEST_PLAN_STAMP }),
+          ...fullArtifacts.slice(1),
+        ]),
+      },
+      {
+        name: "clean_mv relpath does not match output_spec.clean_output_relpath",
+        reason: "ARTIFACT_SPEC_MISMATCH",
+        jobRelpath: "work/full_job.json",
+        receipt: makeOkReceipt(fullJob, fullJobSha, [
+          fullArtifacts[0],
+          fileEntry("clean_mv", "outputs/final.mp4", finalBytes, { plan_stamp: TEST_PLAN_STAMP }),
+          ...fullArtifacts.slice(2),
+        ]),
+      },
+      {
+        name: "missing contact_sheet when output_spec.preview_sheet_relpath is configured",
+        reason: "ARTIFACT_SPEC_MISMATCH",
+        jobRelpath: "work/full_job.json",
+        receipt: makeOkReceipt(fullJob, fullJobSha, fullArtifacts.filter(a => a.role !== "contact_sheet")),
+      },
+      {
+        name: "contact_sheet relpath does not match output_spec.preview_sheet_relpath",
+        reason: "ARTIFACT_SPEC_MISMATCH",
+        jobRelpath: "work/full_job.json",
+        receipt: makeOkReceipt(fullJob, fullJobSha, [
+          fullArtifacts[0],
+          fullArtifacts[1],
+          fileEntry("contact_sheet", "outputs/thumb.jpg", thumbJpgBytes),
+          fullArtifacts[3],
+        ]),
+      },
+      {
+        name: "unexpected clean_mv when output_spec.clean_output_relpath is null",
+        reason: "ARTIFACT_SPEC_MISMATCH",
+        jobRelpath: "work/minimal_job.json",
+        receipt: makeOkReceipt(noCleanNoSheetJob, noCleanNoSheetSha, [
+          fileEntry("final_mv", "outputs/final.mp4", finalBytes, { plan_stamp: TEST_PLAN_STAMP }),
+          fileEntry("clean_mv", "outputs/clean.mp4", cleanBytes, { plan_stamp: TEST_PLAN_STAMP }),
+        ]),
+      },
+      {
+        name: "unexpected contact_sheet when output_spec.preview_sheet_relpath is null",
+        reason: "ARTIFACT_SPEC_MISMATCH",
+        jobRelpath: "work/minimal_job.json",
+        receipt: makeOkReceipt(noCleanNoSheetJob, noCleanNoSheetSha, [
+          fileEntry("final_mv", "outputs/final.mp4", finalBytes, { plan_stamp: TEST_PLAN_STAMP }),
+          fileEntry("contact_sheet", "outputs/sheet.png", sheetPngBytes),
+        ]),
+      },
+      {
+        name: "supplied job object conflicts with disk jobRelpath",
+        reason: "JOB_MISMATCH",
+        jobRelpath: "work/full_job.json",
+        job: { ...fullJob, job_id: "job_spoofed" },
+        receipt: makeOkReceipt(fullJob, fullJobSha, fullArtifacts),
+      },
+      {
+        name: "neither job nor jobRelpath supplied",
+        reason: "JOB_MISMATCH",
+        receipt: makeOkReceipt(fullJob, fullJobSha, fullArtifacts),
+      },
+
+      // 2. MP4 embedded format.tags.comment plan_stamp verification
+      {
+        name: "final_mv missing format.tags.comment",
+        reason: "PLAN_STAMP_MISMATCH",
+        job: { ...fullJob, output_spec: { ...fullJob.output_spec, output_relpath: finalNoComment.relpath } },
+        jobSha256: fullJobSha,
+        receipt: makeOkReceipt(fullJob, fullJobSha, [
+          fileEntry("final_mv", finalNoComment.relpath, finalNoComment.bytes, { plan_stamp: TEST_PLAN_STAMP }),
+          ...fullArtifacts.slice(1),
+        ]),
+      },
+      {
+        name: "final_mv format.tags.comment mismatched plan_stamp (impostor offbeat film)",
+        reason: "PLAN_STAMP_MISMATCH",
+        job: { ...fullJob, output_spec: { ...fullJob.output_spec, output_relpath: finalWrongComment.relpath } },
+        jobSha256: fullJobSha,
+        receipt: makeOkReceipt(fullJob, fullJobSha, [
+          fileEntry("final_mv", finalWrongComment.relpath, finalWrongComment.bytes, { plan_stamp: TEST_PLAN_STAMP }),
+          ...fullArtifacts.slice(1),
+        ]),
+      },
+      {
+        name: "final_mv receipt missing plan_stamp",
+        reason: "PLAN_STAMP_MISMATCH",
+        jobRelpath: "work/full_job.json",
+        receipt: makeOkReceipt(fullJob, fullJobSha, [
+          fileEntry("final_mv", "outputs/final.mp4", finalBytes),
+          ...fullArtifacts.slice(1),
+        ]),
+      },
+      {
+        name: "clean_mv format.tags.comment mismatched plan_stamp",
+        reason: "PLAN_STAMP_MISMATCH",
+        job: { ...fullJob, output_spec: { ...fullJob.output_spec, clean_output_relpath: cleanWrongComment.relpath } },
+        jobSha256: fullJobSha,
+        receipt: makeOkReceipt(fullJob, fullJobSha, [
+          fullArtifacts[0],
+          fileEntry("clean_mv", cleanWrongComment.relpath, cleanWrongComment.bytes, { plan_stamp: TEST_PLAN_STAMP }),
+          ...fullArtifacts.slice(2),
+        ]),
+      },
+      {
+        name: "shot_clip carrying plan_stamp with mismatched MP4 comment",
+        reason: "PLAN_STAMP_MISMATCH",
+        jobRelpath: "work/full_job.json",
+        receipt: makeOkReceipt(fullJob, fullJobSha, [
+          ...fullArtifacts,
+          fileEntry("shot_clip", clipWrongComment.relpath, clipWrongComment.bytes, { shot_id: "S01", plan_stamp: TEST_PLAN_STAMP }),
+        ]),
+      },
+
+      // 3. P1-3 status=ok QA self-consistency invariants
+      ...([
+        ["qa.beat_cut_sync.outliers non-empty", (r: any) => {
+          r.qa.beat_cut_sync.outliers = [{ shot_id: "S02", cut_frame: 27, nearest_beat_frame: 24, offset_ms: 120 }];
+        }],
+        ["qa.beat_cut_sync.max_offset_ms > threshold_ms", (r: any) => {
+          r.qa.beat_cut_sync.max_offset_ms = 81;
+        }],
+        ["qa.beat_cut_sync.max_offset_ms null when cuts_evaluated > 0", (r: any) => {
+          r.qa.beat_cut_sync.max_offset_ms = null;
+        }],
+        ["qa.lyric_safe_margin.pass false when checked=true", (r: any) => {
+          r.qa.lyric_safe_margin.pass = false;
+        }],
+        ["qa.lyric_safe_margin.overflow_line_ids non-empty", (r: any) => {
+          r.qa.lyric_safe_margin.overflow_line_ids = ["lyr_001"];
+        }],
+        ["qa.anomalies.black_frames.detected true", (r: any) => {
+          r.qa.anomalies.black_frames = { detected: true, count: 1, max_consecutive: 1, ranges: [[0, 1]] };
+        }],
+        ["qa.anomalies.freeze_frames.detected true", (r: any) => {
+          r.qa.anomalies.freeze_frames = { detected: true, count: 1, max_duration_ms: 500, shot_ids: ["S01"] };
+        }],
+        ["qa.anomalies.silence_gaps.detected true", (r: any) => {
+          r.qa.anomalies.silence_gaps = { detected: true, count: 1, max_duration_ms: 500, ranges_ms: [[0, 500]] };
+        }],
+        ["qa.anomalies.flash_frames.detected true", (r: any) => {
+          r.qa.anomalies.flash_frames = { detected: true, count: 1, frames: [12] };
+        }],
+        ["qa.anomalies.black_frames exceeds job.qa_policy despite detected=false", (r: any) => {
+          r.qa.anomalies.black_frames = { detected: false, count: 99, max_consecutive: fullJob.qa_policy.max_consecutive_black_frames + 1, ranges: [[0, 13]] };
+        }],
+        ["qa.anomalies.freeze_frames exceeds job.qa_policy despite detected=false", (r: any) => {
+          r.qa.anomalies.freeze_frames = { detected: false, count: 1, max_duration_ms: fullJob.qa_policy.max_freeze_ms + 1, shot_ids: ["S01"] };
+        }],
+        ["qa.anomalies.silence_gaps exceeds job.qa_policy despite detected=false", (r: any) => {
+          r.qa.anomalies.silence_gaps = { detected: false, count: 1, max_duration_ms: fullJob.qa_policy.max_silence_ms + 1, ranges_ms: [[0, fullJob.qa_policy.max_silence_ms + 1]] };
+        }],
+      ] as Array<[string, (r: any) => void]>).map(([label, mutate]) => {
+        const receipt = makeOkReceipt(fullJob, fullJobSha, fullArtifacts);
+        mutate(receipt);
+        return { name: label, reason: "RECEIPT_INVALID", jobRelpath: "work/full_job.json", receipt };
+      }),
+
+      // 4. P1-4 media_probe 5 new tampered fields + boundary tolerance rejections
+      ...([
+        ["media_probe.duration_ms=999", (r: any) => { r.media_probe.duration_ms = 999; }],
+        ["media_probe.duration_ms beyond +50ms tolerance", (r: any) => { r.media_probe.duration_ms = probedFinal.duration_ms + 51; }],
+        ["media_probe.video_codec=hevc", (r: any) => { r.media_probe.video_codec = "hevc"; }],
+        ["media_probe.audio_codec=opus", (r: any) => { r.media_probe.audio_codec = "opus"; }],
+        ["media_probe.audio_codec=null", (r: any) => { r.media_probe.audio_codec = null; }],
+        ["media_probe.pix_fmt=yuv444p", (r: any) => { r.media_probe.pix_fmt = "yuv444p"; }],
+        ["media_probe.avg_fps=30", (r: any) => { r.media_probe.avg_fps = 30; }],
+        ["media_probe.avg_fps beyond +0.05 tolerance", (r: any) => { r.media_probe.avg_fps = 24.06; }],
+      ] as Array<[string, (r: any) => void]>).map(([label, mutate]) => {
+        const receipt = makeOkReceipt(fullJob, fullJobSha, fullArtifacts);
+        mutate(receipt);
+        return { name: label, reason: "MEDIA_PROBE_MISMATCH", jobRelpath: "work/full_job.json", receipt };
+      }),
+
+      // 5. Image magic bytes & MIME consistency checks
+      {
+        name: "preview_thumbnail JPEG bytes disguised as .png",
+        reason: "MEDIA_MIME_MISMATCH",
+        jobRelpath: "work/full_job.json",
+        receipt: makeOkReceipt(fullJob, fullJobSha, [
+          ...fullArtifacts.slice(0, 3),
+          fileEntry("preview_thumbnail", "outputs/fake_png.png", thumbJpgBytes),
+        ]),
+      },
+      {
+        name: "contact_sheet JPEG bytes disguised as .png",
+        reason: "MEDIA_MIME_MISMATCH",
+        job: { ...fullJob, output_spec: { ...fullJob.output_spec, preview_sheet_relpath: "outputs/fake_png.png" } },
+        jobSha256: fullJobSha,
+        receipt: makeOkReceipt(fullJob, fullJobSha, [
+          fullArtifacts[0],
+          fullArtifacts[1],
+          fileEntry("contact_sheet", "outputs/fake_png.png", thumbJpgBytes),
+          fullArtifacts[3],
+        ]),
+      },
+      {
+        name: "preview_thumbnail corrupt bytes as .png",
+        reason: "MEDIA_MIME_MISMATCH",
+        jobRelpath: "work/full_job.json",
+        receipt: makeOkReceipt(fullJob, fullJobSha, [
+          ...fullArtifacts.slice(0, 3),
+          fileEntry("preview_thumbnail", "outputs/corrupt.png", Buffer.from("NOT_AN_IMAGE_PAYLOAD_123456")),
+        ]),
+      },
+      {
+        name: "contact_sheet corrupt bytes as .jpg",
+        reason: "MEDIA_MIME_MISMATCH",
+        job: { ...fullJob, output_spec: { ...fullJob.output_spec, preview_sheet_relpath: "outputs/corrupt.jpg" } },
+        jobSha256: fullJobSha,
+        receipt: makeOkReceipt(fullJob, fullJobSha, [
+          fullArtifacts[0],
+          fullArtifacts[1],
+          fileEntry("contact_sheet", "outputs/corrupt.jpg", Buffer.from([0x00, 0x11, 0x22, 0x33, 0x44, 0x55])),
+          fullArtifacts[3],
+        ]),
+      },
+      {
+        name: "preview_thumbnail PNG bytes saved with .txt extension",
+        reason: "MEDIA_MIME_MISMATCH",
+        jobRelpath: "work/full_job.json",
+        receipt: makeOkReceipt(fullJob, fullJobSha, [
+          ...fullArtifacts.slice(0, 3),
+          fileEntry("preview_thumbnail", "outputs/wrong_ext.txt", sheetPngBytes),
+        ]),
+      },
+      {
+        name: "contact_sheet PNG bytes disguised as .webp",
+        reason: "MEDIA_MIME_MISMATCH",
+        job: { ...fullJob, output_spec: { ...fullJob.output_spec, preview_sheet_relpath: "outputs/wrong_ext.webp" } },
+        jobSha256: fullJobSha,
+        receipt: makeOkReceipt(fullJob, fullJobSha, [
+          fullArtifacts[0],
+          fullArtifacts[1],
+          fileEntry("contact_sheet", "outputs/wrong_ext.webp", sheetPngBytes),
+          fullArtifacts[3],
+        ]),
+      },
+    ];
+
+    for (const tc of advCases) {
+      await assert.rejects(
+        () => ingestAvsReceipt({
+          runtime,
+          projectId: project.project_id,
+          workspaceDir: workspace,
+          runTag: "adv_reject",
+          ...(tc.job !== undefined ? { job: tc.job } : {}),
+          ...(tc.jobRelpath !== undefined ? { jobRelpath: tc.jobRelpath } : {}),
+          ...(tc.jobSha256 !== undefined ? { jobSha256: tc.jobSha256 } : {}),
+          timeline,
+          timelineSha256: timelineSha,
+          receiptRaw: tc.receipt,
+          cliExitCode: 0,
+          verifyMedia: true,
+        }),
+        (err: unknown) => err instanceof AvsReceiptIngestError && err.reason === tc.reason,
+        `expected ${tc.reason} for adversarial case: ${tc.name}`,
+      );
+      assert.deepEqual(countRows(), { mats: 0, lins: 0, ledgers: 0 }, `DB must have ZERO writes after ${tc.name}`);
+    }
+
+    // Positive control: jobRelpath-only (no job object), full output_spec with PNG contact_sheet + JPEG preview_thumbnail + tolerance edges
+    const positiveReceipt = makeOkReceipt(fullJob, fullJobSha, fullArtifacts);
+    positiveReceipt.media_probe.duration_ms = probedFinal.duration_ms + 45;
+    positiveReceipt.media_probe.avg_fps = 24.04;
+    const positiveRes = await ingestAvsReceipt({
+      runtime,
+      projectId: project.project_id,
+      workspaceDir: workspace,
+      runTag: "adv_positive",
+      jobRelpath: "work/full_job.json",
+      timeline,
+      timelineSha256: timelineSha,
+      receiptRaw: positiveReceipt,
+      cliExitCode: 0,
+      verifyMedia: true,
+    });
+    assert.equal(positiveRes.status, "ok");
+    assert.equal(positiveRes.registered_materials.length, 4);
+    assert.equal(positiveRes.registered_materials.find(m => m.role === "contact_sheet")?.material.mime_type, "image/png");
+    assert.equal(positiveRes.registered_materials.find(m => m.role === "preview_thumbnail")?.material.mime_type, "image/jpeg");
+
+    // Positive control: valid WebP magic + .webp extension registers image/webp
+    const webpJob = {
+      ...baseJob,
+      job_id: "job_adv_webp",
+      idempotency_key: "acp_avs_adv:job_adv_webp:v1",
+      output_spec: { ...baseJob.output_spec, preview_sheet_relpath: "outputs/real_sheet.webp" },
+    };
+    const webpJobText = JSON.stringify(webpJob, null, 2);
+    const webpJobSha = sha256Hex(webpJobText);
+    writeFileSync(join(workspace, "work/webp_job.json"), webpJobText);
+    const webpRes = await ingestAvsReceipt({
+      runtime,
+      projectId: project.project_id,
+      workspaceDir: workspace,
+      runTag: "adv_webp",
+      jobRelpath: "work/webp_job.json",
+      timeline,
+      timelineSha256: timelineSha,
+      receiptRaw: makeOkReceipt(webpJob, webpJobSha, [
+        fileEntry("final_mv", "outputs/final.mp4", finalBytes, { plan_stamp: TEST_PLAN_STAMP }),
+        fileEntry("clean_mv", "outputs/clean.mp4", cleanBytes, { plan_stamp: TEST_PLAN_STAMP }),
+        fileEntry("contact_sheet", "outputs/real_sheet.webp", webpBytes),
+      ]),
+      cliExitCode: 0,
+      verifyMedia: true,
+    });
+    assert.equal(webpRes.registered_materials.find(m => m.role === "contact_sheet")?.material.mime_type, "image/webp");
   } finally {
     store.close();
     rmSync(root, { recursive: true, force: true });

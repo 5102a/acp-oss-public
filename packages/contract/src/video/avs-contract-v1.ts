@@ -901,6 +901,32 @@ export const RenderArtifactReceiptV1 = z.object({
     if (receipt.qa.beat_cut_sync.pass !== true) {
       err(["qa", "beat_cut_sync", "pass"], "status=ok 时 qa.beat_cut_sync.pass 必须为 true");
     }
+    if (receipt.qa.beat_cut_sync.outliers.length > 0) {
+      err(["qa", "beat_cut_sync", "outliers"], "status=ok 时 qa.beat_cut_sync.outliers 必须为空数组");
+    }
+    if (receipt.qa.beat_cut_sync.cuts_evaluated > 0) {
+      if (receipt.qa.beat_cut_sync.max_offset_ms === null) {
+        err(["qa", "beat_cut_sync", "max_offset_ms"], "status=ok 且 cuts_evaluated>0 时 max_offset_ms 不可为 null");
+      } else if (receipt.qa.beat_cut_sync.max_offset_ms > receipt.qa.beat_cut_sync.threshold_ms) {
+        err(
+          ["qa", "beat_cut_sync", "max_offset_ms"],
+          `status=ok 时 max_offset_ms=${receipt.qa.beat_cut_sync.max_offset_ms} 不得超过 threshold_ms=${receipt.qa.beat_cut_sync.threshold_ms}`,
+        );
+      }
+    }
+    if (receipt.qa.lyric_safe_margin.checked === true) {
+      if (receipt.qa.lyric_safe_margin.pass !== true) {
+        err(["qa", "lyric_safe_margin", "pass"], "status=ok 且 lyric_safe_margin.checked=true 时 pass 必须为 true");
+      }
+      if (receipt.qa.lyric_safe_margin.overflow_line_ids.length > 0) {
+        err(["qa", "lyric_safe_margin", "overflow_line_ids"], "status=ok 且 lyric_safe_margin.checked=true 时 overflow_line_ids 必须为空数组");
+      }
+    }
+    for (const anomalyKey of ["black_frames", "freeze_frames", "silence_gaps", "flash_frames"] as const) {
+      if (receipt.qa.anomalies[anomalyKey].detected !== false) {
+        err(["qa", "anomalies", anomalyKey, "detected"], `status=ok 时 qa.anomalies.${anomalyKey}.detected 必须为 false`);
+      }
+    }
     if (receipt.qa.rework_shots.length > 0) {
       err(["qa", "rework_shots"], "status=ok 时 qa.rework_shots 必须为空数组");
     }

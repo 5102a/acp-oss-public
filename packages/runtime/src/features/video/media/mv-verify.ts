@@ -42,8 +42,35 @@ function runToolBinary(args: string[], options: { timeoutMs?: number } = {}): Pr
 
 export type VideoStreamInfo = { width: number; height: number; fps: number; r_frame_rate: string; frames: number | null; codec: string; pix_fmt: string };
 export type AudioStreamInfo = { codec: string; sample_rate: number; channels: number; samples: number | null };
-export type MediaProbe = { duration_seconds: number; video: VideoStreamInfo[]; audio: AudioStreamInfo[] };
-const rate = (value: string | undefined): number => { const [n, d] = String(value ?? '0/1').split('/').map(Number); return d ? n! / d : Number(n); };
+export type MediaProbe = {
+  duration_seconds: number;
+  duration_ms: number;
+  video_codec: string | null;
+  audio_codec: string | null;
+  pix_fmt: string | null;
+  avg_fps: number | null;
+  format_comment: string | null;
+  video: VideoStreamInfo[];
+  audio: AudioStreamInfo[];
+};
+const rate = (value: string | undefined): number => {
+  const raw = String(value ?? '0/1').trim();
+  const parts = raw.split('/');
+  if (parts.length === 2) {
+    const n = Number(parts[0]);
+    const d = Number(parts[1]);
+    return Number.isFinite(n) && Number.isFinite(d) && d !== 0 ? n / d : 0;
+  }
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : 0;
+};
+function readFormatComment(tags: unknown): string | null {
+  if (!tags || typeof tags !== 'object' || Array.isArray(tags)) return null;
+  for (const [key, value] of Object.entries(tags as Record<string, unknown>)) {
+    if (key.toLowerCase() === 'comment' && typeof value === 'string' && value.length > 0) return value;
+  }
+  return null;
+}
 
 /** ffprobe with decoded frame counts (`-count_frames`), so a truncated stream cannot pass on its header alone. */
 export async function probeMedia(path: string, options: { countFrames?: boolean } = {}): Promise<MediaProbe> {
@@ -56,10 +83,22 @@ export async function probeMedia(path: string, options: { countFrames?: boolean 
     try { data = JSON.parse(stdout); break; } catch (error) { if (attempt >= 3) throw error; }
   }
   const streams: any[] = data.streams ?? [];
+  const rawDuration = Number(data.format?.duration ?? 0);
+  const durationSeconds = Number.isFinite(rawDuration) && rawDuration >= 0 ? rawDuration : 0;
+  const video: VideoStreamInfo[] = streams.filter(s => s.codec_type === 'video').map(s => ({ width: Number(s.width), height: Number(s.height), fps: rate(s.avg_frame_rate), r_frame_rate: String(s.r_frame_rate), frames: s.nb_read_frames !== undefined ? Number(s.nb_read_frames) : (s.nb_frames !== undefined ? Number(s.nb_frames) : null), codec: String(s.codec_name), pix_fmt: String(s.pix_fmt) }));
+  const audio: AudioStreamInfo[] = streams.filter(s => s.codec_type === 'audio').map(s => ({ codec: String(s.codec_name), sample_rate: Number(s.sample_rate), channels: Number(s.channels), samples: s.duration_ts !== undefined && String(s.time_base) === `1/${s.sample_rate}` ? Number(s.duration_ts) : null }));
+  const primaryVideo = video[0];
+  const primaryAudio = audio[0];
   return {
-    duration_seconds: Number(data.format?.duration ?? 0),
-    video: streams.filter(s => s.codec_type === 'video').map(s => ({ width: Number(s.width), height: Number(s.height), fps: rate(s.avg_frame_rate), r_frame_rate: String(s.r_frame_rate), frames: s.nb_read_frames !== undefined ? Number(s.nb_read_frames) : (s.nb_frames !== undefined ? Number(s.nb_frames) : null), codec: String(s.codec_name), pix_fmt: String(s.pix_fmt) })),
-    audio: streams.filter(s => s.codec_type === 'audio').map(s => ({ codec: String(s.codec_name), sample_rate: Number(s.sample_rate), channels: Number(s.channels), samples: s.duration_ts !== undefined && String(s.time_base) === `1/${s.sample_rate}` ? Number(s.duration_ts) : null })),
+    duration_seconds: durationSeconds,
+    duration_ms: Math.round(durationSeconds * 1000),
+    video_codec: primaryVideo && primaryVideo.codec !== 'undefined' && primaryVideo.codec.length > 0 ? primaryVideo.codec : null,
+    audio_codec: primaryAudio && primaryAudio.codec !== 'undefined' && primaryAudio.codec.length > 0 ? primaryAudio.codec : null,
+    pix_fmt: primaryVideo && primaryVideo.pix_fmt !== 'undefined' && primaryVideo.pix_fmt.length > 0 ? primaryVideo.pix_fmt : null,
+    avg_fps: primaryVideo ? primaryVideo.fps : null,
+    format_comment: readFormatComment(data.format?.tags),
+    video,
+    audio,
   };
 }
 

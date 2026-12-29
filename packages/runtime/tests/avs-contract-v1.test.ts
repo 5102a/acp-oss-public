@@ -416,6 +416,71 @@ test("P1-3: render_artifact_receipt.v1 rejects every internal contradiction when
         r.artifacts = r.artifacts.filter((a: { role: string }) => a.role !== "final_mv");
       },
     },
+    {
+      name: "7. qa.beat_cut_sync.outliers non-empty with pass=true",
+      mutate: r => {
+        r.qa.beat_cut_sync.outliers = [{
+          shot_id: "shot_02_chorus",
+          cut_frame: 75,
+          nearest_beat_frame: 72,
+          offset_ms: 106,
+        }];
+      },
+    },
+    {
+      name: "8. qa.beat_cut_sync.max_offset_ms exceeds threshold_ms with pass=true",
+      mutate: r => {
+        r.qa.beat_cut_sync.max_offset_ms = 81;
+      },
+    },
+    {
+      name: "9. qa.beat_cut_sync.max_offset_ms null when cuts_evaluated > 0",
+      mutate: r => {
+        r.qa.beat_cut_sync.max_offset_ms = null;
+      },
+    },
+    {
+      name: "10. qa.lyric_safe_margin.pass false when checked=true",
+      mutate: r => {
+        r.qa.lyric_safe_margin.pass = false;
+      },
+    },
+    {
+      name: "11. qa.lyric_safe_margin.pass null when checked=true",
+      mutate: r => {
+        r.qa.lyric_safe_margin.pass = null;
+      },
+    },
+    {
+      name: "12. qa.lyric_safe_margin.overflow_line_ids non-empty when checked=true",
+      mutate: r => {
+        r.qa.lyric_safe_margin.overflow_line_ids = ["lyr_001"];
+      },
+    },
+    {
+      name: "13. qa.anomalies.black_frames.detected true",
+      mutate: r => {
+        r.qa.anomalies.black_frames = { detected: true, count: 1, max_consecutive: 1, ranges: [[0, 1]] };
+      },
+    },
+    {
+      name: "14. qa.anomalies.freeze_frames.detected true",
+      mutate: r => {
+        r.qa.anomalies.freeze_frames = { detected: true, count: 1, max_duration_ms: 500, shot_ids: ["shot_01_intro"] };
+      },
+    },
+    {
+      name: "15. qa.anomalies.silence_gaps.detected true",
+      mutate: r => {
+        r.qa.anomalies.silence_gaps = { detected: true, count: 1, max_duration_ms: 500, ranges_ms: [[0, 500]] };
+      },
+    },
+    {
+      name: "16. qa.anomalies.flash_frames.detected true",
+      mutate: r => {
+        r.qa.anomalies.flash_frames = { detected: true, count: 1, frames: [12] };
+      },
+    },
   ];
 
   assert.ok(baseSync.pass === true);
@@ -424,6 +489,27 @@ test("P1-3: render_artifact_receipt.v1 rejects every internal contradiction when
     c.mutate(mutated);
     assert.throws(() => RenderArtifactReceiptV1.parse(mutated), `expected ok contradiction rejected: ${c.name}`);
   }
+
+  // Zero evaluated cuts with null max_offset_ms and unchecked lyric margin remain valid on status=ok
+  const okMinimalQa = sampleReceiptOk() as Record<string, any>;
+  okMinimalQa.qa.beat_cut_sync = {
+    threshold_ms: 80,
+    cuts_evaluated: 0,
+    max_offset_ms: null,
+    mean_offset_ms: null,
+    p95_offset_ms: null,
+    pass: true,
+    outliers: [],
+  };
+  okMinimalQa.qa.lyric_safe_margin = {
+    checked: false,
+    mode: "none",
+    pass: null,
+    min_horizontal_margin_ratio: null,
+    min_vertical_margin_ratio: null,
+    overflow_line_ids: [],
+  };
+  assert.equal(RenderArtifactReceiptV1.parse(okMinimalQa).status, "ok");
 
   // Warning-only error on ok receipt remains allowed by schema
   const withWarning = sampleReceiptOk({

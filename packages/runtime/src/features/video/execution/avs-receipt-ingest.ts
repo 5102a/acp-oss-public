@@ -19,7 +19,7 @@ import {
 } from "@acp/contract";
 import type { Store } from "../../../db.ts";
 import type { RuntimeService } from "../../../store.ts";
-import { verifyRenderedVideo, type VideoVerifyResult } from "../media/mv-verify.ts";
+import { probeMedia, verifyRenderedVideo, type VideoVerifyResult } from "../media/mv-verify.ts";
 import { assertSafeAvsWorkspaceRoot, resolveInsideAvsWorkspace, sha256Hex } from "./avs-offline-adapter.ts";
 
 export type AvsIngestErrorCode =
@@ -32,8 +32,11 @@ export type AvsIngestErrorCode =
   | "ARTIFACT_MISSING"
   | "ARTIFACT_SIZE_MISMATCH"
   | "ARTIFACT_HASH_MISMATCH"
+  | "ARTIFACT_SPEC_MISMATCH"
+  | "PLAN_STAMP_MISMATCH"
   | "MEDIA_VERIFY_FAILED"
   | "MEDIA_PROBE_MISMATCH"
+  | "MEDIA_MIME_MISMATCH"
   | "PAID_POLICY_VIOLATION";
 
 export class AvsReceiptIngestError extends PlatformError {
@@ -62,10 +65,11 @@ export interface IngestAvsReceiptInput {
   projectId: string;
   workspaceDir: string;
   runTag: string;
-  job: HybridRenderJobV1;
+  /** Corresponding `HybridRenderJobV1` (optional when `jobRelpath` points to the job JSON on disk). */
+  job?: HybridRenderJobV1;
   /** Real SHA-256 of the dispatched job JSON bytes. Required (directly or via `jobRelpath`) for cross-check on ok/needs_review receipts. */
   jobSha256?: string;
-  /** Optional workspace-relative path to the dispatched job JSON file to hash directly from disk. */
+  /** Optional workspace-relative path to the dispatched job JSON file to parse and hash directly from disk. */
   jobRelpath?: string;
   timeline: MusicTimelineV1;
   timelineSha256: string;
@@ -101,7 +105,7 @@ export interface IngestAvsReceiptResult {
   verification: { final_mv: VideoVerifyResult | null; clean_mv: VideoVerifyResult | null } | null;
 }
 
-const MIME_BY_ROLE: Readonly<Record<AvsArtifactRole, { type_id: string; mime_type: string }>> = {
+const MIME_BY_ROLE: Readonly<Record<AvsArtifactRole, { type_id: "video" | "image"; mime_type: string }>> = {
   final_mv: { type_id: "video", mime_type: "video/mp4" },
   clean_mv: { type_id: "video", mime_type: "video/mp4" },
   shot_clip: { type_id: "video", mime_type: "video/mp4" },
@@ -109,11 +113,177 @@ const MIME_BY_ROLE: Readonly<Record<AvsArtifactRole, { type_id: string; mime_typ
   contact_sheet: { type_id: "image", mime_type: "image/png" },
 };
 
-function inferMime(artifact: RenderArtifactV1): { type_id: string; mime_type: string } {
-  const base = MIME_BY_ROLE[artifact.role];
-  if (/\.jpe?g$/i.test(artifact.relpath)) return { type_id: "image", mime_type: "image/jpeg" };
-  if (/\.webp$/i.test(artifact.relpath)) return { type_id: "image", mime_type: "image/webp" };
-  return base;
+type SupportedImageMime = "image/png" | "image/jpeg" | "image/webp";
+
+function detectImageMagicMime(bytes: Buffer): SupportedImageMime | null {
+  if (
+    bytes.byteLength >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return "image/png";
+  }
+  if (bytes.byteLength >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+  if (
+    bytes.byteLength >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return "image/webp";
+  }
+  return null;
+}
+
+function expectedImageMimeFromExt(relpath: string): SupportedImageMime | null {
+  if (/\.png$/i.test(relpath)) return "image/png";
+  if (/\.jpe?g$/i.test(relpath)) return "image/jpeg";
+  if (/\.webp$/i.test(relpath)) return "image/webp";
+  return null;
+}
+
+function resolveVerifiedMime(artifact: RenderArtifactV1, bytes: Buffer): { type_id: "video" | "image"; mime_type: string } {
+  if (artifact.role === "preview_thumbnail" || artifact.role === "contact_sheet") {
+    const extMime = expectedImageMimeFromExt(artifact.relpath);
+    if (!extMime) {
+      throw new AvsReceiptIngestError(
+        "MEDIA_MIME_MISMATCH",
+        `图片产物 ${artifact.role}（${artifact.relpath}）扩展名不受支持，仅允许 .png/.jpg/.jpeg/.webp`,
+        "修正图片扩展名后重新导出；未写入任何素材或账本。",
+      );
+    }
+    const magicMime = detectImageMagicMime(bytes);
+    if (!magicMime) {
+      throw new AvsReceiptIngestError(
+        "MEDIA_MIME_MISMATCH",
+        `图片产物 ${artifact.role}（${artifact.relpath}）头部魔数无效或文件损坏`,
+        "重新生成合法 PNG/JPEG/WebP 图片；未写入任何素材或账本。",
+      );
+    }
+    if (magicMime !== extMime) {
+      throw new AvsReceiptIngestError(
+        "MEDIA_MIME_MISMATCH",
+        `图片产物 ${artifact.role}（${artifact.relpath}）扩展名与真实魔数不一致：ext=${extMime}，magic=${magicMime}`,
+        "禁止将伪造扩展名或错配格式的图片登记为素材；未写入任何素材或账本。",
+      );
+    }
+    return { type_id: "image", mime_type: magicMime };
+  }
+  return MIME_BY_ROLE[artifact.role];
+}
+
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalJson(v)}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function assertArtifactsMatchOutputSpec(job: HybridRenderJobV1, receipt: RenderArtifactReceiptV1): void {
+  const spec = job.output_spec;
+  const finalMvs = receipt.artifacts.filter(item => item.role === "final_mv");
+  const cleanMvs = receipt.artifacts.filter(item => item.role === "clean_mv");
+  const contactSheets = receipt.artifacts.filter(item => item.role === "contact_sheet");
+  const issues: string[] = [];
+
+  if (finalMvs.length > 1) {
+    issues.push(`role=final_mv 重复声明（count=${finalMvs.length}）`);
+  } else if (receipt.status === "ok" && finalMvs.length !== 1) {
+    issues.push(`status=ok 必须存在且仅存在 1 条 role=final_mv（实际 ${finalMvs.length}）`);
+  }
+  for (const item of finalMvs) {
+    if (item.relpath !== spec.output_relpath) {
+      issues.push(`final_mv 路径不符（receipt=${item.relpath}，output_spec=${spec.output_relpath}）`);
+    }
+  }
+
+  const expectedClean = typeof spec.clean_output_relpath === "string" && spec.clean_output_relpath.length > 0
+    ? spec.clean_output_relpath
+    : null;
+  if (cleanMvs.length > 1) {
+    issues.push(`role=clean_mv 重复声明（count=${cleanMvs.length}）`);
+  }
+  if (expectedClean !== null) {
+    if (receipt.status === "ok" && cleanMvs.length === 0) {
+      issues.push(`output_spec 已配置 clean_output_relpath=${expectedClean}，status=ok 必须存在且仅存在 1 条 role=clean_mv`);
+    }
+    for (const item of cleanMvs) {
+      if (item.relpath !== expectedClean) {
+        issues.push(`clean_mv 路径不符（receipt=${item.relpath}，output_spec=${expectedClean}）`);
+      }
+    }
+  } else if (cleanMvs.length > 0) {
+    issues.push(`output_spec 未配置 clean_output_relpath，禁止声明 role=clean_mv（${cleanMvs.map(item => item.relpath).join(", ")}）`);
+  }
+
+  const expectedSheet = typeof spec.preview_sheet_relpath === "string" && spec.preview_sheet_relpath.length > 0
+    ? spec.preview_sheet_relpath
+    : null;
+  if (contactSheets.length > 1) {
+    issues.push(`role=contact_sheet 重复声明（count=${contactSheets.length}）`);
+  }
+  if (expectedSheet !== null) {
+    if (receipt.status === "ok" && contactSheets.length === 0) {
+      issues.push(`output_spec 已配置 preview_sheet_relpath=${expectedSheet}，status=ok 必须存在且仅存在 1 条 role=contact_sheet`);
+    }
+    for (const item of contactSheets) {
+      if (item.relpath !== expectedSheet) {
+        issues.push(`contact_sheet 路径不符（receipt=${item.relpath}，output_spec=${expectedSheet}）`);
+      }
+    }
+  } else if (contactSheets.length > 0) {
+    issues.push(`output_spec 未配置 preview_sheet_relpath，禁止声明 role=contact_sheet（${contactSheets.map(item => item.relpath).join(", ")}）`);
+  }
+
+  if (issues.length > 0) {
+    throw new AvsReceiptIngestError(
+      "ARTIFACT_SPEC_MISMATCH",
+      `回执产物角色/路径与 job.output_spec 不符：${issues.join("；")}`,
+      "拒绝接入与作业 output_spec 不一致的产物清单；未写入任何素材或账本。",
+    );
+  }
+}
+
+function assertEmbeddedPlanStamp(artifact: RenderArtifactV1, formatComment: string | null): void {
+  const claimed = artifact.plan_stamp ?? null;
+  if (!claimed) {
+    throw new AvsReceiptIngestError(
+      "PLAN_STAMP_MISMATCH",
+      `${artifact.role}（${artifact.relpath}）回执缺少 plan_stamp，无法完成防冒充核验`,
+      "确保回执与 MP4 format.tags.comment 均携带真实 plan_stamp；未写入任何素材或账本。",
+    );
+  }
+  if (!formatComment) {
+    throw new AvsReceiptIngestError(
+      "PLAN_STAMP_MISMATCH",
+      `${artifact.role}（${artifact.relpath}）MP4 缺少 format.tags.comment 内嵌 plan_stamp`,
+      "重新渲染并在 MP4 容器写入与回执完全一致的 comment plan_stamp；未写入任何素材或账本。",
+    );
+  }
+  if (formatComment !== claimed) {
+    throw new AvsReceiptIngestError(
+      "PLAN_STAMP_MISMATCH",
+      `${artifact.role}（${artifact.relpath}）MP4 内嵌 comment 与回执 plan_stamp 不一致：mp4=${formatComment}，receipt=${claimed}`,
+      "拒绝将其他作业产出的视频冒充当前作业正片；未写入任何素材或账本。",
+    );
+  }
 }
 
 function hasShotLedgerTable(store: Store): boolean {
@@ -181,6 +351,26 @@ function assertMediaProbeMatchesFfprobe(claimed: RenderMediaProbeV1, actual: Vid
   }
   if (claimed.audio_channels !== a.channels) {
     mismatches.push(`audio_channels(receipt=${String(claimed.audio_channels)}, ffprobe=${a.channels})`);
+  }
+  const actualDurationMs = actual.probe.duration_ms;
+  if (!Number.isFinite(actualDurationMs) || Math.abs(actualDurationMs - claimed.duration_ms) > 50) {
+    mismatches.push(`duration_ms(receipt=${claimed.duration_ms}, ffprobe=${actualDurationMs})`);
+  }
+  const actualVideoCodec = actual.probe.video_codec ?? v.codec;
+  if (claimed.video_codec !== actualVideoCodec) {
+    mismatches.push(`video_codec(receipt=${claimed.video_codec}, ffprobe=${actualVideoCodec})`);
+  }
+  const actualAudioCodec = actual.probe.audio_codec ?? a.codec;
+  if (claimed.audio_codec !== actualAudioCodec) {
+    mismatches.push(`audio_codec(receipt=${String(claimed.audio_codec)}, ffprobe=${actualAudioCodec})`);
+  }
+  const actualPixFmt = actual.probe.pix_fmt ?? v.pix_fmt;
+  if (claimed.pix_fmt !== actualPixFmt) {
+    mismatches.push(`pix_fmt(receipt=${claimed.pix_fmt}, ffprobe=${actualPixFmt})`);
+  }
+  const actualAvgFps = actual.probe.avg_fps ?? v.fps;
+  if (!Number.isFinite(actualAvgFps) || Math.abs(actualAvgFps - claimed.avg_fps) > 0.05) {
+    mismatches.push(`avg_fps(receipt=${claimed.avg_fps}, ffprobe=${actualAvgFps})`);
   }
   if (mismatches.length > 0) {
     throw new AvsReceiptIngestError(
@@ -289,16 +479,48 @@ function advanceShotLedgers(input: {
 
 /**
  * Verifies an AVS `render_artifact_receipt.v1` atomically before committing anything to SQLite:
- * 1. Validates receipt schema, exit code binding, internal `status=ok` consistency (P1-3), idempotency_key, and zero-paid invariants.
+ * 1. Parses and cross-checks `job` (`HybridRenderJobV1`, via object or `jobRelpath`), receipt schema, exit code binding, internal `status=ok` QA consistency (P1-3), idempotency_key, and zero-paid invariants.
  * 2. Cross-checks `input_job_sha256`, `timeline_sha256`, and `reproducibility.input_digests.audio` against REAL on-disk bytes (P1-4).
- * 3. Recomputes real SHA-256 and byte length for EVERY artifact on disk (any mismatch/missing file aborts before DB mutation).
- * 4. Runs deterministic `mv-verify.ts` full decode + probe + loudness verification and cross-checks `receipt.media_probe` (P1-4).
+ * 3. Binds artifact roles/counts/paths strictly to `job.output_spec`, recomputes real SHA-256 and byte length for EVERY artifact, and verifies image magic bytes/MIME consistency.
+ * 4. Runs deterministic `mv-verify.ts` full decode + probe + loudness verification, verifies MP4 embedded `format.tags.comment === artifact.plan_stamp`, and cross-checks all 11 `receipt.media_probe` fields (P1-4).
  * 5. Atomically registers verified artifacts into `materials_v2`, `material_lineages`, and persistent `mv_shot_ledgers` (P1-5).
  */
 export async function ingestAvsReceipt(input: IngestAvsReceiptInput): Promise<IngestAvsReceiptResult> {
   const workspaceReal = assertSafeAvsWorkspaceRoot(input.workspaceDir);
-  const job = HybridRenderJobV1.parse(input.job);
   const timeline = MusicTimelineV1.parse(input.timeline);
+
+  let job: HybridRenderJobV1;
+  let expectedJobSha: string | null = input.jobSha256 ?? null;
+  if (input.jobRelpath) {
+    const jobFile = resolveInsideAvsWorkspace(workspaceReal, input.jobRelpath, "job");
+    if (!existsSync(jobFile)) {
+      throw new AvsReceiptIngestError("JOB_SHA_MISMATCH", `下发的 job 文件不存在：${input.jobRelpath}`, "确保真实下发的 job JSON 文件位于 workspace 内。");
+    }
+    const jobBytes = readFileSync(jobFile);
+    const actualJobSha = sha256Hex(jobBytes);
+    if (expectedJobSha !== null && expectedJobSha !== actualJobSha) {
+      throw new AvsReceiptIngestError("JOB_SHA_MISMATCH", `传入的 jobSha256 与磁盘 job 文件字节不一致：expected=${expectedJobSha}，actual=${actualJobSha}`, "检查 job JSON 是否被修改。");
+    }
+    let diskJobRaw: unknown;
+    try {
+      diskJobRaw = JSON.parse(jobBytes.toString("utf8"));
+    } catch (error) {
+      throw new AvsReceiptIngestError("JOB_MISMATCH", `磁盘 job JSON 解析失败：${error instanceof Error ? error.message : String(error)}`, "修复下发的 hybrid_render_job.v1 JSON 文件。");
+    }
+    const diskJob = HybridRenderJobV1.parse(diskJobRaw);
+    if (input.job !== undefined) {
+      const suppliedJob = HybridRenderJobV1.parse(input.job);
+      if (canonicalJson(suppliedJob) !== canonicalJson(diskJob)) {
+        throw new AvsReceiptIngestError("JOB_MISMATCH", "传入的 job 对象与磁盘 job JSON 内容不一致", "确保传入的 job 与实际下发文件完全一致。");
+      }
+    }
+    job = diskJob;
+    expectedJobSha = actualJobSha;
+  } else if (input.job !== undefined) {
+    job = HybridRenderJobV1.parse(input.job);
+  } else {
+    throw new AvsReceiptIngestError("JOB_MISMATCH", "缺少对应的 job 对象或 jobRelpath", "必须提供 HybridRenderJobV1 对象或磁盘 jobRelpath 以核验 output_spec。");
+  }
 
   let receipt: RenderArtifactReceiptV1;
   try {
@@ -313,6 +535,32 @@ export async function ingestAvsReceipt(input: IngestAvsReceiptInput): Promise<In
     if (receipt.exit_code !== 0) okContradictions.push(`exit_code=${receipt.exit_code}`);
     if (receipt.qa.verify_ok !== true) okContradictions.push("qa.verify_ok!=true");
     if (receipt.qa.beat_cut_sync.pass !== true) okContradictions.push("qa.beat_cut_sync.pass!=true");
+    if (receipt.qa.beat_cut_sync.outliers.length > 0) okContradictions.push(`qa.beat_cut_sync.outliers.length=${receipt.qa.beat_cut_sync.outliers.length}`);
+    if (receipt.qa.beat_cut_sync.cuts_evaluated > 0) {
+      if (receipt.qa.beat_cut_sync.max_offset_ms === null) {
+        okContradictions.push("qa.beat_cut_sync.max_offset_ms=null");
+      } else if (receipt.qa.beat_cut_sync.max_offset_ms > receipt.qa.beat_cut_sync.threshold_ms) {
+        okContradictions.push(`qa.beat_cut_sync.max_offset_ms(${receipt.qa.beat_cut_sync.max_offset_ms})>threshold_ms(${receipt.qa.beat_cut_sync.threshold_ms})`);
+      }
+    }
+    if (receipt.qa.lyric_safe_margin.checked === true) {
+      if (receipt.qa.lyric_safe_margin.pass !== true) okContradictions.push("qa.lyric_safe_margin.pass!=true");
+      if (receipt.qa.lyric_safe_margin.overflow_line_ids.length > 0) okContradictions.push(`qa.lyric_safe_margin.overflow_line_ids.length=${receipt.qa.lyric_safe_margin.overflow_line_ids.length}`);
+    }
+    for (const anomalyKey of ["black_frames", "freeze_frames", "silence_gaps", "flash_frames"] as const) {
+      if (receipt.qa.anomalies[anomalyKey].detected !== false) {
+        okContradictions.push(`qa.anomalies.${anomalyKey}.detected!=false`);
+      }
+    }
+    if (receipt.qa.anomalies.black_frames.max_consecutive > job.qa_policy.max_consecutive_black_frames) {
+      okContradictions.push(`qa.anomalies.black_frames.max_consecutive(${receipt.qa.anomalies.black_frames.max_consecutive})>policy(${job.qa_policy.max_consecutive_black_frames})`);
+    }
+    if (receipt.qa.anomalies.freeze_frames.max_duration_ms > job.qa_policy.max_freeze_ms) {
+      okContradictions.push(`qa.anomalies.freeze_frames.max_duration_ms(${receipt.qa.anomalies.freeze_frames.max_duration_ms})>policy(${job.qa_policy.max_freeze_ms})`);
+    }
+    if (receipt.qa.anomalies.silence_gaps.max_duration_ms > job.qa_policy.max_silence_ms) {
+      okContradictions.push(`qa.anomalies.silence_gaps.max_duration_ms(${receipt.qa.anomalies.silence_gaps.max_duration_ms})>policy(${job.qa_policy.max_silence_ms})`);
+    }
     if (receipt.qa.rework_shots.length !== 0) okContradictions.push(`qa.rework_shots.length=${receipt.qa.rework_shots.length}`);
     if (receipt.errors.some(item => item.severity === "blocker")) okContradictions.push("errors contains severity=blocker");
     if (!receipt.artifacts.some(item => item.role === "final_mv")) okContradictions.push("artifacts missing role=final_mv");
@@ -332,19 +580,7 @@ export async function ingestAvsReceipt(input: IngestAvsReceiptInput): Promise<In
     throw new AvsReceiptIngestError("PAID_POLICY_VIOLATION", "code_motion 离线回执 paid 必须为 false", "检查付费门禁配置，禁止伪造零付费状态。");
   }
 
-  // P1-4: Verify job, timeline, and normalized audio digests against REAL file bytes.
-  let expectedJobSha: string | null = input.jobSha256 ?? null;
-  if (input.jobRelpath) {
-    const jobFile = resolveInsideAvsWorkspace(workspaceReal, input.jobRelpath, "job");
-    if (!existsSync(jobFile)) {
-      throw new AvsReceiptIngestError("JOB_SHA_MISMATCH", `下发的 job 文件不存在：${input.jobRelpath}`, "确保真实下发的 job JSON 文件位于 workspace 内。");
-    }
-    const actualJobSha = sha256Hex(readFileSync(jobFile));
-    if (expectedJobSha !== null && expectedJobSha !== actualJobSha) {
-      throw new AvsReceiptIngestError("JOB_SHA_MISMATCH", `传入的 jobSha256 与磁盘 job 文件字节不一致：expected=${expectedJobSha}，actual=${actualJobSha}`, "检查 job JSON 是否被修改。");
-    }
-    expectedJobSha = actualJobSha;
-  }
+  // P1-4: Verify timeline and normalized audio digests against REAL file bytes.
 
   const timelineFile = resolveInsideAvsWorkspace(workspaceReal, job.inputs.music_timeline.relpath, "music_timeline");
   if (!existsSync(timelineFile)) {
@@ -413,8 +649,11 @@ export async function ingestAvsReceipt(input: IngestAvsReceiptInput): Promise<In
     };
   }
 
-  // Step 2: verify EVERY artifact exists on disk with exact size and real SHA-256 BEFORE touching the database.
-  const verifiedFiles: Array<{ artifact: RenderArtifactV1; absPath: string; bytes: Buffer; sha256: string }> = [];
+  // Bind artifact roles, counts, and relative paths strictly to job.output_spec before touching disk files or DB.
+  assertArtifactsMatchOutputSpec(job, receipt);
+
+  // Step 2: verify EVERY artifact exists on disk with exact size, real SHA-256, and verified MIME/magic BEFORE touching the database.
+  const verifiedFiles: Array<{ artifact: RenderArtifactV1; absPath: string; bytes: Buffer; sha256: string; type_id: "video" | "image"; mime_type: string }> = [];
   for (const artifact of receipt.artifacts) {
     const absPath = resolveInsideAvsWorkspace(workspaceReal, artifact.relpath, `artifact:${artifact.role}`);
     if (!existsSync(absPath)) {
@@ -428,7 +667,8 @@ export async function ingestAvsReceipt(input: IngestAvsReceiptInput): Promise<In
     if (actualSha !== artifact.sha256) {
       throw new AvsReceiptIngestError("ARTIFACT_HASH_MISMATCH", `产物 ${artifact.relpath} SHA-256 校验失败：回执=${artifact.sha256}，实测=${actualSha}`, "拒绝接入被篡改产物；未写入任何素材或账本。");
     }
-    verifiedFiles.push({ artifact, absPath, bytes, sha256: actualSha });
+    const { type_id, mime_type } = resolveVerifiedMime(artifact, bytes);
+    verifiedFiles.push({ artifact, absPath, bytes, sha256: actualSha, type_id, mime_type });
   }
 
   const finalMvEntry = verifiedFiles.find(item => item.artifact.role === "final_mv");
@@ -437,7 +677,7 @@ export async function ingestAvsReceipt(input: IngestAvsReceiptInput): Promise<In
   }
   const cleanMvEntry = verifiedFiles.find(item => item.artifact.role === "clean_mv");
 
-  // Step 3: deterministic mv-verify.ts full decode + real ffprobe cross-check (before DB writes).
+  // Step 3: deterministic mv-verify.ts full decode + embedded plan_stamp + real ffprobe cross-check (before DB writes).
   let verification: IngestAvsReceiptResult["verification"] = null;
   if (input.verifyMedia !== false) {
     if (receipt.media_probe === null) {
@@ -468,8 +708,23 @@ export async function ingestAvsReceipt(input: IngestAvsReceiptInput): Promise<In
       }
     };
     const finalRes = await verifyOne(finalMvEntry);
+    assertEmbeddedPlanStamp(finalMvEntry.artifact, finalRes.probe.format_comment);
     assertMediaProbeMatchesFfprobe(receipt.media_probe, finalRes);
     const cleanRes = cleanMvEntry ? await verifyOne(cleanMvEntry) : null;
+    if (cleanMvEntry && cleanRes) {
+      assertEmbeddedPlanStamp(cleanMvEntry.artifact, cleanRes.probe.format_comment);
+    }
+    for (const entry of verifiedFiles) {
+      if (entry.artifact.role === "shot_clip" && typeof entry.artifact.plan_stamp === "string" && entry.artifact.plan_stamp.length > 0) {
+        let clipComment: string | null;
+        try {
+          clipComment = (await probeMedia(entry.absPath)).format_comment;
+        } catch (error) {
+          throw new AvsReceiptIngestError("MEDIA_VERIFY_FAILED", `${entry.artifact.role}（${entry.artifact.relpath}）ffprobe 核验失败：${error instanceof Error ? error.message : String(error)}`, "检查视频文件完整性；未写入任何素材或账本。");
+        }
+        assertEmbeddedPlanStamp(entry.artifact, clipComment);
+      }
+    }
     verification = { final_mv: finalRes, clean_mv: cleanRes };
   }
 
@@ -499,7 +754,7 @@ export async function ingestAvsReceipt(input: IngestAvsReceiptInput): Promise<In
 
   store.transaction(() => {
     for (const item of verifiedFiles) {
-      const { type_id, mime_type } = inferMime(item.artifact);
+      const { type_id, mime_type } = item;
       const metadata = {
         avs_idempotency_key: job.idempotency_key,
         avs_job_id: job.job_id,
@@ -516,7 +771,7 @@ export async function ingestAvsReceipt(input: IngestAvsReceiptInput): Promise<In
       ).get(item.sha256, input.projectId, mime_type, JSON.stringify(metadata)) as { material_id: string } | undefined;
 
       const material = input.runtime.registerMaterial({
-        type_id: type_id as "video" | "image",
+        type_id,
         mime_type,
         project_id: input.projectId,
         retention_class: "durable",
