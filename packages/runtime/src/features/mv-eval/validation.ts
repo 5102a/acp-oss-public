@@ -54,6 +54,12 @@ export function parseExchange(text: string): unknown {
 const same = (a: unknown, b: unknown) => canonical(a) === canonical(b);
 const unique = (items: { id: string }[]) => new Set(items.map(v => v.id)).size === items.length;
 const close = (x: number | null | undefined, y: number) => x != null && Math.abs(x - y) < 1e-6;
+
+function checkBox([left, top, right, bottom]: number[]) {
+  requireMv(0 <= left! && left! < right! && right! <= 1920 &&
+    0 <= top! && top! < bottom! && bottom! <= 1080, "box");
+}
+
 export function checkBundle(raw: unknown) {
   requireMv(validateBundle(raw), "bundle" + validateBundle.errors?.[0]?.instancePath);
   const b = MvEvalBundleV1.parse(raw);
@@ -74,9 +80,18 @@ export function checkBundle(raw: unknown) {
   for (const span of spans.flat()) {
     requireMv(span.start_ms < span.end_ms && span.end_ms <= 30000, "time range");
   }
-  for (const [x, y, w, h] of [b.active_box, ...b.protected_regions.map(v => v.box),
-    ...b.framing_targets.map(v => v.target)]) {
-    requireMv(x! >= 0 && y! >= 0 && w! > 0 && h! > 0 && x! + w! <= 1920 && y! + h! <= 1080, "box");
+  checkBox(b.active_box);
+  for (const anchor of b.sync_anchors) checkBox(anchor.marker_box);
+  for (const frame of b.framing_targets) {
+    checkBox(frame.target);
+    if (frame.actual) checkBox(frame.actual);
+  }
+  for (const region of b.protected_regions) checkBox(region.box);
+  for (const region of b.ui_regions) checkBox(region);
+  for (const subject of b.subject_refs) checkBox(subject.box);
+  for (const layout of b.lyrics.layouts ?? []) {
+    for (const glyph of layout.glyphs) checkBox(glyph);
+    if (layout.plate) checkBox(layout.plate);
   }
   let end = 0, duration = 0;
   for (const e of [...b.exceptions].sort((a, b) => a.start_ms - b.start_ms)) {
@@ -122,6 +137,8 @@ function checkQuality({ l1, calibration: cal }: MvEvalRecordV1) {
     return;
   }
   requireMv(unique(l1.atoms), "l1.atoms");
+  const unreadable = l1.atoms.find(a => a.id === "A10" && same(a.raw_value, { unreadable: true }));
+  if (unreadable) requireMv(unreadable.normalized_0_100 === 0, "A10");
   for (const a of l1.atoms) {
     if (a.valid !== undefined && a.expected !== undefined) {
       requireMv(a.valid <= a.expected && (l1.status !== "complete" || a.id.startsWith("E") ||
@@ -156,6 +173,7 @@ function checkQuality({ l1, calibration: cal }: MvEvalRecordV1) {
   };
   for (const [id, normalize] of Object.entries(mappings)) {
     const a = l1.atoms.find(v => v.id === id)!, x = a.raw_value;
+    if (a === unreadable) continue;
     requireMv(typeof x === "number" && x >= (id === "A02" ? -1 : 0) &&
       (id === "A09" || id === "A10" || x <= 1) && close(a.normalized_0_100, normalize(x)), id);
   }
@@ -202,13 +220,18 @@ export function checkReceipt(raw: unknown, reg: MvRegistration, exitCode?: numbe
   }
   requireMv(unique(l0.checks) && unique(l0.events), "duplicate check / event");
   for (const c of l0.checks) {
+    if (c.id === "G04" && c.observed.area_review !== undefined) {
+      requireMv(["clear", "blocked", "pending"].includes(c.observed.area_review), "G04.area_review");
+    }
     if (c.result === "pass") requireMv(c.action === "none" && !c.error_codes.length, c.id);
     else if (c.result === "fail") requireMv((c.action === "whole_fail" || c.action === "rework") && c.error_codes.length &&
       c.error_codes.every(code => l0.events.some(ev => ev.check_id === c.id && ev.code === code && ev.disposition === "open")), c.id);
     else requireMv(c.action === "hold" && c.error_codes.includes("E_EVIDENCE"), c.id);
   }
+  // A short artifact can report missing footage through the end of the target.
+  const eventLimit = Math.max(duration, target_duration_ms);
   for (const event of l0.events) {
-    requireMv(event.end_ms <= duration && event.start_ms < event.end_ms, "event range");
+    requireMv(event.start_ms <= event.end_ms && event.end_ms <= eventLimit, "event range");
     if (event.disposition === "waived") requireMv(b.exceptions.some(ex => ex.id === event.exception_id &&
       event.check_id === "G03" && event.code === "E_" + ex.type.toUpperCase() &&
       ex.start_ms <= event.start_ms && ex.end_ms >= event.end_ms && event.end_ms - event.start_ms <= ex.limit_ms), "waiver");

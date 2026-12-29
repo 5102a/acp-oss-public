@@ -246,6 +246,88 @@ test("MV frozen input bounds and machine digest binding", () => {
   assert.throws(() => checkReceipt(r, reg), /digest/);
 });
 
+test("MV all bundle boxes use left, top, right, bottom within the 1920 × 1080 canvas", () => {
+  const b = MvEvalBundleV1.parse(goldenBundle);
+  const layout = b.lyrics.layouts![0]!, frame = b.framing_targets[0]!;
+  b.ui_regions.push([0, 0, 1920, 1080]);
+  layout.plate = [0, 0, 1920, 1080];
+  for (const box of [b.active_box, b.sync_anchors[0]!.marker_box, frame.target, frame.actual!,
+    b.protected_regions[0]!.box, b.ui_regions[0]!, b.subject_refs[0]!.box, layout.glyphs[0]!, layout.plate]) {
+    box.splice(0, 4, 600, 300, 1400, 800);
+    assert.deepEqual(checkBundle(b), b);
+    for (const invalid of [[1400, 300, 600, 800], [600, 800, 1400, 300], [600, 300, 600, 800],
+      [600, 300, 1400, 300], [-1, 300, 1400, 800], [600, -1, 1400, 800],
+      [600, 300, 1921, 800], [600, 300, 1400, 1081]]) {
+      box.splice(0, 4, ...invalid);
+      assert.throws(() => checkBundle(b), /box/);
+    }
+    box.splice(0, 4, 1919, 1079, 1920, 1080);
+  }
+  assert.deepEqual(checkBundle(b), b);
+  frame.actual = null;
+  b.lyrics.layouts = null;
+  assert.deepEqual(checkBundle(b), b);
+});
+
+test("MV canonical bundle digest normalizes integer-valued floats in AVS JSON", () => {
+  const text = JSON.stringify(goldenBundle).replace('"alpha":1', '"alpha":1.0').replace('"plate_alpha":0', '"plate_alpha":0.0');
+  assert.match(text, /"alpha":1\.0/);
+  assert.match(text, /"plate_alpha":0\.0/);
+  const bundle = checkBundle(parseExchange(text));
+  assert.equal(canonical(bundle), canonical(goldenBundle));
+  assert.equal(sha256Hex(canonical(bundle)), golden.audit.bundle_sha256);
+});
+
+test("MV G03 thresholds and G04 area review distinguish clear, blocked and pending evidence", () => {
+  const { r, reg } = fixture();
+  const g03 = r.l0.checks.find(c => c.id === "G03")!.observed;
+  const g04 = r.l0.checks.find(c => c.id === "G04")!.observed;
+  assert.deepEqual(g03, { unapproved_black_frames: 0, freeze_ms: 0, flash_glitches: 0 });
+  assert.equal(g04.area_review, "clear");
+  g03.freeze_ms = 799;
+  assert.ok(checkReceipt(r, reg, 0));
+  for (const [field, value] of [["unapproved_black_frames", 1], ["freeze_ms", 800], ["flash_glitches", 1]] as const) {
+    g03[field] = value;
+    assert.throws(() => checkReceipt(r, reg, 0), /G03/);
+    g03[field] = 0;
+  }
+  for (const [area, result, exit] of [["blocked", "fail", 2], ["pending", "pending", 3]] as const) {
+    g04.area_review = area;
+    assert.throws(() => checkReceipt(r, reg, 0), /G04/);
+    const f = fixture(1, 1, result);
+    const observed = f.r.l0.checks.find(c => c.id === "G04")!.observed;
+    observed.area_review = area;
+    assert.ok(checkReceipt(f.r, f.reg, exit));
+    observed.area_review = "unknown";
+    assert.throws(() => checkReceipt(f.r, f.reg, exit), /G04/);
+  }
+});
+
+test("MV A10 unreadable evidence requires exactly zero even for partial scores", () => {
+  const { r, reg } = fixture(), l1 = r.l1!;
+  const a10 = l1.atoms.find(a => a.id === "A10")!;
+  a10.raw_value = { unreadable: true };
+  a10.normalized_0_100 = 0;
+  l1.groups!.L = 58;
+  l1.offline_score = r.calibration.calibrated_score = 75.45;
+  assert.deepEqual(checkReceipt(r, reg, 0), r);
+  for (const invalid of [{ unreadable: false }, { unreadable: true, extra: 1 }]) {
+    a10.raw_value = invalid;
+    assert.equal(validateRecord(r), false);
+    assert.throws(() => checkReceipt(r, reg, 0));
+  }
+  a10.raw_value = { unreadable: true };
+  for (const score of [10, 1e-8]) {
+    a10.normalized_0_100 = score;
+    assert.throws(() => checkReceipt(r, reg, 0), /A10/);
+  }
+  l1.status = "partial";
+  l1.offline_score = r.calibration.calibrated_score = null;
+  assert.throws(() => checkReceipt(r, reg, 0), /A10/);
+  a10.normalized_0_100 = 0;
+  assert.ok(checkReceipt(r, reg, 0));
+});
+
 test("MV synthetic: raw atoms, BARS, seeded 15-edge BT bootstrap, Pareto", () => {
   const { Q, cap, groups } = offlineScore(golden.l1.atoms);
   const H = ownerScore(golden.l2.scores);
@@ -480,6 +562,85 @@ for (const [result, exitCode] of [["pass", 0], ["fail", 2], ["pending", 3]] as c
     }
   });
 }
+
+test("MV G08 exit 2 quarantines a 29s clip with an event covering the full 30s target", async t => {
+  const f = fixture(), { r, reg } = f;
+  assert.ok(r.artifact && "duration_ms" in r.artifact);
+  assert.equal(reg.bundle.protocol.target_duration_ms, 30000);
+  r.artifact.duration_ms = r.artifact.audio_duration_ms = 29000;
+  r.efficiency.first_pass = false;
+  r.efficiency.attempts[0]!.l0 = "fail";
+  r.efficiency.cost_per_s = 10 / 29;
+  bind(reg, r);
+  const gate = r.l0.checks.find(c => c.id === "G08")!;
+  gate.result = r.l0.result = "fail";
+  gate.action = r.l0.action = "whole_fail";
+  gate.error_codes = ["E_DURATION"];
+  gate.observed = { frames: 870, max_pts_error_ticks: 0, duration_delta_ms: -1000, spec_match: false };
+  r.l0.events = [{ id: "short", check_id: "G08", code: "E_DURATION", start_ms: 0, end_ms: 30000,
+    scope: "video", asset_id: "all", value: 29000, threshold: 30000, unit: "ms", evidence_id: gate.evidence_id,
+    disposition: "open", exception_id: null }];
+  r.attribution = [{ source: "l0", ref: "G08", event_id: "short", asset_id: "all", start_ms: 0, end_ms: 30000,
+    priority: 1, action: "whole_fail" }];
+  const h = await harness(t, async ({ args }) => {
+    writeFileSync(join(args[5]!, args[11]!), JSON.stringify(r));
+    return { exitCode: 2, stdout: "", stderr: "" };
+  });
+  await h.register(f);
+  const over = structuredClone(r);
+  over.l0.events[0]!.end_ms = 30001;
+  assert.match((await h.submit(over, 422)).message, /event range/);
+  assert.equal(h.db.prepare("SELECT COUNT(*) AS n FROM mv_eval_qc").get()!.n, 0);
+  assert.throws(() => checkReceipt(r, reg, 0), /AVS exit/);
+  await h.post("submit_qc_receipt", { sample_id: r.task.sample_id, run: true }, 200, "short", {});
+  assert.equal(h.db.prepare("SELECT COUNT(*) AS n FROM mv_eval_qc").get()!.n, 1);
+  await h.reopen();
+  const snap = await h.reveal();
+  assert.deepEqual(snap.rows, []);
+  assert.equal(snap.counts.returned, 1);
+  assert.deepEqual(snap.exceptions[0].events, r.l0.events);
+  assert.deepEqual(snap.exceptions[0].attribution, r.attribution);
+  const decision = { snapshot_id: snap.snapshot_id, sample_id: r.task.sample_id, artifact_sha256: reg.artifact_sha256, decision: "approve" };
+  assert.match((await h.post("record_owner_decision", decision, 409)).message, /L0/);
+});
+
+test("MV event bounds include the actual duration of longer artifacts and reject reversed spans", () => {
+  const { reg, r } = fixture(1, 1, "fail"), event = r.l0.events[0]!;
+  assert.ok(r.artifact && "duration_ms" in r.artifact);
+  r.artifact.duration_ms = 31000;
+  r.efficiency.cost_per_s = 10 / 31;
+  bind(reg, r);
+  event.end_ms = 31000;
+  assert.ok(checkReceipt(r, reg, 2));
+  event.start_ms = 31000;
+  assert.ok(checkReceipt(r, reg, 2));
+  event.end_ms = 30999;
+  assert.throws(() => checkReceipt(r, reg, 2), /event range/);
+  event.end_ms = 31001;
+  assert.throws(() => checkReceipt(r, reg, 2), /event range/);
+});
+
+test("MV CLI reads receipts over 1 MiB through exactly 4 MiB and refuses the next byte", async t => {
+  const mib = 1024 * 1024;
+  let bytes = 4 * mib + 1;
+  const h = await harness(t, async ({ args }) => {
+    const json = JSON.stringify(f.r);
+    writeFileSync(join(args[5]!, args[11]!), json + " ".repeat(bytes - Buffer.byteLength(json)));
+    return { exitCode: 0, stdout: "", stderr: "" };
+  });
+  let f = fixture(1, 2);
+  const submit = (status: number) => h.post("submit_qc_receipt", { sample_id: f.r.task.sample_id, run: true }, status);
+  await h.register(f);
+  assert.match((await submit(422)).message, /AVS out/);
+  assert.equal(h.db.prepare("SELECT COUNT(*) AS n FROM mv_eval_qc").get()!.n, 0);
+  bytes = 4 * mib;
+  await submit(200);
+  f = fixture(2, 2);
+  await h.register(f);
+  bytes = mib + 1;
+  await submit(200);
+  assert.equal(h.db.prepare("SELECT COUNT(*) AS n FROM mv_eval_qc").get()!.n, 2);
+});
 
 test("MV CLI exit 1 rejects even an existing pass file without appending a receipt", async t => {
   const f = fixture();

@@ -141,7 +141,7 @@
     "computed_at": "2026-12-28T04:42:00Z",
     "decided_at": "2026-12-28T04:45:00Z",
     "tools": {"evaluator":"demo-cpu.1"},
-    "bundle_sha256": "14af96aa34d69fc03e9b01d3c6c85807c40691d64dcb303bb9ab748bd3a18cec",
+    "bundle_sha256": "1bc4df80f94a22003e0d0e30e5d7e938bc2127118cc39194acaee4567c078109",
     "supersedes_id": null
   }
 }

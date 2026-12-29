@@ -58,7 +58,8 @@ export class OfflineMv {
     });
     requireMv([0, 2, 3].includes(result.exitCode), "AVS exit", 502);
     const path = this.file(out);
-    requireMv(existsSync(path) && statSync(path).isFile() && statSync(path).size <= 1024 * 1024, "AVS out");
+    const stat = statSync(path, { throwIfNoEntry: false });
+    requireMv(stat?.isFile() && stat.size <= 4 * 1024 * 1024, "AVS out");
     return { raw: parseExchange(readFileSync(path, "utf8")), exitCode: result.exitCode };
   }
 
