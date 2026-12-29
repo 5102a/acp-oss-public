@@ -59,3 +59,5 @@ This snapshot includes framework and application source, 32 self-contained tests
 - [Data classification, redaction & isolation](docs/data-and-privacy.md)
 - [Public API, config & SBOM notes](docs/public-api-and-config.md)
 - [Brand, naming & asset attribution](docs/brand-and-assets.md)
+
+[MV 离线审片台与验收流程](docs/mv-eval.md)

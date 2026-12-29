@@ -12,6 +12,16 @@ import { machineConfig } from '../config/machine.ts';
  */
 export const HUMAN_TOKEN_HEADER = "x-acp-human-token";
 export const HUMAN_ONLY_ROUTES: ReadonlySet<string> = new Set([
+  "GET /mv-eval/get_blind_item",
+  "HEAD /mv-eval/get_blind_item",
+  "GET /mv-eval/preview/:handle",
+  "HEAD /mv-eval/preview/:handle",
+  "GET /mv-eval/snapshot/:id",
+  "HEAD /mv-eval/snapshot/:id",
+  "POST /mv-eval/seal_review",
+  "POST /mv-eval/seal_pair",
+  "POST /mv-eval/materialize_snapshot",
+  "POST /mv-eval/record_owner_decision",
   'PUT /runtime/llm',
   'POST /runtime/llm/test',
   "POST /songs/:song_id/versions/:version_id/human-acceptances",

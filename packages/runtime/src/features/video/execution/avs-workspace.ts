@@ -121,10 +121,16 @@ export function resolveInsideAvsWorkspace(workspaceDir: string, relpath: string,
   // Check every existing subpath segment via lstatSync so no subpath symlink can escape.
   let probe = baseReal;
   for (const segment of segments) {
-    probe = resolve(probe, segment);
+    if (!segment || segment === "." || segment === ".." || segment.includes("\\") || segment.includes("/") || segment.includes("\0")) {
+      throw new AvsOfflineError("VALIDATION_FAILED", `非法的 AVS 相对路径（${label}）：${relpath}`, "仅允许相对 workspace 的安全 ASCII POSIX 路径（<=260），禁止绝对路径、.. 越界、冒号或 URL。", 422);
+    }
+    const nextProbe = resolve(probe, segment);
+    if (!nextProbe.startsWith(baseReal + sep)) {
+      throw new AvsOfflineError("VALIDATION_FAILED", `AVS ${label}越出 workspace：${relpath}`, "确保所有输入输出文件都在 workspace 目录内部。", 422);
+    }
     let stat;
     try {
-      stat = lstatSync(probe);
+      stat = lstatSync(nextProbe);
     } catch (error) {
       if ((error as NodeJS.ErrnoException)?.code === "ENOENT") break;
       throw new AvsOfflineError("VALIDATION_FAILED", `无法检查 AVS ${label}路径：${relpath}`, "检查目录权限。", 422);
@@ -132,6 +138,7 @@ export function resolveInsideAvsWorkspace(workspaceDir: string, relpath: string,
     if (stat.isSymbolicLink()) {
       throw new AvsOfflineError("VALIDATION_FAILED", `AVS ${label}包含符号链接：${relpath}`, "禁止在 workspace 内使用符号链接。", 422);
     }
+    probe = nextProbe;
   }
 
   if (existsSync(candidate)) {

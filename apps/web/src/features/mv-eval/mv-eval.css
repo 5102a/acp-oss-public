@@ -1,0 +1,25 @@
+.mv-eval { overflow-wrap: anywhere; }
+.mv-eval :is(.ds-stack, .ds-section, .ds-card, .ds-inline, .ds-field) { min-width: 0; }
+.mv-columns {
+  display: grid;
+  gap: var(--c-s-10);
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  align-items: start;
+}
+.mv-columns > * { min-width: 0; }
+.mv-film .ds-player-video { aspect-ratio: 16 / 9; }
+.mv-eval .ds-table { white-space: nowrap; }
+.mv-chart { width: 100%; color: var(--c-text); fill: currentColor; font-size: var(--c-fs-small); }
+.mv-chart [role="button"] { cursor: pointer; }
+.mv-chart [role="button"]:focus-visible { outline: 2px solid var(--c-accent); }
+.mv-break {
+  display: grid;
+  place-items: center;
+  min-height: 42vh;
+  background: var(--c-preview);
+  border-radius: var(--c-r-art);
+}
+.mv-digest { overflow-wrap: anywhere; }
+@media (max-width: 960px) {
+  .mv-columns { grid-template-columns: minmax(0, 1fr); }
+}

@@ -5,6 +5,7 @@ import type { SubjectView } from './api.ts';
 import { Loading } from './design-system/index.ts';
 
 const HomeShell = React.lazy(() => import('./HomeShell.tsx').then(module => ({ default: module.HomeShell })));
+const MvEval = React.lazy(() => import('./features/mv-eval/MvEval.tsx'));
 const StudioApp = React.lazy(() => import('./StudioApp.tsx').then(module => ({ default: module.StudioApp })));
 
 /** The workbench does not load the canvas. Once opened, the studio owns its pending saves for this session. */
@@ -27,7 +28,7 @@ export function App() {
     setSection(next);
   };
   return <LazySuspense resetKey={studio ? "studio" : section} fallback={<Loading block label="正在打开工作区…" />}>
-    {studio ? <StudioApp initialSubject={subject} /> : <HomeShell initialSection={section} onNavigateSection={navigate}
+    {location.pathname.replace(/\/$/, '') === '/mv-eval' ? <MvEval /> : studio ? <StudioApp initialSubject={subject} /> : <HomeShell initialSection={section} onNavigateSection={navigate}
       onEnterProject={id => { localStorage.setItem('acp.currentProject', id); history.pushState({}, '', canvasPath(id)); setStudio(true); }}
       onProjectsChanged={id => { if (id && localStorage.getItem('acp.currentProject') === id) localStorage.removeItem('acp.currentProject'); }}
       onPlaceSubject={value => { setSubject(value); setStudio(true); }} />}

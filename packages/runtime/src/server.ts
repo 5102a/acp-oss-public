@@ -64,6 +64,7 @@ import { SingerCandidateGenerationService } from './assets/singer-candidate-gene
 import { SingerAppearanceGuideService, type SingerAppearanceGuideRunner } from './assets/singer-appearance-guide.ts';
 import { MvPipelineService } from "./features/video/services/mv-pipeline-service.ts";
 import { registerMvPipelineRoutes } from "./features/video/routes/mv-pipeline.ts";
+import { registerMvEvalRoutes } from "./features/mv-eval/routes.ts";
 import { registerRuntimeOpsRoutes } from "./api/routes/runtime-ops.ts";
 import { registerTemplateCaseRoutes } from "./workflows/routes/template-cases.ts";
 import { registerRuntimeProfileRoutes } from "./system/routes/profiles.ts";
@@ -475,6 +476,7 @@ export async function buildServer(
   registerMaterialLibraryRoutes(app, new MaterialLibraryService(svc, assets));
   const mvOptions = { singers, automatic: Boolean(automaticMv) };
   registerMvPipelineRoutes(app, new MvPipelineService(svc, mvOptions), automaticMv);
+  registerMvEvalRoutes(app, svc.getStore().db);
   // The home page board composes the services above; it reads only and decides nothing.
   const boardMv = new MvPipelineService(svc, mvOptions);
   workBoardInvalidation.bind(registerWorkBoardRoutes(app, new WorkBoardService({ runtime: svc, music: new MusicPipelineService(svc), mv: boardMv, singers: singers ?? null,
