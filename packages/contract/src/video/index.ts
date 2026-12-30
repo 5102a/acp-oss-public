@@ -67,3 +67,4 @@ export * from "./mv-outline-lint.ts";
 export * from "./seedance.ts";
 export * from "./mv-eval.ts";
 export type * from "./mv-eval-view.ts";
+export * from "./mv-matrix.ts";

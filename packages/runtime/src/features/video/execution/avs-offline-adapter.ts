@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import { AvsOfflineError, assertSafeAvsWorkspaceRoot, resolveInsideAvsWorkspace, sha256Hex } from "./avs-workspace.ts";
 export { AvsOfflineError, assertSafeAvsWorkspaceRoot, resolveInsideAvsWorkspace, sha256Hex } from "./avs-workspace.ts";
-import { existsSync, readFileSync } from "node:fs";
-import { delimiter, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import {
   AVS_DEFAULT_FPS,
   AVS_EXIT_CODES,
@@ -15,7 +15,9 @@ import {
   type AvsReceiptStatus,
   type GraphNode,
 } from "@acp/contract";
+import type { Store } from "../../../db.ts";
 import { assertAvsZeroPaidAdmission } from "../../../execution/paid-submission-gate.ts";
+import { buildOfflineSubprocessEnv } from "../../../execution/zero-paid-guard.ts";
 
 export interface AvsCliRequest {
   command: string;
@@ -39,6 +41,23 @@ export interface AvsOfflineAdapterOptions {
   timeoutMs?: number;
   executor?: AvsCliExecutor;
   env?: NodeJS.ProcessEnv;
+  store?: Store;
+  /** Enables shared read-only `music-analyze` cache keyed by `(source_audio_sha256, lyrics_sha256, fps)` (default: true). */
+  enableAnalyzeCache?: boolean;
+}
+
+/** Computes the deterministic shared cache key for `music-analyze` from `(source_audio_sha256, lyrics_sha256, fps)`. */
+export function computeMusicAnalyzeCacheKey(input: {
+  sourceAudioSha256: string;
+  lyricsSha256?: string | null;
+  fps: AvsFps;
+}): string {
+  return sha256Hex(JSON.stringify({
+    schema: "avs-music-analyze-cache-v1",
+    source_audio_sha256: input.sourceAudioSha256,
+    lyrics_sha256: input.lyricsSha256 ?? "none",
+    fps: input.fps,
+  }));
 }
 
 function defaultExecutor(request: AvsCliRequest): Promise<AvsCliResult> {
@@ -75,13 +94,7 @@ function defaultExecutor(request: AvsCliRequest): Promise<AvsCliResult> {
 }
 
 function buildCliEnv(baseEnv: NodeJS.ProcessEnv, avsRepoRoot?: string): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...baseEnv };
-  const repoRoot = avsRepoRoot ?? baseEnv.ACP_AVS_REPO_ROOT;
-  if (repoRoot && repoRoot.trim()) {
-    const existing = env.PYTHONPATH?.trim();
-    env.PYTHONPATH = existing ? `${repoRoot.trim()}${delimiter}${existing}` : repoRoot.trim();
-  }
-  return env;
+  return buildOfflineSubprocessEnv(baseEnv, { avsRepoRoot });
 }
 
 function readAndParseJson(filePath: string, label: string): { raw: unknown; text: string; sha256: string } {
@@ -106,6 +119,10 @@ export interface AvsMusicAnalyzeInput {
   fps?: AvsFps;
   outRelpath: string;
   node?: Pick<GraphNode, "id" | "kind" | "params">;
+  /** Optional SQLite store for cross-restart shared read-only `music-analyze` cache persistence. */
+  store?: Store;
+  /** Override adapter-level `enableAnalyzeCache` for this call. */
+  useCache?: boolean;
 }
 
 export interface AvsMusicAnalyzeResult {
@@ -116,6 +133,8 @@ export interface AvsMusicAnalyzeResult {
   timeline_sha256: string;
   cli_stdout: string;
   cli_stderr: string;
+  cache_hit: boolean;
+  cache_key: string;
 }
 
 export interface AvsHybridRenderInput {
@@ -152,6 +171,15 @@ export class AvsOfflineAdapter {
   private readonly timeoutMs: number;
   private readonly executor: AvsCliExecutor;
   private readonly env: NodeJS.ProcessEnv;
+  private readonly store?: Store;
+  private readonly enableAnalyzeCache: boolean;
+  private readonly inFlightAnalyze = new Map<string, Promise<{
+    timeline: MusicTimelineV1;
+    timelineBytes: Buffer;
+    timelineSha256: string;
+    cliStdout: string;
+    cliStderr: string;
+  }>>();
 
   constructor(options: AvsOfflineAdapterOptions = {}) {
     this.env = options.env ?? process.env;
@@ -160,6 +188,145 @@ export class AvsOfflineAdapter {
     if (repoRoot) this.avsRepoRoot = repoRoot;
     this.timeoutMs = options.timeoutMs ?? 600_000;
     this.executor = options.executor ?? defaultExecutor;
+    this.store = options.store;
+    this.enableAnalyzeCache = options.enableAnalyzeCache ?? true;
+  }
+
+  private tryReadCachedTimeline(params: {
+    workspaceReal: string;
+    cacheKey: string;
+    sourceAudioSha256: string;
+    lyricsSha256: string | null;
+    fps: AvsFps;
+    store?: Store;
+  }): { timeline: MusicTimelineV1; timelineBytes: Buffer; timelineSha256: string } | null {
+    const cacheRel = `cache/music-analyze/${params.cacheKey}/timeline.json`;
+    const metaRel = `cache/music-analyze/${params.cacheKey}/meta.json`;
+    const store = params.store ?? this.store;
+
+    const verifyTimelinePayload = (rawBytes: Buffer, expectedTimelineSha: string): { timeline: MusicTimelineV1; timelineBytes: Buffer; timelineSha256: string } | null => {
+      const actualSha = sha256Hex(rawBytes);
+      if (actualSha !== expectedTimelineSha) return null;
+      let parsedRaw: unknown;
+      try { parsedRaw = JSON.parse(rawBytes.toString("utf8")); } catch { return null; }
+      const checked = MusicTimelineV1.safeParse(parsedRaw);
+      if (!checked.success) return null;
+      const timeline = checked.data;
+      if (timeline.timing.fps !== params.fps) return null;
+      if (timeline.audio.source_sha256 !== params.sourceAudioSha256) return null;
+      if ((timeline.lyrics.source_sha256 ?? null) !== params.lyricsSha256) return null;
+      // Verify normalized 48kHz audio exists inside workspace and matches declared digest.
+      try {
+        const normPath = resolveInsideAvsWorkspace(params.workspaceReal, timeline.audio.normalized_relpath, "cached_normalized_audio");
+        if (!existsSync(normPath)) return null;
+        if (sha256Hex(readFileSync(normPath)) !== timeline.audio.normalized_sha256) return null;
+      } catch {
+        return null;
+      }
+      return { timeline, timelineBytes: rawBytes, timelineSha256: actualSha };
+    };
+
+    // 1. Check workspace read-only file cache.
+    try {
+      const cachePath = resolveInsideAvsWorkspace(params.workspaceReal, cacheRel, "analyze_cache");
+      const metaPath = resolveInsideAvsWorkspace(params.workspaceReal, metaRel, "analyze_cache_meta");
+      if (existsSync(cachePath) && existsSync(metaPath)) {
+        const meta = JSON.parse(readFileSync(metaPath, "utf8")) as {
+          cache_key?: string;
+          timeline_sha256?: string;
+          source_audio_sha256?: string;
+          lyrics_sha256?: string | null;
+          fps?: number;
+        };
+        if (
+          meta.cache_key === params.cacheKey
+          && meta.source_audio_sha256 === params.sourceAudioSha256
+          && (meta.lyrics_sha256 ?? null) === params.lyricsSha256
+          && meta.fps === params.fps
+          && typeof meta.timeline_sha256 === "string"
+        ) {
+          const verified = verifyTimelinePayload(readFileSync(cachePath), meta.timeline_sha256);
+          if (verified) return verified;
+        }
+      }
+    } catch {
+      // Fall through to SQLite cache or fresh analysis.
+    }
+
+    // 2. Check persistent SQLite shared cache table if available.
+    if (store?.hasTable("mv_music_analyze_cache")) {
+      const row = store.db.prepare(
+        "SELECT timeline_sha256, timeline_json FROM mv_music_analyze_cache WHERE cache_key=? AND source_audio_sha256=? AND lyrics_sha256=? AND fps=?",
+      ).get(params.cacheKey, params.sourceAudioSha256, params.lyricsSha256 ?? "none", params.fps) as {
+        timeline_sha256: string;
+        timeline_json: string;
+      } | undefined;
+      if (row) {
+        const verified = verifyTimelinePayload(Buffer.from(row.timeline_json, "utf8"), row.timeline_sha256);
+        if (verified) return verified;
+      }
+    }
+    return null;
+  }
+
+  private persistCachedTimeline(params: {
+    workspaceReal: string;
+    cacheKey: string;
+    sourceAudioSha256: string;
+    lyricsSha256: string | null;
+    fps: AvsFps;
+    timeline: MusicTimelineV1;
+    timelineBytes: Buffer;
+    timelineSha256: string;
+    store?: Store;
+  }): void {
+    const cacheRel = `cache/music-analyze/${params.cacheKey}/timeline.json`;
+    const metaRel = `cache/music-analyze/${params.cacheKey}/meta.json`;
+    const cachePath = resolveInsideAvsWorkspace(params.workspaceReal, cacheRel, "analyze_cache");
+    const metaPath = resolveInsideAvsWorkspace(params.workspaceReal, metaRel, "analyze_cache_meta");
+    mkdirSync(dirname(cachePath), { recursive: true });
+    if (!existsSync(cachePath)) {
+      const tmpTimeline = `${cachePath}.${process.pid}.${Date.now()}.tmp`;
+      writeFileSync(tmpTimeline, params.timelineBytes, { mode: 0o444 });
+      renameSync(tmpTimeline, cachePath);
+    }
+    if (!existsSync(metaPath)) {
+      const tmpMeta = `${metaPath}.${process.pid}.${Date.now()}.tmp`;
+      writeFileSync(tmpMeta, JSON.stringify({
+        schema: "avs-music-analyze-cache-v1",
+        cache_key: params.cacheKey,
+        source_audio_sha256: params.sourceAudioSha256,
+        lyrics_sha256: params.lyricsSha256,
+        fps: params.fps,
+        timeline_relpath: cacheRel,
+        timeline_sha256: params.timelineSha256,
+        normalized_relpath: params.timeline.audio.normalized_relpath,
+        normalized_sha256: params.timeline.audio.normalized_sha256,
+        created_at: new Date().toISOString(),
+      }, null, 2) + "\n", { mode: 0o444 });
+      renameSync(tmpMeta, metaPath);
+    }
+    const store = params.store ?? this.store;
+    if (store?.hasTable("mv_music_analyze_cache")) {
+      store.db.prepare(`
+        INSERT OR IGNORE INTO mv_music_analyze_cache (
+          cache_key, source_audio_sha256, lyrics_sha256, fps,
+          timeline_relpath, timeline_sha256, normalized_relpath, normalized_sha256,
+          timeline_json, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        params.cacheKey,
+        params.sourceAudioSha256,
+        params.lyricsSha256 ?? "none",
+        params.fps,
+        cacheRel,
+        params.timelineSha256,
+        params.timeline.audio.normalized_relpath,
+        params.timeline.audio.normalized_sha256,
+        params.timelineBytes.toString("utf8"),
+        new Date().toISOString(),
+      );
+    }
   }
 
   async musicAnalyze(input: AvsMusicAnalyzeInput): Promise<AvsMusicAnalyzeResult> {
@@ -168,45 +335,135 @@ export class AvsOfflineAdapter {
     const node = input.node ?? { id: "avs_music_analyze", kind: "tool", params: { type_id: "tool.avs.music_analyze", render_mode: "code_motion", paid: false } };
     assertAvsZeroPaidAdmission(node);
 
-    resolveInsideAvsWorkspace(workspaceReal, input.audioRelpath, "audio");
-    if (input.lyricsRelpath) resolveInsideAvsWorkspace(workspaceReal, input.lyricsRelpath, "lyrics");
+    const audioPath = resolveInsideAvsWorkspace(workspaceReal, input.audioRelpath, "audio");
+    const lyricsPath = input.lyricsRelpath ? resolveInsideAvsWorkspace(workspaceReal, input.lyricsRelpath, "lyrics") : null;
     const outPath = resolveInsideAvsWorkspace(workspaceReal, input.outRelpath, "out");
+    const useCache = input.useCache ?? this.enableAnalyzeCache;
 
-    const args = [
-      "-B", "-m", "avs", "music-analyze",
-      "--workspace", workspaceReal,
-      "--audio", input.audioRelpath,
-      ...(input.lyricsRelpath ? ["--lyrics", input.lyricsRelpath] : []),
-      "--fps", String(fps),
-      "--out", input.outRelpath,
-    ];
-    const ran = await this.executor({
-      command: this.pythonBin,
-      args,
-      cwd: workspaceReal,
-      env: buildCliEnv(this.env, this.avsRepoRoot),
-      timeoutMs: this.timeoutMs,
-    });
-    if (ran.exitCode !== AVS_EXIT_CODES.ok) {
-      throw new AvsOfflineError(
-        "ADAPTER_UNAVAILABLE",
-        `AVS music-analyze 失败（exit=${ran.exitCode}）：${ran.stderr.trim() || ran.stdout.trim() || "无输出"}`,
-        "检查输入音频/歌词文件与 AVS 运行环境。",
-        502,
-        ran.exitCode,
-      );
-    }
-    const { raw, sha256 } = readAndParseJson(outPath, "music_timeline.v1");
-    const timeline = MusicTimelineV1.parse(raw);
-    return {
-      status: "ok",
-      exit_code: 0,
-      timeline,
-      timeline_relpath: input.outRelpath,
-      timeline_sha256: sha256,
-      cli_stdout: ran.stdout,
-      cli_stderr: ran.stderr,
+    const sourceAudioSha256 = existsSync(audioPath) ? sha256Hex(readFileSync(audioPath)) : null;
+    const lyricsSha256 = lyricsPath && existsSync(lyricsPath) ? sha256Hex(readFileSync(lyricsPath)) : null;
+    const cacheKey = sourceAudioSha256
+      ? computeMusicAnalyzeCacheKey({ sourceAudioSha256, lyricsSha256, fps })
+      : computeMusicAnalyzeCacheKey({ sourceAudioSha256: sha256Hex(input.audioRelpath), lyricsSha256: input.lyricsRelpath ? sha256Hex(input.lyricsRelpath) : null, fps });
+
+    const writeOutIfNeeded = (bytes: Buffer) => {
+      mkdirSync(dirname(outPath), { recursive: true });
+      if (!existsSync(outPath) || sha256Hex(readFileSync(outPath)) !== sha256Hex(bytes)) {
+        writeFileSync(outPath, bytes);
+      }
     };
+
+    if (useCache && sourceAudioSha256) {
+      const cached = this.tryReadCachedTimeline({
+        workspaceReal,
+        cacheKey,
+        sourceAudioSha256,
+        lyricsSha256,
+        fps,
+        store: input.store,
+      });
+      if (cached) {
+        writeOutIfNeeded(cached.timelineBytes);
+        return {
+          status: "ok",
+          exit_code: 0,
+          timeline: cached.timeline,
+          timeline_relpath: input.outRelpath,
+          timeline_sha256: cached.timelineSha256,
+          cli_stdout: "",
+          cli_stderr: "",
+          cache_hit: true,
+          cache_key: cacheKey,
+        };
+      }
+    }
+
+    const flightKey = `${workspaceReal}\0${cacheKey}`;
+    if (useCache && sourceAudioSha256 && this.inFlightAnalyze.has(flightKey)) {
+      const shared = await this.inFlightAnalyze.get(flightKey)!;
+      writeOutIfNeeded(shared.timelineBytes);
+      return {
+        status: "ok",
+        exit_code: 0,
+        timeline: shared.timeline,
+        timeline_relpath: input.outRelpath,
+        timeline_sha256: shared.timelineSha256,
+        cli_stdout: shared.cliStdout,
+        cli_stderr: shared.cliStderr,
+        cache_hit: true,
+        cache_key: cacheKey,
+      };
+    }
+
+    const runFresh = async () => {
+      mkdirSync(dirname(outPath), { recursive: true });
+      const args = [
+        "-B", "-m", "avs", "music-analyze",
+        "--workspace", workspaceReal,
+        "--audio", input.audioRelpath,
+        ...(input.lyricsRelpath ? ["--lyrics", input.lyricsRelpath] : []),
+        "--fps", String(fps),
+        "--out", input.outRelpath,
+      ];
+      const ran = await this.executor({
+        command: this.pythonBin,
+        args,
+        cwd: workspaceReal,
+        env: buildCliEnv(this.env, this.avsRepoRoot),
+        timeoutMs: this.timeoutMs,
+      });
+      if (ran.exitCode !== AVS_EXIT_CODES.ok) {
+        throw new AvsOfflineError(
+          "ADAPTER_UNAVAILABLE",
+          `AVS music-analyze 失败（exit=${ran.exitCode}）：${ran.stderr.trim() || ran.stdout.trim() || "无输出"}`,
+          "检查输入音频/歌词文件与 AVS 运行环境。",
+          502,
+          ran.exitCode,
+        );
+      }
+      const { raw, sha256 } = readAndParseJson(outPath, "music_timeline.v1");
+      const timeline = MusicTimelineV1.parse(raw);
+      const timelineBytes = readFileSync(outPath);
+      if (useCache && sourceAudioSha256 && timeline.audio.source_sha256 === sourceAudioSha256) {
+        this.persistCachedTimeline({
+          workspaceReal,
+          cacheKey,
+          sourceAudioSha256,
+          lyricsSha256,
+          fps,
+          timeline,
+          timelineBytes,
+          timelineSha256: sha256,
+          store: input.store,
+        });
+      }
+      return {
+        timeline,
+        timelineBytes,
+        timelineSha256: sha256,
+        cliStdout: ran.stdout,
+        cliStderr: ran.stderr,
+      };
+    };
+
+    const promise = runFresh();
+    if (useCache && sourceAudioSha256) this.inFlightAnalyze.set(flightKey, promise);
+    try {
+      const done = await promise;
+      return {
+        status: "ok",
+        exit_code: 0,
+        timeline: done.timeline,
+        timeline_relpath: input.outRelpath,
+        timeline_sha256: done.timelineSha256,
+        cli_stdout: done.cliStdout,
+        cli_stderr: done.cliStderr,
+        cache_hit: false,
+        cache_key: cacheKey,
+      };
+    } finally {
+      if (useCache && sourceAudioSha256) this.inFlightAnalyze.delete(flightKey);
+    }
   }
 
   async hybridRender(input: AvsHybridRenderInput): Promise<AvsHybridRenderResult> {

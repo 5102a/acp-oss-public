@@ -135,6 +135,7 @@ import { registerSongReleaseAuthorizationRoutes } from "./music/routes/song-rele
 import { SongReleaseAuthorizationService } from "./music/song-release-authorization-service.ts";
 import { registerSongMVConfirmationRoutes } from "./features/video/routes/song-mv-confirmations.ts";
 import { SongMVConfirmationService } from "./features/video/services/song-mv-confirmation-service.ts";
+import { isZeroPaidMode } from "./execution/zero-paid-guard.ts";
 import { SongMVAttachmentService } from './features/video/services/mv-attachment-service.ts';
 import { registerSongMVAttachmentRoutes } from './features/video/routes/mv-attachments.ts';
 import { SongMVProposalService } from './features/video/services/mv-proposal-service.ts';
@@ -376,7 +377,7 @@ export async function buildServer(
     app.addHook('onListen', async () => { automaticMv.resumeInterrupted(); });
     app.addHook('onClose', () => automaticMv.stop());
   }
-  registerSongMVConfirmationRoutes(app, new SongMVConfirmationService(svc), automaticMv ? record => automaticMv.schedule(record.song_id, record.aspect === '9:16' ? '9x16' : '16x9') : undefined);
+  registerSongMVConfirmationRoutes(app, new SongMVConfirmationService(svc), automaticMv ? record => { if (!isZeroPaidMode()) automaticMv.schedule(record.song_id, record.aspect === '9:16' ? '9x16' : '16x9'); } : undefined);
   registerSongMVAttachmentRoutes(app, services.mvAttachments ?? new SongMVAttachmentService(svc));
   registerSongMVProposalRoutes(app, services.mvProposals ?? new SongMVProposalService(svc));
   registerRuntimeConfigurationRoutes(app, services.runtimeConfiguration ?? new RuntimeConfigurationService(svc, services.sopReworkOperator, services.dramaSop, services.dramaSopExecutions));

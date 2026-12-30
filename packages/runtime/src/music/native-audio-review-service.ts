@@ -16,6 +16,7 @@ import {resolveFrozenSongAudioProof,resolveFrozenSongAudioProofAsync,audioProofS
 import { isDerivedMasterJob } from "./music-derived-master-proof.ts";
 import { PROVIDER_RESPONSE_BLOCKED, providerBlockFromBytes } from "./native-audio-provider-block.ts";
 import { assertRuntimeAcceptingNewWork } from "../runtime-maintenance.ts";
+import { assertZeroPaidAllowed } from "../execution/zero-paid-guard.ts";
 import { assertActiveRuntimeHostOwnership } from "../bootstrap/host-heartbeat.ts";
 import { combineWindowObservations, decodePcm16, encodeFlac16, energyPrefix, pcmSha256, planWindows, sliceFrames, splitWindow, windowId, windowInstructionLine, type SampleWindow } from "./native-audio-windows.ts";
 
@@ -43,6 +44,7 @@ type Row = { review_id: string; project_id: string; song_id: string; version_id:
 export type NativeAudioTransport = (requestFile: string, model: string) => Promise<{ http_status: number; request_id: string | null; raw_body_base64: string }>;
 /** Local dependency/configuration check only: never makes a provider request. */
 export async function assertLocalNativeAudioReady(): Promise<void> {
+  assertZeroPaidAllowed("listening_gateway", "assertLocalNativeAudioReady");
   const cfgPath = process.env.ACP_NATIVE_AUDIO_CONFIG?.trim();
   if (!cfgPath) {
     throw new PlatformError("ADAPTER_UNAVAILABLE", "原音审查运行环境未配置，尚未提交", "请先设置 ACP_NATIVE_AUDIO_CONFIG 指向本地代理配置文件后重试。", 503);
@@ -57,6 +59,7 @@ export async function assertLocalNativeAudioReady(): Promise<void> {
 }
 /** Credentials stay in the already configured private local proxy transport. */
 export const localNativeAudioTransport: NativeAudioTransport = async (requestFile, model) => {
+  assertZeroPaidAllowed("listening_gateway", "localNativeAudioTransport");
   const script = join(dirname(fileURLToPath(import.meta.url)), "../../../../scripts/music-production-native-transport.py");
   const result = await promisify(execFile)(process.env.ACP_NATIVE_AUDIO_PYTHON ?? "python", [script, requestFile, model], { timeout: 190_000, maxBuffer: 12 * 1024 * 1024, windowsHide: true });
   const data = JSON.parse(result.stdout);
@@ -245,6 +248,7 @@ export class NativeAudioReviewService {
   /** A NEW key is refused while the Runtime drains, before any intent is written: an existing key is never refused, the
    *  idempotency key and receipt are unchanged, and nothing is ever resubmitted. */
   async create(songId: string, versionId: string, raw: CreateNativeAudioReview): Promise<NativeAudioReview> {
+    assertZeroPaidAllowed("listening_gateway", "NativeAudioReviewService.create");
     const requested = CreateNativeAudioReview.parse(raw), store = this.runtime.getStore();
     this.ready();
     if (store.db.prepare("SELECT 1 FROM native_audio_reviews WHERE version_id=? AND idempotency_key=?").get(versionId, requested.idempotency_key)) return this.createReview(songId, versionId, requested);

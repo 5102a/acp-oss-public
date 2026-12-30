@@ -2,6 +2,7 @@ import { createReadStream, existsSync, mkdirSync, openSync, readSync, closeSync,
 import { open } from 'node:fs/promises';
 import { join, resolve, relative, isAbsolute } from 'node:path';
 import { createHash } from 'node:crypto';
+import { assertZeroPaidAllowed } from '../execution/zero-paid-guard.ts';
 
 // Explicit, immutable data-only resource. No repository installation, Python
 // imports, service changes, arbitrary URLs or serialized executable checkpoints.
@@ -39,6 +40,7 @@ async function hashFile(file: string): Promise<string> {
   const hash = createHash('sha256'); for await (const bytes of createReadStream(file)) hash.update(bytes); return hash.digest('hex');
 }
 export async function inspectH3ControlCloud(raw: unknown): Promise<Record<string, unknown>> {
+  assertZeroPaidAllowed('cloud_task_submit', 'inspectH3ControlCloud');
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw Error('Explicit cloud catalog request required');
   const input = raw as Record<string,unknown>;
   if (Object.keys(input).sort().join(',') !== 'receipt_dir,region' || input.region !== 'international' || typeof input.receipt_dir !== 'string') throw Error('Only the authorized international H3 catalog is supported');
@@ -51,6 +53,7 @@ export async function inspectH3ControlCloud(raw: unknown): Promise<Record<string
   return {region:'international',node_count:Object.keys(all).length,selected_names:Object.keys(selected),catalog:file,scope:'read-only node definitions and actual selectable resources; no provider task submitted'};
 }
 export async function inspectH3OwnedCloud(raw: unknown): Promise<Record<string, unknown>> {
+  assertZeroPaidAllowed('cloud_task_submit', 'inspectH3OwnedCloud');
   const input=raw as {region?:string;workflow_id?:string;receipt_dir?:string;task_id?:string};
   if (!input || (input.region!=='cn' && input.region!=='international') || !/^\d{19}$/.test(input.workflow_id??'') || typeof input.receipt_dir!=='string' || !['receipt_dir,region,workflow_id','receipt_dir,region,task_id,workflow_id'].includes(Object.keys(input).sort().join(',')) || (input.task_id!==undefined&&!/^\d{19}$/.test(input.task_id))) throw Error('Explicit regional workflow identity and receipt directory required');
   // Read-only authenticated saved-graph inspection. Credentials remain inside
@@ -69,6 +72,7 @@ export async function inspectH3OwnedCloud(raw: unknown): Promise<Record<string, 
   return {region:input.region,workflow_id:input.workflow_id,node_count:Object.keys(prompt).length,saved_api:file,sha256:await hashFile(file),scope:'authenticated saved graph readback; ownership separately established by workspace import'};
 }
 export async function fetchH3ControlResource(raw: unknown): Promise<Record<string, unknown>> {
+  assertZeroPaidAllowed('cloud_task_submit', 'fetchH3ControlResource');
   const input = parseInput(raw), root = realpathSync(input.comfy_root);
   if (!existsSync(join(root, 'main.py')) || !existsSync(join(root, 'comfy_extras', 'nodes_minimax_h3.py'))) throw Error('Not a supported ComfyUI root');
   const slot = realpathSync(join(root, 'models', 'model_patches'));

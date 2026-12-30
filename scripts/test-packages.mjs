@@ -34,6 +34,7 @@ const TESTS = [
   'packages/runtime/tests/mv-eval.test.ts',
   'packages/runtime/tests/avs-offline-e2e.test.ts',
   'packages/runtime/tests/avs-paid-gate-fail-closed.test.ts',
+  'packages/runtime/tests/mv-matrix-zero-paid-e2e.test.ts',
   'packages/runtime/tests/seedance-offline.test.ts',
   'packages/runtime/tests/external-music-import.test.ts',
   'packages/runtime/tests/h3-motion-duration-policy.test.ts',

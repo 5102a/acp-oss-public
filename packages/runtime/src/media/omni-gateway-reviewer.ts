@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {statSync} from 'node:fs';
 import {PlatformError} from '@acp/contract';
+import {assertZeroPaidAllowed} from '../execution/zero-paid-guard.ts';
 import {OMP_VISION_MODEL,OMP_VISION_SELECTOR,defaultOmpOmniOptions,ompOmniTransport,ompVisionImageTransport,readOmpReviewProvider,readOmpVisionProvider} from './omp-omni-transport.ts';
 
 /** OMNI_ALIGN_MODEL is kept only so that receipts and gateway logs of acp-native-av-review-v3 runs (which used a primary reviewer text aligner through this gateway) stay reconcilable; nothing calls it any more. */
@@ -94,6 +95,7 @@ export class OmniGatewayReviewer{
  }
  /** `measured` are the Runtime's own facts about these exact bytes (ffprobe + full decode, taken before any model call); they bind the gateway proof and never depend on the other reviewer. */
  async review(input:{text:string;video:Buffer;materialId:string;measured:OmniMeasuredVideoFacts;references:Array<{sha256:string;mime:string;bytes:Buffer}>},hooks:OmniGatewayHooks):Promise<{value:unknown;proof:any}>{
+  assertZeroPaidAllowed('listening_gateway','OmniGatewayReviewer.review');
   const source_sha256=sha(input.video),measured=input.measured;
   if(!measured||typeof measured!=='object'||!validSha(measured.source_sha256)||!['width','height','frames','audio_sample_rate','audio_channels'].every(k=>Number.isSafeInteger((measured as any)[k])&&(measured as any)[k]>0)||!Number.isFinite(measured.duration_sec)||measured.duration_sec<=0||!Number.isFinite(measured.source_fps)||measured.source_fps<=0||measured.has_audio!==true)fail('OMNI_GATEWAY_MEASURED_FACTS_INVALID');
   if(!input.video.length||typeof input.materialId!=='string'||!input.materialId.trim()||measured.material_id!==input.materialId||measured.source_sha256!==source_sha256)fail('OMNI_GATEWAY_MEASURED_FACTS_MISMATCH');
@@ -112,6 +114,7 @@ export class OmniGatewayReviewer{
  }
  /** Whole-audio review through the same gateway: inline base64 below the limit, otherwise the configured temporary object upload. Blind by construction: only `text` and the audio are sent. */
  async reviewAudio(input:{text:string;audio:Buffer;mime:GatewayOmniAudioMime;materialId:string},hooks:OmniGatewayHooks,opts?:{timeoutMs?:number}):Promise<{value:unknown;proof:GatewayOmniAudioProof;raw_response:string;raw_bytes:Buffer}>{
+  assertZeroPaidAllowed('listening_gateway','OmniGatewayReviewer.reviewAudio');
   const format=typeof input?.mime==='string'&&Object.hasOwn(OMNI_AUDIO_FORMATS,input.mime)?OMNI_AUDIO_FORMATS[input.mime]:undefined;
   if(typeof input?.text!=='string'||!Buffer.isBuffer(input.audio)||!input.audio.length||!format||typeof input.materialId!=='string'||!input.materialId.trim())fail('OMNI_GATEWAY_AUDIO_INPUT_INVALID');
   const timeoutMs=opts?.timeoutMs??OMNI_AUDIO_TIMEOUT_MS;
@@ -134,6 +137,7 @@ export class OmniGatewayReviewer{
   * Blind by construction: only `text` and the media are sent. Payloads go through the configured temporary object upload (largest first) until the inline budget holds. Image upload through the gateway is not verified against the live gateway (no model/gateway calls were allowed when this was written); a gateway that refuses it fails the call before submission.
   */
  async reviewMedia(input:{text:string;items:OmniMediaItem[]},hooks:OmniGatewayHooks,opts?:{timeoutMs?:number}):Promise<{value:unknown;proofs:GatewayOmniMediaProof[];request_sha256:string;response_sha256:string;returned_model:string;raw_response:string;raw_bytes:Buffer}>{
+  assertZeroPaidAllowed('listening_gateway','OmniGatewayReviewer.reviewMedia');
   if(typeof input?.text!=='string'||!input.text.trim()||!Array.isArray(input.items)||input.items.length>OMNI_MEDIA_ITEM_LIMIT)fail('OMNI_GATEWAY_MEDIA_INPUT_INVALID');
   const timeoutMs=opts?.timeoutMs??OMNI_AUDIO_TIMEOUT_MS;
   if(typeof timeoutMs!=='number'||!Number.isFinite(timeoutMs)||timeoutMs<=0)fail('OMNI_GATEWAY_MEDIA_INPUT_INVALID');

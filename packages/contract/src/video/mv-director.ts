@@ -261,6 +261,10 @@ export function buildHybridRenderJobFromTimeline(input: {
   assets?: HybridRenderAssetEntryV1[];
   render_mode?: AvsRenderMode;
   clips?: readonly SeedanceClip[];
+  clip_source_tag?: string;
+  snap_cuts_to_beats?: boolean;
+  crf?: number;
+  audio_bitrate_kbps?: number;
   section_strategies?: Partial<Record<AvsSectionLabel, MvRenderStrategy>>;
   shot_overrides?: Readonly<Record<string, {
     render_strategy?: MvRenderStrategy;
@@ -298,7 +302,7 @@ export function buildHybridRenderJobFromTimeline(input: {
     const startFrame = boundary;
     const last = index === sections.length - 1;
     let endFrame = last ? totalFrames : section.end_frame;
-    if (!last && mode !== "code_motion") {
+    if (!last && (mode !== "code_motion" || input.snap_cuts_to_beats)) {
       const cut = endFrame * 1000 / fps;
       const beat = input.timeline.beats.reduce<number | undefined>((best, b) =>
         best == null || Math.abs(b.time_ms - cut) < Math.abs(best - cut) ? b.time_ms : best, undefined);
@@ -321,7 +325,7 @@ export function buildHybridRenderJobFromTimeline(input: {
       if (!clip) throw new RangeError("缺少本地片段 " + shotId);
       // AVS applies trims after CFR conversion. Leave the end open and allow one frame of rounding loss.
       const availableFrames = clip.fps === fps ? clip.frames : Math.max(0, Math.floor(clip.frames * fps / clip.fps) - 1);
-      assets.push({ kind: "video", asset_id: clip.asset_id, relpath: clip.relpath, sha256: clip.sha256, source_tag: "offline_mock" });
+      assets.push({ kind: "video", asset_id: clip.asset_id, relpath: clip.relpath, sha256: clip.sha256, source_tag: input.clip_source_tag ?? "offline_mock" });
       return {
         shot_id: shotId, kind: "prerendered_clip" as const, asset_id: clip.asset_id,
         timing: { mode: "frames" as const, start_frame: startFrame, end_frame: endFrame },
@@ -410,10 +414,10 @@ export function buildHybridRenderJobFromTimeline(input: {
       color_space: "bt709",
       pixel_format: "yuv420p",
       video_codec: "libx264",
-      crf: 18,
+      crf: input.crf ?? 12,
       audio_codec: "aac",
       audio_sample_rate_hz: AVS_SAMPLE_RATE_HZ,
-      audio_bitrate_kbps: 192,
+      audio_bitrate_kbps: input.audio_bitrate_kbps ?? 256,
       output_relpath: input.final_output_relpath,
       ...(input.clean_output_relpath ? { clean_output_relpath: input.clean_output_relpath } : {}),
       ...(input.preview_thumbnail_relpath ? { preview_thumbnail_relpath: input.preview_thumbnail_relpath } : {}),

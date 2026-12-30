@@ -26,6 +26,7 @@ import { ReleaseEvaluationService } from './release-evaluation-service.ts';
 import type {ReleaseModelRoute} from './release-native-observation.ts';
 import type {RuntimeService} from '../store.ts';
 import type { AttentionContext } from '@acp/contract';
+import { assertZeroPaidAllowed } from "../execution/zero-paid-guard.ts";
 
 export interface DistributionRunOptions extends PublishOptions {
   platforms?: ChannelPlatform[];
@@ -75,6 +76,7 @@ export class DistributionManager {
    * Check login health status across all configured social media channels.
    */
   async checkChannelsHealth(options?: PublishOptions): Promise<Record<ChannelPlatform, ChannelHealthStatus>> {
+    assertZeroPaidAllowed("media_upload_publish", "DistributionManager.checkChannelsHealth");
     return this.publisher.checkAllHealth(options);
   }
 
@@ -101,6 +103,7 @@ export class DistributionManager {
     /** Owning project of the registered media. */
     project_id?: string;
   }, authority: { credential?: string } = {}): Promise<DistributionRun> {
+    assertZeroPaidAllowed("media_upload_publish", "DistributionManager.startDistributionRun");
     const { delivery_id, title, description, tags, cover_image_id, target_aspect_ratio } = params;
     const platforms = [...new Set(params.platforms)];
 

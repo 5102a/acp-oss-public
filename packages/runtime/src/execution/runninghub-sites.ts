@@ -1,5 +1,6 @@
 import { PlatformError } from "@acp/contract";
 import { RunningHubClient } from "@acp/adapter-runninghub";
+import { assertZeroPaidAllowed } from "./zero-paid-guard.ts";
 
 export type RunningHubSite = "cn" | "international" | "legacy";
 export type RunningHubClientResolver = (site: RunningHubSite) => RunningHubClient;
@@ -13,6 +14,7 @@ export function runningHubSite(value: unknown): RunningHubSite {
 }
 
 export function defaultRunningHubClient(site: RunningHubSite): RunningHubClient {
+  assertZeroPaidAllowed("cloud_task_submit", `defaultRunningHubClient(${site})`);
   return site === "legacy" ? new RunningHubClient() : new RunningHubClient({ region: site });
 }
 

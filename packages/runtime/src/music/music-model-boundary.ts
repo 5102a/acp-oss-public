@@ -7,6 +7,7 @@ import type { Store } from '../db.ts';
 import { assertActiveRuntimeHostOwnership } from '../bootstrap/host-heartbeat.ts';
 import { assertSopReviewAgent, buildReviewAdapterOptions, loadSopReviewAgent } from '../bootstrap/sop-review-agent.ts';
 import { assertRuntimeAcceptingNewWork } from '../runtime-maintenance.ts';
+import { assertZeroPaidAllowed } from '../execution/zero-paid-guard.ts';
 import { beginProjectWork } from '../projects/write-guard.ts';
 import { localSecondaryAudioReviewer } from '../media/omni-gateway-reviewer.ts';
 import { SongService } from './song-service.ts';
@@ -37,6 +38,7 @@ export class MusicModelBoundaryService {
   constructor(private readonly runtime: RuntimeService, private readonly options: Options = {}) {}
 
   async listen(raw: unknown): Promise<MusicListeningReviewResult> {
+    assertZeroPaidAllowed('listening_gateway', 'MusicModelBoundaryService.listen');
     const input = MusicListeningReviewRequest.parse(raw), store = this.runtime.getStore();
     const file = store.db.prepare('PRAGMA database_list').all().find(row => row.name === 'main')?.file;
     if (typeof file !== 'string' || !file || store.schemaMode !== 'versioned') fail('听审需要目标 Runtime 的持久版本化数据库');

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { PlatformError } from "@acp/contract";
+import { assertZeroPaidAllowed } from "../execution/zero-paid-guard.ts";
 
 export type CollectedCandidate = {
   id: string;
@@ -33,6 +34,7 @@ export function publicMediaSource(raw: string): { url: URL; source: "wikimedia_c
 }
 
 export async function searchCommons(query: string): Promise<CollectedCandidate[]> {
+  assertZeroPaidAllowed("image_search", "searchCommons");
   const trimmed = query.trim();
   if (!trimmed || trimmed.length > 160) throw new PlatformError("VALIDATION_FAILED", "搜索词须为 1–160 字", "输入明确素材关键词。", 422);
   const url = new URL("https://commons.wikimedia.org/w/api.php");
@@ -57,6 +59,7 @@ export async function searchCommons(query: string): Promise<CollectedCandidate[]
 }
 
 export async function downloadPublicMedia(rawUrl: string): Promise<{ bytes: Buffer; mime: string; sha256: string }> {
+  assertZeroPaidAllowed("media_download", "downloadPublicMedia");
   const { url, source } = publicMediaSource(rawUrl);
   let response: Response;
   try { response = await fetch(url, { signal: AbortSignal.timeout(45_000), redirect: "error", headers: { "user-agent": "ACP-Creative-Platform/0.2 (public-media-import)" } }); }

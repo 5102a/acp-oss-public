@@ -37,7 +37,7 @@
     "rubric_version": "bars.zh.1",
     "pair_version": "ring.1",
     "manifest_id": "mf-07-r2",
-    "manifest_sha256": "bed279680114cac17b672a8788f336f43f7c4a9a8214d94871e0f06c3af6b917",
+    "manifest_sha256": "e70a056336b7aa02beb5356cdae7d6d924d7134fe4e6470e94e580d3358955e7",
     "tool_lock_id": "demo-cpu.1",
     "segment_id": "music-fixture-01@0-30",
     "target_duration_ms": 30000

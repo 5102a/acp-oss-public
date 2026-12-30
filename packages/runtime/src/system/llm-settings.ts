@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { LlmSettings, SaveLlmSettings, PlatformError } from '@acp/contract';
 import type { Store } from '../db.ts';
 import { queueAgentAdapter } from '../execution/generation-queue.ts';
+import { assertZeroPaidAllowed } from '../execution/zero-paid-guard.ts';
 import { RealAnthropicAgentAdapter, type GatewayAgentRoute } from '@acp/adapter-agent-omp';
 
 /** Credentials stay in the Runtime secrets directory; public views never contain them. */
@@ -54,6 +55,7 @@ export class LlmSettingsService {
   }
 
   route(model?: string): GatewayAgentRoute {
+    assertZeroPaidAllowed("llm_gateway", "LlmSettingsService.route", this.env);
     const settings = this.read(), providers = [...settings.providers].sort((a, b) => Number(b.id === settings.default_provider) - Number(a.id === settings.default_provider));
     const provider = model ? providers.find(item => item.models.includes(model)) : providers.find(item => item.id === settings.default_provider);
     if (!provider) throw new PlatformError('ADAPTER_UNAVAILABLE', '未配置所需模型：' + model, '在LLM配置的Provider中登记该精确模型；不会改用默认模型。', 503);
@@ -61,11 +63,13 @@ export class LlmSettingsService {
   }
 
   adapter(maxTokens = 32768): RealAnthropicAgentAdapter {
+    assertZeroPaidAllowed("llm_gateway", "LlmSettingsService.adapter", this.env);
     const adapter = new RealAnthropicAgentAdapter({ ...this.route(), maxTokens, fetchImpl: this.fetchImpl, resolveRoute: () => this.route() });
     return this.store ? queueAgentAdapter(adapter, this.store) : adapter;
   }
 
   async test() {
+    assertZeroPaidAllowed("llm_gateway", "LlmSettingsService.test", this.env);
     // Snapshot this test so a concurrent settings save cannot change its target mid-request.
     const route = this.route(), adapter = new RealAnthropicAgentAdapter({ ...route, maxTokens: 2048, fetchImpl: this.fetchImpl });
     if (this.store) queueAgentAdapter(adapter, this.store);

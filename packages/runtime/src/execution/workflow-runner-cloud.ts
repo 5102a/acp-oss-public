@@ -12,6 +12,7 @@ import { expectedMaterialType, materialMimeMatches, type NodeOutputs, type PortM
 import { ProviderTaskReceipts } from "./provider-task-receipts.ts";
 import { cloudQueueFor, cloudQueueRegion } from './cloud-execution-queue.ts';
 import { holdLiveCreate, isPaidGateDenial, paidGateFor } from "./paid-submission-gate.ts";
+import { assertZeroPaidAllowed } from "./zero-paid-guard.ts";
 import { holdFirstPaidCreateWhileDraining } from "../runtime-maintenance.ts";
 import { preserveRunningHubLiteralSeeds } from "../runninghub-fixed-seeds.ts";
 import type { VideoStageSubmissionHook } from "../features/video/execution/video-stage-runtime-hook.ts";
@@ -168,6 +169,7 @@ export class RunningHubWorkflowRunner {
   }
 
   async run(projectId: string, node: GraphNode, inputs: Record<string, PortMaterial>, runId: string, observationOptions?: { waitForDeferredObservation?: true }): Promise<NodeOutputs> {
+    assertZeroPaidAllowed("cloud_task_submit", `RunningHubWorkflowRunner.run(${node.id})`);
     const boundary={eligible:false,beginAttempted:false,queueAcquired:false,phase:'preflight_validation' as RunningHubPreProviderProof['phase']};
     try{return await this.runFresh(projectId,node,inputs,runId,observationOptions,boundary);}catch(error){
       if(observationOptions?.waitForDeferredObservation&&boundary.eligible&&!boundary.beginAttempted&&!this.receipts.get(runId)){
