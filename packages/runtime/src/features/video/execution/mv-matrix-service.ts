@@ -980,6 +980,19 @@ export function buildMvEvalBundleForVariant(input: {
     );
   }
 
+  const effectiveSynthetic = input.synthetic || input.clipSourceKind === "synthetic_mock_clip";
+  if (
+    input.evalMode === "C" &&
+    input.clipSourceKind !== "local_licensed_clip" &&
+    input.clipSourceKind !== "synthetic_mock_clip"
+  ) {
+    throw new PlatformError(
+      "VALIDATION_FAILED",
+      "C1_offline_hybrid 缺少明确的 clipSourceKind 血缘标记，拒绝误标为 synthetic_mock_clip",
+      "仅在绑定经核验的 local_licensed_clip 或显式执行 seedance_mock 生成 synthetic_mock_clip 后构建评测包。",
+      422,
+    );
+  }
   const { beats, lyricLines } = deriveSharedCohortBeatsAndLyrics(input.timeline, input.fps);
   const fps = input.fps;
   const clipTag = input.clipSourceKind === "local_licensed_clip"
@@ -1102,18 +1115,28 @@ export function buildMvEvalBundleForVariant(input: {
   const lyricPosition = !input.job.lyrics_overlay || input.job.lyrics_overlay.mode === "none" ? undefined : input.job.lyrics_overlay.position;
   const protectedBox = protectedBoxForLyricPosition(lyricPosition);
 
-  // Use real extracted sync anchors (>= 80% coverage, gaps <= 5s) when provided; otherwise build valid fallback anchors for unit tests.
-  const syncAnchors: MvEvalBundleV1["sync_anchors"] = (input.syncAnchors && input.syncAnchors.length >= 3)
-    ? input.syncAnchors
-    : [1, 5, 9, 13, 17, 21, 25, 29].map((sec, idx) => ({
-        id: `anchor-${idx + 1}`,
-        window_start_ms: Math.min(28999, Math.max(0, sec * 1000 - 500)),
-        window_end_ms: Math.min(28999, Math.max(0, sec * 1000 - 500)) + 1000,
-        video_time: `${sec}/1`,
-        frame: Math.min(fps * 30 - 1, sec * fps),
-        marker_box: [64, 64, 128, 128] as [number, number, number, number],
-        marker_rgb: [128, 128, 128] as [number, number, number],
-      }));
+  // Never backfill fake gray sync anchor boxes for non-synthetic 30s bundles missing real frame evidence.
+  let syncAnchors: MvEvalBundleV1["sync_anchors"];
+  if (input.syncAnchors && input.syncAnchors.length >= 3) {
+    syncAnchors = input.syncAnchors;
+  } else if (!effectiveSynthetic && input.timeline.audio.duration_ms === 30000) {
+    throw new PlatformError(
+      "VALIDATION_FAILED",
+      "非合成 30s 变体缺少足够的有效真实 sync_anchors 视觉证据，拒绝回填伪造固定灰色锚点框",
+      "确保渲染画面包含可检测的真实帧变化锚点，或诚实挂起走缺证处置。",
+      422,
+    );
+  } else {
+    syncAnchors = [1, 5, 9, 13, 17, 21, 25, 29].map((sec, idx) => ({
+      id: `anchor-${idx + 1}`,
+      window_start_ms: Math.min(28999, Math.max(0, sec * 1000 - 500)),
+      window_end_ms: Math.min(28999, Math.max(0, sec * 1000 - 500)) + 1000,
+      video_time: `${sec}/1`,
+      frame: Math.min(fps * 30 - 1, sec * fps),
+      marker_box: [64, 64, 128, 128] as [number, number, number, number],
+      marker_rgb: [128, 128, 128] as [number, number, number],
+    }));
+  }
 
   const lyricsLayouts = input.job.lyrics_overlay && input.job.lyrics_overlay.mode !== "none" && lyricLines.length > 0
     ? (input.lyricsLayouts ?? defaultSafeLyricLayoutsForLines(lyricLines, fps, lyricPosition))
@@ -1145,7 +1168,7 @@ export function buildMvEvalBundleForVariant(input: {
 
   const draft = {
     schema_version: "mv_eval_bundle.v1" as const,
-    synthetic: input.synthetic,
+    synthetic: effectiveSynthetic,
     task: {
       id: input.taskId,
       batch_id: input.blindBatchId,
@@ -1336,6 +1359,61 @@ export class MvMatrixService {
     const syntheticEval = input.syntheticEval ?? false;
 
     return withZeroPaidMode(async () => {
+      // Pre-flight variant plan validation BEFORE creating/updating batch state or running music-analyze.
+      const plans: MvMatrixVariantPlanInput[] = (input.variants && input.variants.length > 0)
+        ? [...input.variants]
+        : MV_MATRIX_DEFAULT_PRESETS.map(preset_id => ({ preset_id, delivery_aspect: "16:9" as const }));
+
+      const seenPlanKeys = new Set<string>();
+      const normalizedPlans: Array<{
+        plan: MvMatrixVariantPlanInput;
+        preset: (typeof MV_MATRIX_PRESETS)[MvMatrixPresetId];
+        deliveryAspect: MvMatrixDeliveryAspect;
+        deliverySpec: MvMatrixDeliverySpec;
+        variantKey: string;
+        isMockC1: boolean;
+      }> = [];
+      for (const plan of plans) {
+        const preset = MV_MATRIX_PRESETS[MvMatrixPresetId.parse(plan.preset_id)];
+        const deliveryAspect = MvMatrixDeliveryAspect.parse(plan.delivery_aspect ?? "16:9");
+        const deliverySpec = resolveMvMatrixDeliverySpec(deliveryAspect);
+        const rawKey = plan.variant_key ?? `${preset.variant_key}_${deliverySpec.profile_code.toLowerCase()}`;
+        const variantKey = sanitizeSafeToken(rawKey, 48);
+        if (seenPlanKeys.has(variantKey)) {
+          throw new PlatformError("VALIDATION_FAILED", `同一批次内存在重复变体键：${variantKey}`, "为每个变体指定唯一 variant_key。", 422);
+        }
+        seenPlanKeys.add(variantKey);
+
+        let isMockC1 = false;
+        if (preset.render_mode === "hybrid_composite") {
+          const hasLicensedClips = Boolean(plan.licensed_clips && plan.licensed_clips.length > 0);
+          const allowMock = plan.allow_synthetic_mock_clips === true || input.allowSyntheticMockClips === true;
+          if (!hasLicensedClips && !allowMock) {
+            throw new PlatformError(
+              "VALIDATION_FAILED",
+              "C1_offline_hybrid 未提供经核验的本地授权视频片段（licensed_clips），且未显式允许模拟夹具（allowSyntheticMockClips=true）",
+              "优先传入已核验的 licensed_clips（zero testsrc2 mock），仅在离线测试时显式传入 allowSyntheticMockClips=true。",
+              422,
+            );
+          }
+          if (hasLicensedClips && plan.hybrid_clip_shot_ids && plan.hybrid_clip_shot_ids.length > 0) {
+            const suppliedShots = new Set(plan.licensed_clips!.map(c => c.shot_id));
+            for (const shotId of plan.hybrid_clip_shot_ids) {
+              if (!suppliedShots.has(shotId)) {
+                throw new PlatformError(
+                  "VALIDATION_FAILED",
+                  `C1_offline_hybrid 缺少镜头 ${shotId} 的本地授权视频片段`,
+                  "提供覆盖全部混搭镜头的 licensed_clips，或显式设置 allowSyntheticMockClips=true。",
+                  422,
+                );
+              }
+            }
+          }
+          isMockC1 = !hasLicensedClips && allowMock;
+        }
+        normalizedPlans.push({ plan, preset, deliveryAspect, deliverySpec, variantKey, isMockC1 });
+      }
+
       const songs = new SongService(this.runtime);
       const song = songs.get(input.songId);
       const version = songs.getVersion(input.songId, input.versionId);
@@ -1448,30 +1526,17 @@ export class MvMatrixService {
         batchId,
       );
 
-      // Prepare variant plan list (default: B1 + B2 + B3 + C1 differentiated matrix).
-      const plans: MvMatrixVariantPlanInput[] = (input.variants && input.variants.length > 0)
-        ? [...input.variants]
-        : MV_MATRIX_DEFAULT_PRESETS.map(preset_id => ({ preset_id, delivery_aspect: "16:9" as const }));
-
-      const seenVariantKeys = new Set<string>();
+      // Materialize variant records using the pre-flight-validated plan list.
       const seenDirectionIds = new Set<string>();
       const preparedVariants: Array<{
         plan: MvMatrixVariantPlanInput;
         record: MvMatrixVariantRecord;
+        isMockC1: boolean;
       }> = [];
 
       this.store.transaction(() => {
-        for (let idx = 0; idx < plans.length; idx++) {
-          const plan = plans[idx]!;
-          const preset = MV_MATRIX_PRESETS[MvMatrixPresetId.parse(plan.preset_id)];
-          const deliveryAspect = MvMatrixDeliveryAspect.parse(plan.delivery_aspect ?? "16:9");
-          const deliverySpec = resolveMvMatrixDeliverySpec(deliveryAspect);
-          const rawKey = plan.variant_key ?? `${preset.variant_key}_${deliverySpec.profile_code.toLowerCase()}`;
-          const variantKey = sanitizeSafeToken(rawKey, 48);
-          if (seenVariantKeys.has(variantKey)) {
-            throw new PlatformError("VALIDATION_FAILED", `同一批次内存在重复变体键：${variantKey}`, "为每个变体指定唯一 variant_key。", 422);
-          }
-          seenVariantKeys.add(variantKey);
+        for (const item of normalizedPlans) {
+          const { plan, preset, deliverySpec, variantKey, isMockC1 } = item;
 
           let directionId = preset.direction_id;
           if (seenDirectionIds.has(directionId)) {
@@ -1484,7 +1549,7 @@ export class MvMatrixService {
           ).get(batchId, variantKey) as Record<string, unknown> | undefined;
 
           if (existingRow) {
-            preparedVariants.push({ plan, record: parseVariantRow(existingRow) });
+            preparedVariants.push({ plan, record: parseVariantRow(existingRow), isMockC1 });
             continue;
           }
 
@@ -1524,22 +1589,36 @@ export class MvMatrixService {
             ts,
             ts,
           );
-          preparedVariants.push({ plan, record: this.getVariant(variantId)! });
+          preparedVariants.push({ plan, record: this.getVariant(variantId)!, isMockC1 });
         }
       });
 
       const evalSegmentId = input.evalSegmentId ?? `${sanitizeSafeToken(input.songId, 32)}_${sanitizeSafeToken(input.versionId, 32)}@0-30`;
-      const landscapeBatchVariants = preparedVariants.filter(({ record }) => record.delivery_aspect === "16:9").length;
+      // Keep explicit synthetic mock C1 out of real `synthetic: false` mv-eval comparison cohorts.
+      const landscapePrepared = preparedVariants.filter(({ record }) => record.delivery_aspect === "16:9");
+      const realLandscapeCount = landscapePrepared.filter(({ isMockC1 }) => !(syntheticEval || isMockC1)).length;
+      const syntheticLandscapeCount = landscapePrepared.length - realLandscapeCount;
+      const syntheticBlindBatchId = effectiveBlindBatchId && realLandscapeCount > 0 && syntheticLandscapeCount > 0
+        ? `${effectiveBlindBatchId.slice(0, 52)}_syn`
+        : effectiveBlindBatchId;
 
       // W1-P2 + W1-P3: Dispatch all variants concurrently under shared global max 2 / per-song <= 2 scheduler.
       // Use allSettled so one variant error can never leave the batch permanently stuck in `running`.
       const settled = await Promise.allSettled(
-        preparedVariants.map(({ plan, record }) =>
-          this.runVariantLifecycle({
+        preparedVariants.map(({ plan, record, isMockC1 }) => {
+          const isLandscape = record.delivery_aspect === "16:9";
+          const variantSyntheticEval = syntheticEval || isMockC1;
+          const cohortBlindBatchId = !isLandscape
+            ? null
+            : variantSyntheticEval
+              ? syntheticBlindBatchId
+              : effectiveBlindBatchId;
+          const cohortSize = variantSyntheticEval ? syntheticLandscapeCount : realLandscapeCount;
+          return this.runVariantLifecycle({
             batchId: batchId!,
-            blindBatchId: record.delivery_aspect === "16:9" ? effectiveBlindBatchId : null,
+            blindBatchId: cohortBlindBatchId,
             evalSegmentId,
-            landscapeBatchSize: Math.max(1, landscapeBatchVariants),
+            landscapeBatchSize: Math.max(1, cohortSize),
             plan,
             variant: record,
             sourceAudioRelpath: input.sourceAudioRelpath,
@@ -1550,12 +1629,12 @@ export class MvMatrixService {
             fps,
             maxRevisions,
             runEval,
-            syntheticEval,
+            syntheticEval: variantSyntheticEval,
             verifyMedia,
             allowSyntheticMockClips: input.allowSyntheticMockClips ?? false,
             ...(input.env ? { env: input.env } : {}),
-          }),
-        ),
+          });
+        }),
       );
       const finalVariants: MvMatrixVariantRecord[] = settled.map((item, idx) => {
         if (item.status === "fulfilled") return item.value;
@@ -1621,10 +1700,8 @@ export class MvMatrixService {
     let evalAttempt = 0;
     let priorSampleId: string | null = null;
     let priorEfficiencyAttempts: MvEvalRecordV1["efficiency"]["attempts"] = [];
-    let clipSourceKind: MvMatrixClipSourceKind | null =
-      preset.render_mode === "hybrid_composite"
-        ? (plan.licensed_clips && plan.licensed_clips.length > 0 ? "local_licensed_clip" : "synthetic_mock_clip")
-        : null;
+    // Only set clipSourceKind once licensed clips are verified or seedance_mock actually runs.
+    let clipSourceKind: MvMatrixClipSourceKind | null = null;
 
     for (let rev = 1; rev <= ctx.maxRevisions; rev++) {
       const revDir = prepareVariantRevisionWorkspace({
@@ -1692,7 +1769,6 @@ export class MvMatrixService {
             if (preset.render_mode === "hybrid_composite") {
               const clipShotIds = resolveHybridCompositeClipShotIds(activeTimeline, plan.hybrid_clip_shot_ids);
               if (plan.licensed_clips && plan.licensed_clips.length > 0) {
-                usedClipKind = "local_licensed_clip";
                 const licensedByShot = new Map(plan.licensed_clips.map(c => [c.shot_id, c]));
                 for (const shotId of clipShotIds) {
                   const clip = licensedByShot.get(shotId);
@@ -1714,8 +1790,8 @@ export class MvMatrixService {
                   }
                   clips.push(clip);
                 }
+                usedClipKind = "local_licensed_clip";
               } else if (plan.allow_synthetic_mock_clips === true || ctx.allowSyntheticMockClips) {
-                usedClipKind = "synthetic_mock_clip";
                 const runTag = sanitizeSafeToken(`${ctx.batchId.slice(-10)}_${variant.variant_key}_r${rev}`, 60);
                 const seedance = new SeedanceAdapter({
                   runtime: this.runtime,
@@ -1747,6 +1823,7 @@ export class MvMatrixService {
                     transport: "offline_mock",
                     paid: false,
                   });
+                  usedClipKind = "synthetic_mock_clip";
                   await seedance.poll(submitted.task_id);
                   const clip = await seedance.fetch(submitted.task_id);
                   clips.push(clip);
@@ -2018,7 +2095,8 @@ export class MvMatrixService {
         }
       }
 
-      // W1-P3: Direct Stage 1 `mv-eval` registration + QC evaluation under shared concurrency slot (P1-1)
+      // W1-P3: Keep full-video FFmpeg decode scan, bundle build, and Stage 1 `mv-eval` inside a SINGLE
+      // shared scheduler slot (P1-1: global <= 2, per-song <= 2, zero nested re-entrancy deadlock),
       // wrapped in try/catch (P1-2) so exit 1 / exceptions close cleanly without breaking lineage.
       let evalRecord: MvEvalRecordV1;
       const sampleId = `${ctx.batchId}_${variant.variant_key}_r${rev}`;
@@ -2027,48 +2105,58 @@ export class MvMatrixService {
         const evalSeed = (deterministicIntSeed(`${ctx.batchId}:${variant.variant_key}:eval`) + (rework?.seed_offset ?? 0)) % 2147483647;
         const finalAbsPath = resolveInsideAvsWorkspace(this.workspaceRoot, revDir.finalOutputRelpath);
         const cleanAbsPath = cleanMv ? resolveInsideAvsWorkspace(this.workspaceRoot, revDir.cleanOutputRelpath) : null;
-        const extractedVisual = await extractRealMvEvalVisualEvidence({
-          finalAbsPath,
-          cleanAbsPath,
-          fps,
-          durationMs: activeTimeline.audio.duration_ms,
-          timeline: activeTimeline,
-          lyricPosition: !job.lyrics_overlay || job.lyrics_overlay.mode === "none" ? undefined : job.lyrics_overlay.position,
-          env: ctx.env,
-        });
+        const effectiveSynthetic = ctx.syntheticEval || clipSourceKind === "synthetic_mock_clip";
 
-        const bundle = buildMvEvalBundleForVariant({
-          batchId: ctx.batchId,
-          blindBatchId: activeBlindBatchId!,
-          segmentId: ctx.evalSegmentId,
-          toolLockId: this.toolLockId,
-          synthetic: ctx.syntheticEval,
-          taskId: activeEvalTaskId,
-          sampleId,
-          priorSampleId,
-          attempt: evalAttempt,
-          directionId: variant.direction_id,
-          directionLabel: variant.direction_label,
-          evalMode: preset.eval_mode,
-          presetId: variant.preset_id,
-          seed: evalSeed,
-          fps,
-          timeline: activeTimeline,
-          job,
-          finalVideoSha256: finalMv.sha256,
-          cleanVideoRelpath: cleanMv ? revDir.cleanOutputRelpath : revDir.finalOutputRelpath,
-          cleanVideoSha256: cleanMv ? cleanMv.sha256 : finalMv.sha256,
-          clipSourceKind,
-          syncAnchors: extractedVisual.syncAnchors,
-          lyricsLayouts: extractedVisual.lyricsLayouts,
-          priorEfficiencyAttempts,
-          renderWallSec,
-        });
-
-        evalRecord = await this.scheduler.schedule(
+        const evalOutcome = await this.scheduler.schedule(
           variant.song_id,
           `${ctx.batchId}:${variant.variant_key}:eval-r${rev}`,
           async () => {
+            const extractedVisual = await extractRealMvEvalVisualEvidence({
+              finalAbsPath,
+              cleanAbsPath,
+              fps,
+              durationMs: activeTimeline.audio.duration_ms,
+              timeline: activeTimeline,
+              lyricPosition: !job.lyrics_overlay || job.lyrics_overlay.mode === "none" ? undefined : job.lyrics_overlay.position,
+              env: ctx.env,
+            });
+
+            if (
+              activeTimeline.audio.duration_ms === 30000 &&
+              !effectiveSynthetic &&
+              (!extractedVisual.syncAnchors || extractedVisual.syncAnchors.length < 3)
+            ) {
+              return { kind: "hold_missing_evidence" as const };
+            }
+
+            const bundle = buildMvEvalBundleForVariant({
+              batchId: ctx.batchId,
+              blindBatchId: activeBlindBatchId!,
+              segmentId: ctx.evalSegmentId,
+              toolLockId: this.toolLockId,
+              synthetic: effectiveSynthetic,
+              taskId: activeEvalTaskId,
+              sampleId,
+              priorSampleId,
+              attempt: evalAttempt,
+              directionId: variant.direction_id,
+              directionLabel: variant.direction_label,
+              evalMode: preset.eval_mode,
+              presetId: variant.preset_id,
+              seed: evalSeed,
+              fps,
+              timeline: activeTimeline,
+              job,
+              finalVideoSha256: finalMv.sha256,
+              cleanVideoRelpath: cleanMv ? revDir.cleanOutputRelpath : revDir.finalOutputRelpath,
+              cleanVideoSha256: cleanMv ? cleanMv.sha256 : finalMv.sha256,
+              clipSourceKind,
+              syncAnchors: extractedVisual.syncAnchors,
+              lyricsLayouts: extractedVisual.lyricsLayouts,
+              priorEfficiencyAttempts,
+              renderWallSec,
+            });
+
             await this.ledger.write("register_sample", {
               event_id: `mvm-reg-${sampleId}-${randomUUID().slice(0, 8)}`,
               payload: {
@@ -2089,9 +2177,60 @@ export class MvMatrixService {
             if (!loaded) {
               throw new PlatformError("GRAPH_CONFLICT", `mv-eval 回执提交后未找到样本记录：${sampleId}`, "检查 mv-eval 账本一致性。", 409);
             }
-            return loaded;
+            return { kind: "evaluated" as const, record: loaded };
           },
         );
+
+        if (evalOutcome.kind === "hold_missing_evidence") {
+          const holdDiag = "无法从真实 30s 视频帧采集到足够有效 sync_anchors（>= 3），已诚实走缺证挂起（未回填伪造固定灰色锚点框）";
+          const entry: MvMatrixRevisionHistoryEntry = {
+            revision: rev,
+            work_dir_relpath: revDir.relDir,
+            job_relpath: revDir.jobRelpath,
+            job_sha256: jobSha256,
+            receipt_relpath: revDir.receiptRelpath,
+            receipt_sha256: ingestRes.receipt_sha256,
+            receipt_status: ingestRes.status,
+            rework_shots: ingestRes.rework_shots,
+            final_mv_material_id: finalMv.material.material_id,
+            final_mv_sha256: finalMv.sha256,
+            eval_channel: evalChannel,
+            clip_source_kind: clipSourceKind,
+            eval_sample_id: null,
+            eval_record_id: null,
+            eval_l0_result: "pending",
+            eval_l0_action: "hold",
+            eval_error: holdDiag,
+            loudness_normalized: loudnessNormalizedInfo,
+            failed_checks_count: 0,
+            open_events_count: 0,
+            eval_offline_score: null,
+            rework_actions: rework?.applied_actions ?? [],
+            recorded_at: new Date().toISOString(),
+          };
+          history.push(entry);
+          this.persistVariantRevision(variant.variant_id, {
+            status: "stopped_early",
+            revision: rev,
+            work_dir_relpath: revDir.relDir,
+            job_relpath: revDir.jobRelpath,
+            job_sha256: jobSha256,
+            receipt_relpath: revDir.receiptRelpath,
+            receipt_sha256: ingestRes.receipt_sha256,
+            final_mv_material_id: finalMv.material.material_id,
+            final_mv_sha256: finalMv.sha256,
+            clean_mv_material_id: cleanMv?.material.material_id ?? null,
+            clean_mv_sha256: cleanMv?.sha256 ?? null,
+            cover_material_id: coverImg?.material.material_id ?? null,
+            cover_sha256: coverImg?.sha256 ?? null,
+            eval_l0_result: "pending",
+            eval_l0_action: "hold",
+            stop_reason: "missing_sync_anchors_hold",
+            history,
+          });
+          break;
+        }
+        evalRecord = evalOutcome.record;
       } catch (error) {
         const diag = redactAndTruncateDiagnostic(error instanceof Error ? error.message : String(error), 400);
         const entry: MvMatrixRevisionHistoryEntry = {

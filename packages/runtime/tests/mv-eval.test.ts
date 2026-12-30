@@ -678,14 +678,20 @@ test("MV CLI reads receipts over 1 MiB through exactly 4 MiB and refuses the nex
   assert.equal(h.db.prepare("SELECT COUNT(*) AS n FROM mv_eval_qc").get()!.n, 2);
 });
 
-test("MV CLI exit 1 rejects even an existing pass file without appending a receipt", async t => {
+test("MV CLI exit 1 rejects even an existing pass file without appending a receipt and redacts Authorization Basic/Bearer payloads", async t => {
   const f = fixture();
   const h = await harness(t, async ({ args }) => {
     writeFileSync(join(args[5]!, args[11]!), JSON.stringify(f.r));
-    return { exitCode: 1, stdout: "", stderr: "" };
+    return {
+      exitCode: 1,
+      stdout: "",
+      stderr: "auth failed Authorization: Basic dXNlcjpzZWNyZXQ= Basic c2VjcmV0X3Rva2Vu",
+    };
   });
   await h.register(f);
-  await h.post("submit_qc_receipt", { sample_id: f.r.task.sample_id, run: true }, 502);
+  const err = await h.post("submit_qc_receipt", { sample_id: f.r.task.sample_id, run: true }, 502);
+  assert.equal(err.message.includes("dXNlcjpzZWNyZXQ="), false, "Basic auth payload must be redacted from error.message");
+  assert.equal(err.message.includes("c2VjcmV0X3Rva2Vu"), false, "standalone Basic payload must be redacted from error.message");
   assert.equal(h.db.prepare("SELECT COUNT(*) AS n FROM mv_eval_qc").get()!.n, 0);
   assert.equal((await h.get()).stage, "waiting");
 });

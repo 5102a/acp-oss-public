@@ -347,8 +347,14 @@ export interface RegisterLocalLicensedAudioInput {
   require48kHz?: boolean;
   engine?: string;
   provider?: string;
+  source?: string;
   license?: string;
   licenseNote?: string;
+  license_note?: string;
+  model?: string;
+  modelId?: string;
+  model_id?: string;
+  origin?: string;
   env?: NodeJS.ProcessEnv;
   lyrics?: {
     format: ExternalLyricFormat;
@@ -399,11 +405,18 @@ export interface RegisteredLocalAudioVersion {
 export async function registerLocalLicensedAudioVersion(
   input: RegisterLocalLicensedAudioInput,
 ): Promise<RegisteredLocalAudioVersion> {
+  const effectiveLicenseNote = input.licenseNote ?? input.license_note;
   assertZeroPaidMusicSourceAllowed({
     engine: input.engine ?? "local_licensed_master",
     provider: input.provider,
+    source: input.source,
     license: input.license ?? "licensed_local",
-    license_note: input.licenseNote,
+    license_note: input.license_note,
+    licenseNote: input.licenseNote,
+    model: input.model,
+    model_id: input.model_id,
+    modelId: input.modelId,
+    origin: input.origin,
   });
 
   const audioAbs = resolveInsideAvsWorkspace(input.workspaceDir, input.audioRelpath, "audio");
@@ -489,7 +502,7 @@ export async function registerLocalLicensedAudioVersion(
           aligned_audio_sha256: audioSha,
         },
     lip_sync_mode: lipSyncMode,
-    ...(input.licenseNote ? { license_note: input.licenseNote } : {}),
+    ...(effectiveLicenseNote ? { license_note: effectiveLicenseNote } : {}),
   });
 
   const audioMaterial = input.runtime.registerMaterial({
@@ -642,7 +655,7 @@ export async function registerLocalLicensedAudioVersion(
     usage: {
       subject: { kind: "creator", identity: input.artist ?? "local-offline-creator" },
       purpose: "editorial",
-      description: input.licenseNote ?? "本地合法授权成品歌/48kHz合成母带（零付费离线MV矩阵）",
+      description: effectiveLicenseNote ?? "本地合法授权成品歌/48kHz合成母带（零付费离线MV矩阵）",
     },
     notes: `zero-paid local audio registration (${format}, ${stream.sample_rate}Hz, ${durationMs}ms)`,
   }));

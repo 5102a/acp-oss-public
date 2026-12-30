@@ -103,10 +103,8 @@ export function assertZeroPaidAllowed(
 
 function normalizeMusicSourceToken(value: string): { spaced: string; compact: string } {
   const spaced = value
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
     .toLowerCase()
-    .replace(/[_\-./\\:]+/g, " ")
-    .replace(/\s+/g, " ")
+    .replace(/[_\-./\\:()[\]{},;|"'\s]+/g, " ")
     .trim();
   return { spaced, compact: spaced.replace(/\s+/g, "") };
 }
@@ -116,12 +114,12 @@ const NON_COMMERCIAL_OR_CLOUD_MUSIC_RULES: ReadonlyArray<{
   spaced?: RegExp;
   compact?: RegExp;
 }> = [
-  { token: "yue", spaced: /\byue(?:\s*\d+)?\b/, compact: /^yue\d*/ },
+  { token: "yue", spaced: /\byue(?:\s*\d+)?\b/, compact: /yue\d*/ },
   { token: "musicgen", spaced: /\bmusic\s*gen(?:[a-z0-9]*)?\b/, compact: /musicgen/ },
   { token: "audiocraft", spaced: /\baudio\s*craft\b/, compact: /audiocraft/ },
-  { token: "cc-by-nc", spaced: /\bcc\s*by\s*nc\b|\bnon\s*commercial\b|\bnc\s*(?:4(?:\s*0)?|3(?:\s*0)?|sa|nd)?\b/, compact: /ccbync|noncommercial/ },
+  { token: "cc-by-nc", spaced: /\bcc\s*by\s*nc\b|\bnon\s*commercial\b|\bnc\s*(?:4(?:\s*0)?|3(?:\s*0)?|sa|nd)?\b/, compact: /ccbync|noncommercial|nc(?:40|30|sa|nd)/ },
   { token: "suno", spaced: /\bsuno(?:v?\d+)?\b/, compact: /suno/ },
-  { token: "udio", spaced: /\budio(?:v?\d+)?\b/ },
+  { token: "udio", spaced: /\budio(?:\s*v?\d+)?\b/, compact: /(?<![at])udio(?:v?\d+)?/ },
   { token: "minimax-music", spaced: /\bminimax\s*music\b/, compact: /minimaxmusic/ },
   { token: "mulacover", spaced: /\bmula\s*cover(?:v?\d+)?\b/, compact: /mulacover/ },
   { token: "runninghub", spaced: /\brunning\s*hub\b/, compact: /runninghub/ },
@@ -165,17 +163,29 @@ function assertRuleNotBlocked(field: string, value: string): void {
  */
 export function assertZeroPaidMusicSourceAllowed(source: {
   engine?: string | null;
+  provider?: string | null;
+  source?: string | null;
   license?: string | null;
   license_note?: string | null;
-  provider?: string | null;
+  licenseNote?: string | null;
+  model?: string | null;
+  model_id?: string | null;
+  modelId?: string | null;
+  origin?: string | null;
 }): void {
   const fields: Array<[string, string | null | undefined]> = [
     ["engine", source.engine],
+    ["provider", source.provider],
+    ["source", source.source],
     ["license", source.license],
     ["license_note", source.license_note],
-    ["provider", source.provider],
+    ["licenseNote", source.licenseNote],
+    ["model", source.model],
+    ["model_id", source.model_id],
+    ["modelId", source.modelId],
+    ["origin", source.origin],
   ];
-  // First pass: always reject any forbidden token across all fields (normalized spaced + compact).
+  // First pass: blacklist always takes precedence over any allowlist prefix across all fields.
   for (const [field, value] of fields) {
     if (!value || !value.trim()) continue;
     assertRuleNotBlocked(field, value);
