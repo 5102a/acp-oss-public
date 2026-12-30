@@ -22,7 +22,7 @@ import { instrumentalGraph } from '../music/instrumental-graph.ts';
 import { SqliteAutopilotStore } from '../features/autopilot/store.ts';
 import { requireMvPreflight } from '../features/autopilot/mv/preflight.ts';
 import { AUTOPILOT_FINAL_PRODUCTION_STATES } from '@acp/contract/autopilot';
-import { assertZeroPaidAllowed, isZeroPaidMode } from './zero-paid-guard.ts';
+import { isZeroPaidMode } from './zero-paid-guard.ts';
 
 /**
  * Server-side paid submission gate (docs/acp-cli/P2-paid-gate-design.md, P2-paid-gate-spec.md; user rules of design section 9).
@@ -819,8 +819,11 @@ export class PaidSubmissionGate {
   /** `/submit`, `/workitems` (creation and retry) with `preferred_backend: runninghub`; graph-originated work items (`graph_<run>`) are authorized by their job. */
   assertLegacySubmitAllowed(inputs: Record<string, unknown> | undefined, idempotencyKey?: string | null, pipeline?:string, projectId?:string|null): void {
     if (inputs && seedanceBackend({ kind: "pipeline", params: inputs })) throw denialFor("target_mismatch", "Seedance");
-    if (inputs?.preferred_backend !== "runninghub") return;
-    if (this.zeroPaidActive()) assertZeroPaidAllowed("cloud_task_submit", "PaidSubmissionGate.assertLegacySubmitAllowed", this.options.env);
+    const preferred = typeof inputs?.preferred_backend === "string" ? inputs.preferred_backend.trim().toLowerCase() : "";
+    if (preferred !== "runninghub" && !preferred.includes("runninghub")) return;
+    if (this.zeroPaidActive()) {
+      throw new PlatformError("PAID_AUTHORIZATION_REQUIRED", "零付费硬隔离已开启，强制全域 enforce 并禁止遗留 RunningHub 提交 [assertLegacySubmitAllowed]", "零付费模式关闭所有云端/遗留付费通道。", 403);
+    }
     this.requireReady();
     if (idempotencyKey?.startsWith("graph_")) return;
     this.assertLegacyTarget(projectId, pipeline);
@@ -1092,6 +1095,9 @@ export class PaidSubmissionGate {
 
   /** A human grants extra submissions to one target (1-10 per grant). There is no HTTP route for this in P2. */
   grantOverride(input: { project_id: string; target_key: string; extra_submissions: number; reason: string; actor: { kind: "human"; surface: string } }): string {
+    if (this.zeroPaidActive()) {
+      throw new PlatformError("PAID_AUTHORIZATION_REQUIRED", "零付费硬隔离已开启，禁止增加付费提交额度", "零付费模式禁止任何付费授权与额度覆盖。", 403);
+    }
     if (!this.ready()) throw new PlatformError("ADAPTER_UNAVAILABLE", "付费提交账本尚未迁移", "应用版本化迁移 0047。", 503);
     if (PRODUCT_CAPS[this.domainOfTarget(input.target_key)] !== undefined) throw denialFor('cap_exceeded','产品次数不能加额；由用户在页面不认可开启新轮，图片另建作品',this.domainOfTarget(input.target_key));
     const id = `paidcap_${randomUUID()}`;

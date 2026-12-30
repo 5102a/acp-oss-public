@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import dns from "node:dns";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import { tmpdir } from "node:os";
@@ -19,6 +20,7 @@ import {
   PlatformError,
   buildMvMatrixVariantJob,
   parseLrcCues,
+  planMvMatrixReworkAdjustment,
   resolveMvMatrixDeliverySpec,
   type MusicTimelineV1,
 } from "@acp/contract";
@@ -28,6 +30,7 @@ import { SongService } from "../src/music/song-service.ts";
 import { SongHumanAcceptanceService } from "../src/music/song-human-acceptance-service.ts";
 import {
   PaidSubmissionGate,
+  PAID_POLICY_FILE,
   resolvePaidPolicy,
 } from "../src/execution/paid-submission-gate.ts";
 import {
@@ -70,13 +73,14 @@ import {
 import { sha256Hex } from "../src/features/video/execution/avs-workspace.ts";
 import {
   loadVersionMatrixBatch,
+  normalizeLocalAudioLoudness,
   reconcileVersionCreatedMatrixBatches,
   registerLocalLicensedAudioVersion,
   synthesizeLocalMasterWav,
 } from "../src/features/video/execution/mv-matrix-audio-bridge.ts";
-import { MvMatrixScheduler } from "../src/features/video/execution/mv-matrix-scheduler.ts";
-import { MvMatrixService } from "../src/features/video/execution/mv-matrix-service.ts";
-import { probeMedia } from "../src/features/video/media/mv-verify.ts";
+import { MvMatrixScheduler, getSharedMvMatrixScheduler } from "../src/features/video/execution/mv-matrix-scheduler.ts";
+import { MvMatrixService, buildMvEvalBundleForVariant } from "../src/features/video/execution/mv-matrix-service.ts";
+import { measureLoudness, probeMedia, runTool } from "../src/features/video/media/mv-verify.ts";
 import { MvLedger } from "../src/features/mv-eval/ledger.ts";
 import { OfflineMv } from "../src/features/mv-eval/offline.ts";
 import { registerMvEvalRoutes } from "../src/features/mv-eval/routes.ts";
@@ -771,15 +775,19 @@ test("W1-P0: zero-paid switch hard-blocks all external/cloud/non-commercial surf
 
     assert.throws(() => assertZeroPaidAllowed("cloud_task_submit", "direct"), /零付费硬隔离/);
 
-    // 4. PaidSubmissionGate forces global enforce even if policy file says audit/standing/token_allowed!
+    // 4. PaidSubmissionGate forces global enforce even if paid-submission-policy.json says audit/standing/token_allowed!
+    assert.equal(PAID_POLICY_FILE, "paid-submission-policy.json");
     writeFileSync(
-      join(env.dataDir, "paid-policy.json"),
+      join(env.dataDir, PAID_POLICY_FILE),
       JSON.stringify({
-        policy_id: "permissive-audit",
-        mode: "audit",
-        standing: true,
-        token_allowed: true,
-        cap: 999,
+        schema: "paid-submission-policy-v1",
+        failure_safety_stop: 3,
+        domains: {
+          music_render: { mode: "audit", standing: true, token_allowed: true, cap: 99 },
+          mv_generation: { mode: "audit", standing: true, token_allowed: true, cap: 99 },
+          image_generation: { mode: "audit", standing: true, token_allowed: true, cap: 99 },
+          generic: { mode: "audit", standing: true, token_allowed: true, cap: 99 },
+        },
       }),
       "utf8",
     );
@@ -1073,6 +1081,7 @@ test("W1-P2: B1/B2/B3 + C1 differentiated jobs (16:9, 9:16, 3:4) pass Draft 2020
         lyricsRelpath: "inputs/songA.lrc",
         fps: 30,
         runEval: false,
+        allowSyntheticMockClips: true,
         variants: [
           { preset_id: "B1_spectrum_rhythm", delivery_aspect: "16:9", track_palette_id: "track_01_city_night" },
           { preset_id: "B2_dynamic_lyrics", delivery_aspect: "9:16", track_palette_id: "track_02_warm_folk" },
@@ -1088,6 +1097,7 @@ test("W1-P2: B1/B2/B3 + C1 differentiated jobs (16:9, 9:16, 3:4) pass Draft 2020
         lyricsRelpath: "inputs/songB.lrc",
         fps: 30,
         runEval: false,
+        allowSyntheticMockClips: true,
       }),
     ]);
 
@@ -1107,7 +1117,7 @@ test("W1-P2: B1/B2/B3 + C1 differentiated jobs (16:9, 9:16, 3:4) pass Draft 2020
     assert.equal(allVariants.length, 8);
     assert.equal(new Set(allVariants.map(v => v.work_dir_relpath)).size, 8);
     for (const v of allVariants) {
-      assert.equal(v.status, "passed");
+      assert.equal(v.status, "passed", `expected passed, got ${v.status}, stop_reason=${v.stop_reason}`);
       assert.ok(v.final_mv_material_id && v.final_mv_sha256 && v.receipt_sha256);
       assert.match(v.work_dir_relpath, /^batches\/[^/]+\/variants\/[^/]+\/rev-1$/);
     }
@@ -1139,12 +1149,13 @@ test("W1-P2: B1/B2/B3 + C1 differentiated jobs (16:9, 9:16, 3:4) pass Draft 2020
     assert.equal(jC1.render_mode, "hybrid_composite");
 
     const templateSet = (j: HybridRenderJobV1) => new Set(j.shots.filter(s => s.kind === "template").map(s => s.template_id));
-    assert.ok(templateSet(jB1).has("rhythm.spectrum_bars"));
-    assert.ok(templateSet(jB2).has("typo.lyric_focus"));
-    assert.ok(templateSet(jB3).has("rhythm.geometric_tunnel") || templateSet(jB3).has("atmos.ink_wash_flow"));
+    assert.ok(templateSet(jB1).has("atmos.ink_wash_flow") || templateSet(jB1).has("atmos.horizon_mist"));
+    assert.ok(templateSet(jB2).has("atmos.horizon_mist") || templateSet(jB2).has("atmos.ink_wash_flow"));
+    assert.ok(templateSet(jB3).has("atmos.ink_wash_flow") && templateSet(jB3).has("atmos.horizon_mist"));
     assert.ok(jC1.shots.some(s => s.kind === "prerendered_clip"), "C1 must include offline Seedance prerendered_clip");
     assert.ok(jC1.shots.some(s => s.kind === "template"), "C1 must include code-motion template shots");
     assert.notEqual(jB1.lyrics_overlay.position, jB2.lyrics_overlay.position);
+    assert.notEqual(jB2.lyrics_overlay.position, jB3.lyrics_overlay.position);
 
     // Also test standalone buildMvMatrixVariantJob produces 100% valid 3:4 job.
     const standalone34 = buildMvMatrixVariantJob({
@@ -1278,6 +1289,7 @@ test("W1-P3: direct mv-eval integration selectively reworks ONLY failing variant
       lyricsRelpath: "inputs/p3.lrc",
       fps: 30,
       runEval: true,
+      allowSyntheticMockClips: true,
     });
 
     const byPreset = new Map(resA.variants.map(v => [v.preset_id, v]));
@@ -1478,6 +1490,7 @@ test("W1-P4: matrix variants enter one anonymous blind session (zero blind leak)
       fps: 30,
       runEval: true,
       syntheticEval: false,
+      allowSyntheticMockClips: true,
     });
     assert.equal(matrixRes.batch.status, "completed");
     assert.equal(matrixRes.variants.length, MV_MATRIX_DEFAULT_PRESETS.length);
@@ -1706,3 +1719,956 @@ test("W1-P4: matrix variants enter one anonymous blind session (zero blind leak)
 
   assert.equal(netGuard.getOutboundCount(), 0);
 });
+
+// =================================================================================================
+// Item 166 Final Rework Regressions: P0-1..4, P1-1..5, P2-1..2, P3-1
+// =================================================================================================
+
+test("P0-1: DNS outbound guard intercepts lookup, lookupService, resolve*, dns.promises.*, Resolver.prototype.*, and dns.promises.Resolver.prototype.*, increments count, and restores on uninstall()", async () => {
+  const origLookup = dns.lookup;
+  const origResolve4 = dns.resolve4;
+  const origPromisesResolve4 = dns.promises.resolve4;
+  const origResolverResolve4 = dns.Resolver.prototype.resolve4;
+  const origPromiseResolverResolve4 = dns.promises.Resolver.prototype.resolve4;
+
+  const guard = installOutboundNetworkGuard();
+  const is403Paid = (err: unknown) =>
+    err instanceof PlatformError && err.code === "PAID_AUTHORIZATION_REQUIRED" && err.httpStatus === 403;
+
+  try {
+    let expected = 0;
+    const assertBlockedSync = (fn: () => unknown, label: string) => {
+      assert.throws(fn, is403Paid, `expected 403 PAID_AUTHORIZATION_REQUIRED for ${label}`);
+      expected += 1;
+      assert.equal(guard.getOutboundCount(), expected, `outboundCount mismatch after ${label}`);
+    };
+    const assertBlockedAsync = async (fn: () => Promise<unknown>, label: string) => {
+      await assert.rejects(fn, is403Paid, `expected async 403 PAID_AUTHORIZATION_REQUIRED for ${label}`);
+      expected += 1;
+      assert.equal(guard.getOutboundCount(), expected, `outboundCount mismatch after ${label}`);
+    };
+
+    const resolver = new dns.Resolver();
+    const promiseResolver = new dns.promises.Resolver();
+    const noop = () => {};
+
+    assertBlockedSync(() => dns.lookup("example.com", noop), "dns.lookup");
+    assertBlockedSync(() => dns.lookupService("8.8.8.8", 53, noop), "dns.lookupService");
+    assertBlockedSync(() => dns.resolve("example.com", noop), "dns.resolve");
+    assertBlockedSync(() => dns.resolve4("example.com", noop), "dns.resolve4");
+    assertBlockedSync(() => dns.resolve6("example.com", noop), "dns.resolve6");
+    assertBlockedSync(() => dns.resolveAny("example.com", noop), "dns.resolveAny");
+    assertBlockedSync(() => dns.resolveCname("example.com", noop), "dns.resolveCname");
+    assertBlockedSync(() => dns.resolveCaa("example.com", noop), "dns.resolveCaa");
+    assertBlockedSync(() => dns.resolveMx("example.com", noop), "dns.resolveMx");
+    assertBlockedSync(() => dns.resolveNaptr("example.com", noop), "dns.resolveNaptr");
+    assertBlockedSync(() => dns.resolveNs("example.com", noop), "dns.resolveNs");
+    assertBlockedSync(() => dns.resolvePtr("example.com", noop), "dns.resolvePtr");
+    assertBlockedSync(() => dns.resolveSoa("example.com", noop), "dns.resolveSoa");
+    assertBlockedSync(() => dns.resolveSrv("example.com", noop), "dns.resolveSrv");
+    assertBlockedSync(() => dns.resolveTlsa("example.com", noop), "dns.resolveTlsa");
+    assertBlockedSync(() => dns.resolveTxt("example.com", noop), "dns.resolveTxt");
+    assertBlockedSync(() => dns.reverse("8.8.8.8", noop), "dns.reverse");
+
+    assertBlockedSync(() => resolver.resolve4("example.com", noop), "new dns.Resolver().resolve4");
+    assertBlockedSync(() => resolver.resolveTxt("example.com", noop), "new dns.Resolver().resolveTxt");
+    assertBlockedSync(() => resolver.reverse("8.8.8.8", noop), "new dns.Resolver().reverse");
+
+    await assertBlockedAsync(() => dns.promises.lookup("example.com"), "dns.promises.lookup");
+    await assertBlockedAsync(() => dns.promises.lookupService("8.8.8.8", 53), "dns.promises.lookupService");
+    await assertBlockedAsync(() => dns.promises.resolve4("example.com"), "dns.promises.resolve4");
+    await assertBlockedAsync(() => dns.promises.resolve6("example.com"), "dns.promises.resolve6");
+    await assertBlockedAsync(() => dns.promises.resolveTxt("example.com"), "dns.promises.resolveTxt");
+    await assertBlockedAsync(() => dns.promises.reverse("8.8.8.8"), "dns.promises.reverse");
+    await assertBlockedAsync(() => promiseResolver.resolve4("example.com"), "new dns.promises.Resolver().resolve4");
+    await assertBlockedAsync(() => promiseResolver.resolveMx("example.com"), "new dns.promises.Resolver().resolveMx");
+    await assertBlockedAsync(() => promiseResolver.reverse("8.8.8.8"), "new dns.promises.Resolver().reverse");
+  } finally {
+    guard.uninstall();
+  }
+
+  assert.equal(dns.lookup, origLookup);
+  assert.equal(dns.resolve4, origResolve4);
+  assert.equal(dns.promises.resolve4, origPromisesResolve4);
+  assert.equal(dns.Resolver.prototype.resolve4, origResolverResolve4);
+  assert.equal(dns.promises.Resolver.prototype.resolve4, origPromiseResolverResolve4);
+});
+
+test("P0-2: PaidSubmissionGate takes stricter intersection with process ACP_ZERO_PAID_MODE=1 and withZeroPaidMode even when caller passes env={} or ACP_ZERO_PAID_MODE=0", async t => {
+  const env = makeTempEnv(t);
+  writeFileSync(
+    join(env.dataDir, PAID_POLICY_FILE),
+    JSON.stringify({
+      schema: "paid-submission-policy-v1",
+      failure_safety_stop: 3,
+      domains: {
+        music_render: { mode: "audit", standing: true, token_allowed: true, cap: 99 },
+        mv_generation: { mode: "audit", standing: true, token_allowed: true, cap: 99 },
+        image_generation: { mode: "audit", standing: true, token_allowed: true, cap: 99 },
+        generic: { mode: "audit", standing: true, token_allowed: true, cap: 99 },
+      },
+    }),
+    "utf8",
+  );
+
+  // Baseline non-zero-paid mode still honors paid-submission-policy.json (no regression).
+  const prevEnv = process.env.ACP_ZERO_PAID_MODE;
+  delete process.env.ACP_ZERO_PAID_MODE;
+  t.after(() => {
+    if (prevEnv === undefined) delete process.env.ACP_ZERO_PAID_MODE;
+    else process.env.ACP_ZERO_PAID_MODE = prevEnv;
+  });
+  assert.equal(isZeroPaidMode({}), false);
+  const normalPolicy = resolvePaidPolicy(env.dataDir, { env: {} });
+  assert.equal(normalPolicy.domains.generic.mode, "audit");
+
+  const paidBefore = Number((env.store.db.prepare("SELECT COUNT(*) AS n FROM paid_submissions").get() as { n: number }).n);
+  const paidNode = { id: "n1", kind: "tool", params: { type_id: "tool.runninghub.comfyui", workflow_id: "wf_1" } };
+
+  const assertGateHardEnforced = (label: string, gateEnv: NodeJS.ProcessEnv, zeroPaidMode?: boolean) => {
+    if (!zeroPaidMode) {
+      assert.equal(isZeroPaidMode(gateEnv), true, `${label}: isZeroPaidMode must stay true`);
+    }
+    const policy = resolvePaidPolicy(env.dataDir, { env: gateEnv, zeroPaidMode });
+    assert.equal(policy.policy_id, "zero-paid-hard-enforce", `${label}: policy must not downgrade`);
+    for (const dp of Object.values(policy.domains)) {
+      assert.equal(dp.mode, "enforce");
+      assert.equal(dp.standing, false);
+      assert.equal(dp.token_allowed, false);
+      assert.equal(dp.cap, 0);
+    }
+    const gate = new PaidSubmissionGate(env.store, { dataDir: env.dataDir, env: gateEnv, zeroPaidMode });
+    const is403 = (err: unknown) =>
+      err instanceof PlatformError && err.code === "PAID_AUTHORIZATION_REQUIRED" && err.httpStatus === 403;
+    assert.throws(() => gate.admitLegacy({ project_id: env.project.project_id, submission_id: `legacy_${randomUUID()}`, pipeline: "text-to-image" }), is403);
+    assert.throws(() => gate.admit({ project_id: env.project.project_id, node_run_id: `nr_${randomUUID()}`, node: paidNode }), is403);
+    assert.throws(() => gate.assertAdmissible({ project_id: env.project.project_id, node_run_id: `nr_${randomUUID()}`, node: paidNode }), is403);
+    assert.throws(() => gate.assertLegacySubmitAllowed({ preferred_backend: "runninghub" }, "key_1", "text-to-image", env.project.project_id), is403);
+    assert.throws(() => gate.grantOverride({ project_id: env.project.project_id, target_key: "node:n1", extra_submissions: 1, reason: "test", actor: { kind: "human", surface: "cli" } }), is403);
+  };
+
+  process.env.ACP_ZERO_PAID_MODE = "1";
+  assertGateHardEnforced("processEnv=1,caller={}", {});
+  assertGateHardEnforced("processEnv=1,caller=0", { ACP_ZERO_PAID_MODE: "0" });
+  delete process.env.ACP_ZERO_PAID_MODE;
+
+  await withZeroPaidMode(() => {
+    assertGateHardEnforced("withZeroPaidMode,caller={}", {});
+    assertGateHardEnforced("withZeroPaidMode,caller=0", { ACP_ZERO_PAID_MODE: "0" });
+  });
+
+  assertGateHardEnforced("zeroPaidMode=true,caller={}", {}, true);
+
+  const paidAfter = Number((env.store.db.prepare("SELECT COUNT(*) AS n FROM paid_submissions").get() as { n: number }).n);
+  assert.equal(paidAfter - paidBefore, 0);
+});
+
+test("P0-3: separator-normalized forbidden source guard rejects underscore/hyphen/dot/camel variants while allowing ACE-Step 1.5 MIT and licensed local masters", () => {
+  const blockedVariants: Array<{ engine?: string; license?: string; provider?: string }> = [
+    { engine: "yue2_local" },
+    { engine: "local_musicgen" },
+    { engine: "Suno_v4" },
+    { engine: "udio_v2" },
+    { engine: "MuLaCover_v1" },
+    { engine: "RunningHub_API" },
+    { provider: "running_hub/api" },
+    { engine: "mula_cover.v1" },
+    { engine: "local_licensed_master", license: "CC_BY_NC_4.0" },
+    { engine: "local_licensed_master", license: "non-commercial" },
+    { engine: "unknown_cloud_vendor", license: "MIT" },
+    { engine: "local_licensed_master", license: "unknown-license" },
+  ];
+  for (const item of blockedVariants) {
+    assert.throws(
+      () => assertZeroPaidMusicSourceAllowed(item),
+      (err: unknown) => err instanceof PlatformError && err.code === "PAID_AUTHORIZATION_REQUIRED" && err.httpStatus === 403,
+      `expected block for ${JSON.stringify(item)}`,
+    );
+  }
+
+  const allowedVariants: Array<{ engine?: string; license?: string; license_note?: string }> = [
+    { engine: "ACE-Step 1.5 MIT", license: "MIT" },
+    { engine: "local_licensed_master", license: "MIT" },
+    { engine: "local_licensed_master", license: "CC0" },
+    { engine: "local_licensed_master", license: "Apache-2.0" },
+    { engine: "local_synthesized_master", license: "original-self-owned" },
+    { engine: "local_ffmpeg_48k_master", license: "licensed_local", license_note: "agent-video-studio offline master" },
+    { engine: "local_original_master", license: "self-owned", license_note: "audio studio master check" },
+  ];
+  for (const item of allowedVariants) {
+    assert.doesNotThrow(() => assertZeroPaidMusicSourceAllowed(item), `expected allow for ${JSON.stringify(item)}`);
+  }
+});
+
+test("P0-4: buildMvEvalBundleForVariant filters accents strictly inside [200ms, 29800ms] and exports non-null rendered_events, sync_anchors, protected_regions, lyrics.layouts, and crf=12", () => {
+  const tl = makeTimelineDoc({
+    srcRelpath: "inputs/song30.wav",
+    srcSha: "1".repeat(64),
+    normRelpath: "work/song30_48k.wav",
+    normSha: "2".repeat(64),
+    lrcRelpath: "inputs/song30.lrc",
+    lrcSha: "3".repeat(64),
+    lrcText: "[00:01.00]第一句测试歌词\n[00:10.00]第二句测试歌词\n[00:20.00]第三句测试歌词\n",
+    fps: 30,
+    durationMs: 30000,
+  });
+  const built = buildMvMatrixVariantJob({
+    job_id: "mvj_p04_check",
+    project_id: "proj_p04",
+    idempotency_key: "mvm:p04:b1:rev-1",
+    preset_id: "B1_spectrum_rhythm",
+    delivery_aspect: "16:9",
+    timeline: tl,
+    timeline_relpath: "work/tl.json",
+    timeline_sha256: "4".repeat(64),
+    fps: 30,
+    final_output_relpath: "batches/b1/final.mp4",
+    clean_output_relpath: "batches/b1/clean.mp4",
+    preview_thumbnail_relpath: "batches/b1/thumb.png",
+    preview_sheet_relpath: "batches/b1/sheet.png",
+  });
+  assert.equal(built.job.output_spec.crf, 12);
+  assert.equal(built.job.output_spec.audio_bitrate_kbps, 256);
+
+  const bundle = buildMvEvalBundleForVariant({
+    batchId: "b_p04",
+    blindBatchId: "blind_p04",
+    segmentId: "seg@0-30",
+    toolLockId: "avs-offline-cpu.1",
+    synthetic: false,
+    taskId: "task_p04",
+    sampleId: "sample_p04",
+    priorSampleId: null,
+    attempt: 1,
+    directionId: "B1",
+    directionLabel: "频谱律动",
+    evalMode: "B",
+    presetId: "B1_spectrum_rhythm",
+    seed: 42,
+    fps: 30,
+    timeline: tl,
+    job: built.job,
+    finalVideoSha256: "5".repeat(64),
+    cleanVideoRelpath: "batches/b1/clean.mp4",
+    cleanVideoSha256: "6".repeat(64),
+    priorEfficiencyAttempts: [],
+    renderWallSec: 1.5,
+  });
+  assert.ok(bundle.music_accents.length >= 1);
+  for (const acc of bundle.music_accents) {
+    const [n, d] = acc.beat_time.split("/").map(Number);
+    const ms = (n! * 1000) / d!;
+    assert.ok(ms >= 200 && ms <= 29800, `accent out of safe window: ${acc.beat_time} (${ms}ms)`);
+  }
+  assert.ok(Array.isArray(bundle.rendered_events) && bundle.rendered_events.length >= 1);
+  assert.ok(bundle.sync_anchors.length >= 3);
+  const anchorTimes = bundle.sync_anchors.map(a => {
+    const [n, d] = a.video_time.split("/").map(Number);
+    return n! / d!;
+  });
+  assert.ok(anchorTimes.at(-1)! - anchorTimes[0]! >= 24);
+  for (let i = 1; i < anchorTimes.length; i++) {
+    assert.ok(anchorTimes[i]! > anchorTimes[i - 1]! && anchorTimes[i]! - anchorTimes[i - 1]! <= 5);
+  }
+  assert.ok(bundle.protected_regions.length >= 1);
+  assert.ok(Array.isArray(bundle.lyrics.layouts) && bundle.lyrics.layouts.length >= 3);
+});
+
+test("P1-1: two independent MvMatrixService instances sharing the same SQLite DB share one scheduler and cap combined render+eval concurrency at <=2", async t => {
+  const env = makeTempEnv(t);
+  await withZeroPaidMode(async () => {
+    const synth = await synthesizeLocalMasterWav({ workspaceDir: env.workspaceDir, outRelpath: "inputs/p11.wav", durationSec: 2, frequencyHz: 440 });
+    writeFileSync(join(env.workspaceDir, "inputs/p11.lrc"), "[00:00.10]跨实例并发压测\n[00:01.00]统一双槽位\n", "utf8");
+    const reg = await registerLocalLicensedAudioVersion({
+      runtime: env.runtime,
+      projectId: env.project.project_id,
+      workspaceDir: env.workspaceDir,
+      audioRelpath: synth.relpath,
+      idempotencyKey: "import:p11:v1",
+      lyrics: { format: "lrc", relpath: "inputs/p11.lrc" },
+      title: "P1-1 Concurrency Stress",
+    });
+
+    let activeCombined = 0;
+    let peakCombined = 0;
+    const enterSlot = () => {
+      activeCombined += 1;
+      if (activeCombined > peakCombined) peakCombined = activeCombined;
+    };
+    const leaveSlot = () => {
+      activeCombined = Math.max(0, activeCombined - 1);
+    };
+
+    const adapter = new AvsOfflineAdapter({
+      store: env.store,
+      executor: makeOfflineAvsExecutor({
+        durationMs: 2000,
+        renderDelayMs: 50,
+        onRender: () => {
+          enterSlot();
+          setTimeout(leaveSlot, 40);
+        },
+      }),
+    });
+    const offlineMv = new OfflineMv(
+      { ACP_MV_EVAL_WORKSPACE: env.workspaceDir, ACP_AVS_REPO_ROOT: env.workspaceDir },
+      async req => {
+        enterSlot();
+        try {
+          await new Promise(r => setTimeout(r, 50));
+          const ws = req.args[req.args.indexOf("--workspace") + 1]!;
+          const bundleRel = req.args[req.args.indexOf("--bundle") + 1]!;
+          const outRel = req.args[req.args.indexOf("--out") + 1]!;
+          const bundle = MvEvalBundleV1.parse(JSON.parse(readFileSync(join(ws, bundleRel), "utf8")));
+          const { record, exitCode } = makeMvEvalRecordFromBundle(bundle, { kind: "pass" });
+          writeFileSync(join(ws, outRel), JSON.stringify(record), "utf8");
+          return { exitCode, stdout: "", stderr: "" };
+        } finally {
+          leaveSlot();
+        }
+      },
+    );
+
+    const store2 = openVersionedStore(env.dbPath);
+    const runtime2 = new RuntimeService(store2, [], join(env.dataDir, "materials"));
+    t.after(() => { try { store2.close(); } catch { /* ignore */ } });
+
+    const service1 = new MvMatrixService({ runtime: env.runtime, workspaceDir: env.workspaceDir, dataDir: env.dataDir, adapter, offlineMv, verifyMedia: true });
+    const service2 = new MvMatrixService({ runtime: runtime2, workspaceDir: env.workspaceDir, dataDir: env.dataDir, adapter, offlineMv, verifyMedia: true });
+
+    assert.equal(service1.scheduler, service2.scheduler, "services sharing same SQLite DB must share scheduler instance");
+    assert.equal(service1.scheduler, getSharedMvMatrixScheduler(env.store.db));
+
+    const [r1, r2] = await Promise.all([
+      service1.executeMatrixBatch({
+        projectId: env.project.project_id,
+        songId: reg.song.song_id,
+        versionId: reg.version.version_id,
+        sourceAudioRelpath: synth.relpath,
+        lyricsRelpath: "inputs/p11.lrc",
+        fps: 30,
+        runEval: true,
+        variants: [
+          { preset_id: "B1_spectrum_rhythm", variant_key: "inst1_b1", delivery_aspect: "16:9" },
+          { preset_id: "B2_dynamic_lyrics", variant_key: "inst1_b2", delivery_aspect: "16:9" },
+        ],
+      }),
+      service2.executeMatrixBatch({
+        projectId: env.project.project_id,
+        songId: reg.song.song_id,
+        versionId: reg.version.version_id,
+        sourceAudioRelpath: synth.relpath,
+        lyricsRelpath: "inputs/p11.lrc",
+        fps: 30,
+        runEval: true,
+        variants: [
+          { preset_id: "B1_spectrum_rhythm", variant_key: "inst2_b1", delivery_aspect: "16:9" },
+          { preset_id: "B3_geometric_atmos", variant_key: "inst2_b3", delivery_aspect: "16:9" },
+        ],
+      }),
+    ]);
+
+    assert.equal(r1.batch.status, "completed");
+    assert.equal(r2.batch.status, "completed");
+    assert.ok(service1.scheduler.snapshot().peakGlobal <= 2, `scheduler peakGlobal exceeded 2: ${service1.scheduler.snapshot().peakGlobal}`);
+    assert.ok((service1.scheduler.snapshot().peakBySong[reg.song.song_id] ?? 0) <= 2);
+    assert.ok(peakCombined <= 2, `combined render+eval peak exceeded 2: ${peakCombined}`);
+  });
+});
+
+test("P1-2: mv-eval CLI exit 1 closes variant and batch cleanly, preserves rendered artifact lineage, and persists redacted truncated stderr diagnostic", async t => {
+  const env = makeTempEnv(t);
+  await withZeroPaidMode(async () => {
+    const synth = await synthesizeLocalMasterWav({ workspaceDir: env.workspaceDir, outRelpath: "inputs/p12.wav", durationSec: 2, frequencyHz: 440 });
+    writeFileSync(join(env.workspaceDir, "inputs/p12.lrc"), "[00:00.10]异常收口测试\n[00:01.00]血缘不断链\n", "utf8");
+    const reg = await registerLocalLicensedAudioVersion({
+      runtime: env.runtime,
+      projectId: env.project.project_id,
+      workspaceDir: env.workspaceDir,
+      audioRelpath: synth.relpath,
+      idempotencyKey: "import:p12:v1",
+      lyrics: { format: "lrc", relpath: "inputs/p12.lrc" },
+      title: "P1-2 Exit 1 Closure",
+    });
+
+    const adapter = new AvsOfflineAdapter({ store: env.store, executor: makeOfflineAvsExecutor({ durationMs: 2000 }) });
+    const failingOfflineMv = new OfflineMv(
+      { ACP_MV_EVAL_WORKSPACE: env.workspaceDir, ACP_AVS_REPO_ROOT: env.workspaceDir },
+      async () => ({
+        exitCode: 1,
+        stdout: "",
+        stderr: "ContractError: accent near endpoint Authorization: Bearer topsecretvalue api_key=sk-1234567890abcdef " + "x".repeat(600),
+      }),
+    );
+
+    const service = new MvMatrixService({ runtime: env.runtime, workspaceDir: env.workspaceDir, dataDir: env.dataDir, adapter, offlineMv: failingOfflineMv, verifyMedia: true });
+    const res = await service.executeMatrixBatch({
+      projectId: env.project.project_id,
+      songId: reg.song.song_id,
+      versionId: reg.version.version_id,
+      sourceAudioRelpath: synth.relpath,
+      lyricsRelpath: "inputs/p12.lrc",
+      fps: 30,
+      runEval: true,
+      variants: [{ preset_id: "B1_spectrum_rhythm", variant_key: "p12_exit1", delivery_aspect: "16:9" }],
+    });
+
+    assert.equal(res.batch.status, "failed");
+    const v = res.variants[0]!;
+    assert.equal(v.status, "failed");
+    assert.ok(v.final_mv_material_id, "rendered artifact material ID must stay persisted after mv-eval exit 1");
+    assert.ok(v.final_mv_sha256, "rendered artifact sha256 must stay persisted after mv-eval exit 1");
+    assert.ok(v.receipt_sha256, "render receipt sha256 must stay persisted after mv-eval exit 1");
+    assert.ok(v.stop_reason?.startsWith("eval_error:"));
+    const diag = v.history.at(-1)?.eval_error ?? "";
+    assert.ok(diag.includes("accent near endpoint"));
+    assert.equal(diag.includes("topsecretvalue"), false, "bearer secret must be redacted");
+    assert.equal(diag.includes("sk-1234567890abcdef"), false, "api key must be redacted");
+    assert.ok(diag.length <= 420, "stderr diagnostic must be truncated");
+  });
+});
+
+test("P1-3: mv-verify runTool strips host secrets and proxy env variables from ffprobe/ffmpeg child processes", async t => {
+  const shimDir = mkdtempSync(join(tmpdir(), "acp-ffprobe-shim-"));
+  t.after(() => rmSync(shimDir, { recursive: true, force: true }));
+  const shimPath = join(shimDir, "ffprobe");
+  writeFileSync(
+    shimPath,
+    `#!/usr/bin/env bash\nnode -e 'console.log(JSON.stringify(process.env))'\n`,
+    "utf8",
+  );
+  chmodSync(shimPath, 0o755);
+
+  const res = await runTool("ffprobe", ["-version"], {
+    env: {
+      ...POISONED_SECRETS_ENV,
+      NO_PROXY: "internal.local",
+      PATH: `${shimDir}:${process.env.PATH ?? ""}`,
+    },
+  });
+  const childEnv = JSON.parse(res.stdout) as Record<string, string | undefined>;
+  for (const secretKey of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "RUNNINGHUB_API_KEY", "ACP_TOKEN", "AWS_SECRET_ACCESS_KEY", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"]) {
+    assert.equal(childEnv[secretKey], undefined, `child ffprobe must not inherit ${secretKey}`);
+  }
+  assert.equal(childEnv.ACP_ZERO_PAID_MODE, "1");
+  assert.equal(childEnv.ACP_OFFLINE_ONLY, "1");
+});
+
+test("P1-4: portrait variants (9:16, 3:4) are blocked from MV30-SDR-v1 and routed to portrait_receipt_qc while landscape >=2 complete blind eval cohort", async t => {
+  const env = makeTempEnv(t);
+  await withZeroPaidMode(async () => {
+    const synth = await synthesizeLocalMasterWav({ workspaceDir: env.workspaceDir, outRelpath: "inputs/p14.wav", durationSec: 2, frequencyHz: 440 });
+    writeFileSync(join(env.workspaceDir, "inputs/p14.lrc"), "[00:00.10]画幅分流测试\n[00:01.00]竖版不入横版协议\n", "utf8");
+    const reg = await registerLocalLicensedAudioVersion({
+      runtime: env.runtime,
+      projectId: env.project.project_id,
+      workspaceDir: env.workspaceDir,
+      audioRelpath: synth.relpath,
+      idempotencyKey: "import:p14:v1",
+      lyrics: { format: "lrc", relpath: "inputs/p14.lrc" },
+      title: "P1-4 Aspect Routing",
+    });
+
+    const adapter = new AvsOfflineAdapter({ store: env.store, executor: makeOfflineAvsExecutor({ durationMs: 2000 }) });
+    const evalDirections: string[] = [];
+    const offlineMv = new OfflineMv(
+      { ACP_MV_EVAL_WORKSPACE: env.workspaceDir, ACP_AVS_REPO_ROOT: env.workspaceDir },
+      async req => {
+        const ws = req.args[req.args.indexOf("--workspace") + 1]!;
+        const bundleRel = req.args[req.args.indexOf("--bundle") + 1]!;
+        const outRel = req.args[req.args.indexOf("--out") + 1]!;
+        const bundle = MvEvalBundleV1.parse(JSON.parse(readFileSync(join(ws, bundleRel), "utf8")));
+        evalDirections.push(bundle.task.direction_id);
+        assert.equal(bundle.protocol.protocol_version, "MV30-SDR-v1");
+        const { record, exitCode } = makeMvEvalRecordFromBundle(bundle, { kind: "pass" });
+        writeFileSync(join(ws, outRel), JSON.stringify(record), "utf8");
+        return { exitCode, stdout: "", stderr: "" };
+      },
+    );
+
+    const service = new MvMatrixService({ runtime: env.runtime, workspaceDir: env.workspaceDir, dataDir: env.dataDir, adapter, offlineMv, verifyMedia: true });
+    const res = await service.executeMatrixBatch({
+      projectId: env.project.project_id,
+      songId: reg.song.song_id,
+      versionId: reg.version.version_id,
+      sourceAudioRelpath: synth.relpath,
+      lyricsRelpath: "inputs/p14.lrc",
+      fps: 30,
+      runEval: true,
+      variants: [
+        { preset_id: "B1_spectrum_rhythm", variant_key: "h_b1", delivery_aspect: "16:9" },
+        { preset_id: "B2_dynamic_lyrics", variant_key: "h_b2", delivery_aspect: "16:9" },
+        { preset_id: "B3_geometric_atmos", variant_key: "v_b3", delivery_aspect: "9:16" },
+        { preset_id: "B2_dynamic_lyrics", variant_key: "p_b2", delivery_aspect: "3:4" },
+      ],
+    });
+
+    assert.equal(res.batch.status, "completed");
+    assert.deepEqual(evalDirections.sort(), ["B1", "B2"], "only landscape 16:9 variants may enter MV30-SDR-v1");
+
+    const vPortrait916 = res.variants.find(v => v.variant_key === "v_b3")!;
+    const vPortrait34 = res.variants.find(v => v.variant_key === "p_b2")!;
+    assert.equal(vPortrait916.eval_channel, "portrait_receipt_qc");
+    assert.equal(vPortrait916.eval_sample_id, null);
+    assert.equal(vPortrait34.eval_channel, "portrait_receipt_qc");
+    assert.equal(vPortrait34.eval_sample_id, null);
+
+    assert.throws(() => service.proposeVariantForConfirmation(vPortrait916.variant_id), /portrait_receipt_qc/);
+
+    const portraitJob = HybridRenderJobV1.parse(JSON.parse(readFileSync(join(env.workspaceDir, vPortrait916.job_relpath!), "utf8")));
+    assert.throws(() => buildMvEvalBundleForVariant({
+      batchId: "b",
+      blindBatchId: "bb",
+      segmentId: "seg",
+      toolLockId: "avs-offline-cpu.1",
+      synthetic: true,
+      taskId: "t",
+      sampleId: "s",
+      priorSampleId: null,
+      attempt: 1,
+      directionId: "B3",
+      directionLabel: "x",
+      evalMode: "B",
+      presetId: "B3_geometric_atmos",
+      seed: 1,
+      fps: 30,
+      timeline: res.timeline,
+      job: portraitJob,
+      finalVideoSha256: "a".repeat(64),
+      cleanVideoRelpath: "batches/x/clean.mp4",
+      cleanVideoSha256: "b".repeat(64),
+      priorEfficiencyAttempts: [],
+      renderWallSec: 1,
+    }), /禁止送入横版/);
+  });
+});
+
+test("P1-5: C1_offline_hybrid requires licensed_clips or explicit allowSyntheticMockClips and tags clip_source_kind unambiguously", async t => {
+  const env = makeTempEnv(t);
+  await withZeroPaidMode(async () => {
+    const synth = await synthesizeLocalMasterWav({ workspaceDir: env.workspaceDir, outRelpath: "inputs/p15.wav", durationSec: 2, frequencyHz: 440 });
+    writeFileSync(join(env.workspaceDir, "inputs/p15.lrc"), "[00:00.10]C1脱Mock测试\n[00:01.00]片段血缘区分\n", "utf8");
+    const reg = await registerLocalLicensedAudioVersion({
+      runtime: env.runtime,
+      projectId: env.project.project_id,
+      workspaceDir: env.workspaceDir,
+      audioRelpath: synth.relpath,
+      idempotencyKey: "import:p15:v1",
+      lyrics: { format: "lrc", relpath: "inputs/p15.lrc" },
+      title: "P1-5 C1 Clip Source",
+    });
+
+    const adapter = new AvsOfflineAdapter({ store: env.store, executor: makeOfflineAvsExecutor({ durationMs: 2000 }) });
+    const service = new MvMatrixService({ runtime: env.runtime, workspaceDir: env.workspaceDir, dataDir: env.dataDir, adapter, verifyMedia: true });
+
+    const deniedRes = await service.executeMatrixBatch({
+      projectId: env.project.project_id,
+      songId: reg.song.song_id,
+      versionId: reg.version.version_id,
+      sourceAudioRelpath: synth.relpath,
+      lyricsRelpath: "inputs/p15.lrc",
+      fps: 30,
+      runEval: false,
+      variants: [{ preset_id: "C1_offline_hybrid", variant_key: "c1_denied", delivery_aspect: "16:9" }],
+    });
+    assert.equal(deniedRes.variants[0]!.status, "failed");
+    assert.match(deniedRes.variants[0]!.stop_reason ?? "", /allowSyntheticMockClips/);
+
+    const clipRel = "inputs/licensed_plate.mp4";
+    const clipAbs = join(env.workspaceDir, clipRel);
+    execFileSync("ffmpeg", [
+      "-nostdin", "-v", "error", "-y",
+      "-f", "lavfi", "-i", "color=c=0x2a4b8d:s=1920x1080:r=30:d=1",
+      "-frames:v", "30", "-an",
+      "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+      clipAbs,
+    ]);
+    const clipSha = sha256Hex(readFileSync(clipAbs));
+    const licensedRes = await service.executeMatrixBatch({
+      projectId: env.project.project_id,
+      songId: reg.song.song_id,
+      versionId: reg.version.version_id,
+      sourceAudioRelpath: synth.relpath,
+      lyricsRelpath: "inputs/p15.lrc",
+      fps: 30,
+      runEval: false,
+      variants: [{
+        preset_id: "C1_offline_hybrid",
+        variant_key: "c1_licensed",
+        delivery_aspect: "16:9",
+        licensed_clips: [{
+          shot_id: "S03",
+          asset_id: "licensed_plate_s03",
+          relpath: clipRel,
+          sha256: clipSha,
+          width: 1920,
+          height: 1080,
+          fps: 30,
+          frames: 30,
+          duration_ms: 1000,
+        }],
+      }],
+    });
+    const licensedVar = licensedRes.variants[0]!;
+    assert.equal(licensedVar.status, "passed");
+    assert.equal(licensedVar.clip_source_kind, "local_licensed_clip");
+    const licensedJob = HybridRenderJobV1.parse(JSON.parse(readFileSync(join(env.workspaceDir, licensedVar.job_relpath!), "utf8")));
+    assert.equal(licensedJob.assets.find(a => a.kind === "video")?.source_tag, "local_licensed_clip");
+
+    const mockRes = await service.executeMatrixBatch({
+      projectId: env.project.project_id,
+      songId: reg.song.song_id,
+      versionId: reg.version.version_id,
+      sourceAudioRelpath: synth.relpath,
+      lyricsRelpath: "inputs/p15.lrc",
+      fps: 30,
+      runEval: false,
+      allowSyntheticMockClips: true,
+      variants: [{ preset_id: "C1_offline_hybrid", variant_key: "c1_mock", delivery_aspect: "16:9" }],
+    });
+    const mockVar = mockRes.variants[0]!;
+    assert.equal(mockVar.status, "passed");
+    assert.equal(mockVar.clip_source_kind, "synthetic_mock_clip");
+    const mockJob = HybridRenderJobV1.parse(JSON.parse(readFileSync(join(env.workspaceDir, mockVar.job_relpath!), "utf8")));
+    assert.equal(mockJob.assets.find(a => a.kind === "video")?.source_tag, "synthetic_mock_clip");
+    const seedanceTaskRow = env.store.db.prepare("SELECT receipt_json FROM graph_provider_tasks WHERE provider='seedance_mock' ORDER BY rowid DESC LIMIT 1").get() as { receipt_json: string };
+    assert.equal(JSON.parse(seedanceTaskRow.receipt_json).clip_source_kind, "synthetic_mock_clip");
+  });
+});
+
+test("P2-1: canonical() and computeMvEvalManifestSha256() match Python json.dumps byte-for-byte on tiny/huge floats", () => {
+  const vectors: Array<[number, string]> = [
+    [0.00001, "1e-05"],
+    [0.00009999, "9.999e-05"],
+    [0.0001, "0.0001"],
+    [1e-7, "1e-07"],
+    [-0.0000123, "-1.23e-05"],
+    [1e16, "10000000000000000"],
+    [1e21, "1000000000000000000000"],
+    [-0.0, "0"],
+    [1.0, "1"],
+  ];
+  for (const [val, expected] of vectors) {
+    assert.equal(canonical(val), expected, `canonical(${val}) mismatch`);
+  }
+  const sampleBundle = {
+    protocol: { manifest_sha256: "0".repeat(64) },
+    a: 0.00001,
+    b: 1e-7,
+    c: 1e16,
+    d: 0.0001,
+    e: -0.0000123,
+  };
+  const expectedJson = '{"a":1e-05,"b":1e-07,"c":10000000000000000,"d":0.0001,"e":-1.23e-05,"protocol":{}}';
+  assert.equal(computeMvEvalManifestSha256(sampleBundle), sha256Hex(expectedJson));
+});
+
+test("P2-2: G07 loudness failure triggers directed local FFmpeg loudness normalization (-14.0 LUFS / <= -2.5 dBTP) and passes on rev 2", async t => {
+  const env = makeTempEnv(t);
+  await withZeroPaidMode(async () => {
+    const baseSynth = await synthesizeLocalMasterWav({
+      workspaceDir: env.workspaceDir,
+      outRelpath: "inputs/p22_loud.wav",
+      durationSec: 4,
+      frequencyHz: 330,
+      normalizeLoudness: false,
+    });
+    const quietRel = "inputs/p22_quiet.wav";
+    const quietAbs = join(env.workspaceDir, quietRel);
+    execFileSync("ffmpeg", [
+      "-nostdin", "-v", "error", "-y",
+      "-i", baseSynth.absPath,
+      "-af", "volume=-16dB",
+      "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le",
+      quietAbs,
+    ]);
+    const quietBefore = await measureLoudness(quietAbs);
+    assert.ok((quietBefore.integrated_lufs ?? 0) < -18, `expected quiet source < -18 LUFS, got ${quietBefore.integrated_lufs}`);
+
+    writeFileSync(join(env.workspaceDir, "inputs/p22.lrc"), "[00:00.20]响度返工测试\n[00:02.00]自动归一化\n", "utf8");
+    const reg = await registerLocalLicensedAudioVersion({
+      runtime: env.runtime,
+      projectId: env.project.project_id,
+      workspaceDir: env.workspaceDir,
+      audioRelpath: quietRel,
+      idempotencyKey: "import:p22:v1",
+      lyrics: { format: "lrc", relpath: "inputs/p22.lrc" },
+      title: "P2-2 Loudness Rework",
+    });
+
+    const tmpTl = makeTimelineDoc({ srcRelpath: quietRel, srcSha: reg.audioMaterial.sha256, normRelpath: quietRel, normSha: reg.audioMaterial.sha256, fps: 30, durationMs: 4000 });
+    const planned = planMvMatrixReworkAdjustment({
+      presetId: "B1_spectrum_rhythm",
+      nextRevision: 2,
+      failedCheckIds: ["G07"],
+      errorCodes: ["E_LUFS_I", "E_TRUE_PEAK"],
+      timeline: tmpTl,
+    });
+    assert.equal(planned.renormalize_audio, true);
+    assert.equal(planned.target_lufs, -14.0);
+    assert.equal(planned.target_true_peak_dbtp, -2.5);
+    assert.ok(planned.applied_actions.some(a => a.startsWith("normalize_audio_loudness:")));
+
+    const directNorm = await normalizeLocalAudioLoudness({
+      workspaceDir: env.workspaceDir,
+      inputRelpath: quietRel,
+      outRelpath: "work/p22_direct_norm.wav",
+    });
+    assert.ok(directNorm.integrated_lufs !== null && directNorm.integrated_lufs >= -15 && directNorm.integrated_lufs <= -13);
+    assert.ok(directNorm.true_peak_dbtp !== null && directNorm.true_peak_dbtp <= -2.0);
+
+    const adapter = new AvsOfflineAdapter({ store: env.store, executor: makeOfflineAvsExecutor({ durationMs: 4000 }) });
+    const seenAudioShas: string[] = [];
+    let callIdx = 0;
+    const offlineMv = new OfflineMv(
+      { ACP_MV_EVAL_WORKSPACE: env.workspaceDir, ACP_AVS_REPO_ROOT: env.workspaceDir },
+      async req => {
+        callIdx += 1;
+        const ws = req.args[req.args.indexOf("--workspace") + 1]!;
+        const bundleRel = req.args[req.args.indexOf("--bundle") + 1]!;
+        const outRel = req.args[req.args.indexOf("--out") + 1]!;
+        const bundle = MvEvalBundleV1.parse(JSON.parse(readFileSync(join(ws, bundleRel), "utf8")));
+        seenAudioShas.push(bundle.reference_audio.sha256);
+        if (callIdx === 1) {
+          const { record } = makeMvEvalRecordFromBundle(bundle, { kind: "pass" });
+          const g07 = record.l0.checks.find(c => c.id === "G07")!;
+          g07.result = "fail";
+          g07.action = "rework";
+          g07.error_codes = ["E_LUFS_I"];
+          record.l0.result = "fail";
+          record.l0.action = "rework";
+          record.l0.events.push({
+            id: "ev_g07_1",
+            check_id: "G07",
+            code: "E_LUFS_I",
+            start_ms: 0,
+            end_ms: 4000,
+            scope: "audio",
+            asset_id: "master",
+            value: quietBefore.integrated_lufs ?? -28,
+            threshold: -15,
+            unit: "LUFS",
+            evidence_id: g07.evidence_id,
+            disposition: "open",
+            exception_id: null,
+          });
+          record.efficiency.attempts.at(-1)!.l0 = "fail";
+          record.efficiency.first_pass = false;
+          for (const atom of record.l1!.atoms) {
+            if (atom.id === "E05") { atom.raw_value = 0; atom.normalized_0_100 = 0; }
+          }
+          writeFileSync(join(ws, outRel), JSON.stringify(record), "utf8");
+          return { exitCode: 2, stdout: "", stderr: "" };
+        }
+        const { record, exitCode } = makeMvEvalRecordFromBundle(bundle, { kind: "pass" });
+        writeFileSync(join(ws, outRel), JSON.stringify(record), "utf8");
+        return { exitCode, stdout: "", stderr: "" };
+      },
+    );
+
+    const service = new MvMatrixService({ runtime: env.runtime, workspaceDir: env.workspaceDir, dataDir: env.dataDir, adapter, offlineMv, verifyMedia: true });
+    const res = await service.executeMatrixBatch({
+      projectId: env.project.project_id,
+      songId: reg.song.song_id,
+      versionId: reg.version.version_id,
+      sourceAudioRelpath: quietRel,
+      lyricsRelpath: "inputs/p22.lrc",
+      fps: 30,
+      runEval: true,
+      variants: [{ preset_id: "B1_spectrum_rhythm", variant_key: "p22_b1", delivery_aspect: "16:9" }],
+    });
+
+    const v = res.variants[0]!;
+    assert.equal(v.status, "passed", `expected passed, got ${v.status}, stop_reason=${v.stop_reason}`);
+    assert.equal(v.revision, 2);
+    assert.equal(seenAudioShas.length, 2);
+    assert.notEqual(seenAudioShas[0], seenAudioShas[1], "rev 2 must bind newly normalized audio SHA-256");
+    const normMeta = v.history[1]?.loudness_normalized;
+    assert.ok(normMeta && normMeta.measured_lufs !== null && normMeta.measured_lufs >= -15 && normMeta.measured_lufs <= -13);
+    assert.ok(normMeta && normMeta.measured_true_peak_dbtp !== null && normMeta.measured_true_peak_dbtp <= -2.0);
+  });
+});
+
+// Optional real AVS CLI integration test (strictly env-gated, zero hardcoded host paths).
+test(
+  "P3-1 optional real AVS CLI zero-mock dual-repo e2e (requires ACP_AVS_REPO_ROOT and ACP_AVS_PYTHON)",
+  {
+    skip: !(process.env.ACP_AVS_REPO_ROOT && process.env.ACP_AVS_PYTHON)
+      ? "set ACP_AVS_REPO_ROOT and ACP_AVS_PYTHON to run real AVS CLI integration"
+      : false,
+    timeout: 600_000,
+  },
+  async t => {
+    const env = makeTempEnv(t);
+    const netGuard = installOutboundNetworkGuard();
+    t.after(() => netGuard.restore());
+
+    const avsRepoRoot = process.env.ACP_AVS_REPO_ROOT!;
+    const avsPython = process.env.ACP_AVS_PYTHON!;
+    const humanToken = randomUUID() + randomUUID().replace(/-/g, "");
+    const humanHeaders = { "x-acp-human-token": humanToken };
+
+    await withZeroPaidMode(async () => {
+      const synth = await synthesizeLocalMasterWav({
+        workspaceDir: env.workspaceDir,
+        outRelpath: "inputs/real_avs_30s.wav",
+        durationSec: 30,
+        frequencyHz: 220,
+        secondaryFrequencyHz: 330,
+        normalizeLoudness: true,
+      });
+      const lrc = [
+        "[00:01.00]零付费离线夜色渐明",
+        "[00:06.00]真实双仓逐帧核验节拍",
+        "[00:12.00]无字干净画面对比参考",
+        "[00:18.00]响度对齐十四分贝标准",
+        "[00:24.00]盲评审片揭盲终审闭环",
+      ].join("\n") + "\n";
+      writeFileSync(join(env.workspaceDir, "inputs/real_avs_30s.lrc"), lrc, "utf8");
+
+      const reg = await registerLocalLicensedAudioVersion({
+        runtime: env.runtime,
+        projectId: env.project.project_id,
+        workspaceDir: env.workspaceDir,
+        audioRelpath: synth.relpath,
+        idempotencyKey: "import:real-avs:30s",
+        lyrics: { format: "lrc", relpath: "inputs/real_avs_30s.lrc" },
+        title: "Real AVS Zero-Mock 30s",
+        license: "original-self-owned",
+        engine: "local_synthesized_master",
+      });
+
+      const songs = new SongService(env.runtime);
+      const acceptances = new SongHumanAcceptanceService(env.runtime);
+      const acceptance = await acceptances.create(reg.song.song_id, reg.version.version_id, {
+        audio_role: "audio",
+        candidate: { material_id: reg.audioMaterial.material_id, sha256: reg.audioMaterial.sha256 },
+        decision: "approve",
+        notes: "真实双仓测试本地母带定稿",
+        heard: { duration_sec: 30, windows: [[0, 30]], coverage_ratio: 1 },
+      });
+      const selected = songs.select(reg.song.song_id, { version_id: reg.version.version_id, expected_revision: reg.song.revision });
+      songs.finalize(reg.song.song_id, {
+        version_id: reg.version.version_id,
+        expected_revision: selected.revision,
+        acceptance: {
+          kind: "human",
+          audio_role: "audio",
+          candidate: { material_id: reg.audioMaterial.material_id, sha256: reg.audioMaterial.sha256 },
+          human_acceptance_id: acceptance.acceptance_id,
+          reviewer: "user-web-song-pipeline",
+          reason: "真实双仓测试定稿",
+        },
+      });
+
+      const adapter = new AvsOfflineAdapter({ avsRepoRoot, pythonBin: avsPython, store: env.store });
+      const offlineMv = new OfflineMv({
+        ...process.env,
+        ACP_MV_EVAL_WORKSPACE: env.workspaceDir,
+        ACP_AVS_REPO_ROOT: avsRepoRoot,
+        ACP_AVS_PYTHON: avsPython,
+      });
+      const ledger = new MvLedger(env.store.db, offlineMv);
+      const service = new MvMatrixService({
+        runtime: env.runtime,
+        workspaceDir: env.workspaceDir,
+        dataDir: env.dataDir,
+        adapter,
+        ledger,
+        offlineMv,
+        verifyMedia: true,
+      });
+
+      const matrixRes = await service.executeMatrixBatch({
+        projectId: env.project.project_id,
+        songId: reg.song.song_id,
+        versionId: reg.version.version_id,
+        sourceAudioRelpath: synth.relpath,
+        lyricsRelpath: "inputs/real_avs_30s.lrc",
+        fps: 30,
+        runEval: true,
+        syntheticEval: false,
+        variants: [
+          { preset_id: "B1_spectrum_rhythm", delivery_aspect: "16:9", track_palette_id: "track_01_city_night" },
+          { preset_id: "B2_dynamic_lyrics", delivery_aspect: "16:9", track_palette_id: "track_02_warm_folk" },
+          { preset_id: "B3_geometric_atmos", delivery_aspect: "16:9", track_palette_id: "track_03_midnight_bounce" },
+        ],
+      });
+
+      const passed = matrixRes.variants.filter(v => v.status === "passed");
+      assert.ok(passed.length >= 2, `expected >=2 real AVS exit-0 pass variants, got ${passed.length}: ${JSON.stringify(matrixRes.variants.map(v => ({ key: v.variant_key, status: v.status, l0: v.eval_l0_result, stop: v.stop_reason })))}`);
+
+      const app = Fastify();
+      app.setErrorHandler((err, _req, reply) => {
+        if (err instanceof PlatformError) {
+          reply.code(err.httpStatus).send({ code: err.code, message: err.message, fix: err.fix });
+          return;
+        }
+        reply.code(500).send({ message: err instanceof Error ? err.message : String(err) });
+      });
+      registerHumanOnlyGuard(app, humanToken);
+      registerMvEvalRoutes(app, env.store.db, offlineMv);
+      registerSongMVConfirmationRoutes(app, new SongMVConfirmationService(env.runtime), () => {});
+      await app.ready();
+      t.after(() => app.close());
+
+      if (passed.length === matrixRes.variants.length) {
+        let sessionId = "";
+        for (let i = 0; i < passed.length; i++) {
+          const item = (await app.inject({ method: "GET", url: "/mv-eval/get_blind_item", headers: humanHeaders })).json() as Record<string, unknown>;
+          assert.equal(item.stage, "review");
+          sessionId = String(item.session_id);
+          const seal = await app.inject({
+            method: "POST",
+            url: "/mv-eval/seal_review",
+            headers: humanHeaders,
+            payload: {
+              event_id: `real-rev-${i}`,
+              payload: { blind_id: item.blind_id, scores: { V: 4, R: 5, L: 4, N: 4, W: 5 }, novelty: "yes", recognized: false, elapsed_s: 40, failures: [], note: "真实 AVS 盲评" },
+            },
+          });
+          assert.equal(seal.statusCode, 200);
+        }
+        let pairCount = 0;
+        while (true) {
+          const item = (await app.inject({ method: "GET", url: "/mv-eval/get_blind_item", headers: humanHeaders })).json() as Record<string, unknown>;
+          if (item.stage === "sealed") break;
+          const vote = await app.inject({
+            method: "POST",
+            url: "/mv-eval/seal_pair",
+            headers: humanHeaders,
+            payload: { event_id: `real-pair-${pairCount++}`, payload: { pair_id: item.pair_id, choice: pairCount % 2 === 0 ? "left" : "right", elapsed_s: 15, recognized: false } },
+          });
+          assert.equal(vote.statusCode, 200);
+        }
+        const reveal = await app.inject({
+          method: "POST",
+          url: "/mv-eval/materialize_snapshot",
+          headers: humanHeaders,
+          payload: { event_id: "real-reveal-1", payload: { session_id: sessionId, calibration_version: "cal.1.0.0" } },
+        });
+        assert.equal(reveal.statusCode, 200);
+        const snapshotId = String(reveal.json().snapshot_id);
+        const dash = (await app.inject({ method: "GET", url: `/mv-eval/snapshot/${snapshotId}`, headers: humanHeaders })).json();
+        const winner = passed.find(v => v.eval_sample_id === String(dash.snapshot.rows[0].sample_id))!;
+        const proposal = service.proposeVariantForConfirmation(winner.variant_id);
+        const sign = await app.inject({
+          method: "POST",
+          url: "/mv-eval/record_owner_decision",
+          headers: humanHeaders,
+          payload: { event_id: "real-approve-1", payload: { snapshot_id: snapshotId, sample_id: winner.eval_sample_id, artifact_sha256: winner.final_mv_sha256, decision: "approve" } },
+        });
+        assert.equal(sign.statusCode, 200);
+        const confirm = await app.inject({
+          method: "POST",
+          url: `/songs/${reg.song.song_id}/versions/${reg.version.version_id}/mv-confirmations`,
+          headers: humanHeaders,
+          payload: { decision: "approve", mv_material_id: proposal.mv_material_id, mv_sha256: proposal.mv_sha256, proposal_digest: proposal.proposal_digest, note: "真实 AVS 终审确认" },
+        });
+        assert.equal(confirm.statusCode, 200);
+      }
+    });
+
+    assert.equal(netGuard.getOutboundCount(), 0);
+  },
+);

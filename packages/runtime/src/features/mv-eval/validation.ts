@@ -27,6 +27,23 @@ function compareUnicodeCodePoints(a: string, b: string): number {
   return ap.length - bp.length;
 }
 
+function formatPythonNumber(value: number): string {
+  requireMv(Number.isFinite(value), "finite number");
+  if (Number.isInteger(value)) {
+    if (Object.is(value, -0)) return "0";
+    // Match Python `int(float)` serialization for large integer-valued doubles (e.g. 1e16, 1e21).
+    if (Math.abs(value) >= 1e16) return BigInt(value).toString();
+    return String(Math.trunc(value));
+  }
+  const abs = Math.abs(value);
+  // Python `json.dumps` switches floats to scientific notation when abs < 1e-4 or abs >= 1e16
+  // and always zero-pads the exponent to at least two digits (e.g. 1e-05, -1.23e-05).
+  if (abs > 0 && (abs < 1e-4 || abs >= 1e16)) {
+    return value.toExponential().replace(/e([+-])(\d)$/, "e$10$2");
+  }
+  return JSON.stringify(value);
+}
+
 export function canonical(value: unknown): string {
   if (Array.isArray(value)) return "[" + value.map(canonical).join(",") + "]";
   if (value && typeof value === "object") return "{" + Object.entries(value)
@@ -34,9 +51,7 @@ export function canonical(value: unknown): string {
     .sort(([a], [b]) => compareUnicodeCodePoints(a, b))
     .map(([k, v]) => JSON.stringify(k) + ":" + canonical(v)).join(",") + "}";
   if (typeof value === "number") {
-    requireMv(Number.isFinite(value), "finite number");
-    const normalized = Number.isInteger(value) ? (Object.is(value, -0) ? 0 : Math.trunc(value)) : value;
-    return JSON.stringify(normalized);
+    return formatPythonNumber(value);
   }
   return JSON.stringify(value);
 }

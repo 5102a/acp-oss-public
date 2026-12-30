@@ -1,3 +1,4 @@
+import dns from "node:dns";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
@@ -45,6 +46,7 @@ const SURFACE_LABELS: Readonly<Record<ZeroPaidBlockedSurface, string>> = {
 const TRUTHY_ZERO_PAID_VALUES = new Set(["1", "true", "yes", "on", "enforce", "strict"]);
 
 let processZeroPaidOverride: boolean | null = null;
+let zeroPaidLockDepth = 0;
 
 /** Programmatically locks or unlocks process-wide zero-paid mode (`null` restores env-driven behavior). */
 export function setZeroPaidModeOverride(enabled: boolean | null): void {
@@ -53,20 +55,30 @@ export function setZeroPaidModeOverride(enabled: boolean | null): void {
 
 /** Runs an async or sync callback under hard-locked zero-paid mode, restoring prior override on exit. */
 export async function withZeroPaidMode<T>(fn: () => T | Promise<T>): Promise<T> {
-  const prev = processZeroPaidOverride;
-  processZeroPaidOverride = true;
+  zeroPaidLockDepth += 1;
   try {
     return await fn();
   } finally {
-    processZeroPaidOverride = prev;
+    zeroPaidLockDepth = Math.max(0, zeroPaidLockDepth - 1);
   }
 }
 
-/** True whenever zero-paid isolation is enabled via programmatic lock or `ACP_ZERO_PAID_MODE`. */
-export function isZeroPaidMode(env: NodeJS.ProcessEnv = process.env): boolean {
-  if (processZeroPaidOverride !== null) return processZeroPaidOverride;
-  const raw = env[ZERO_PAID_MODE_ENV]?.trim().toLowerCase();
+function envEnablesZeroPaid(env: NodeJS.ProcessEnv | undefined): boolean {
+  const raw = env?.[ZERO_PAID_MODE_ENV]?.trim().toLowerCase();
   return raw !== undefined && TRUTHY_ZERO_PAID_VALUES.has(raw);
+}
+
+/**
+ * True whenever zero-paid isolation is enabled via programmatic lock (`withZeroPaidMode` /
+ * `setZeroPaidModeOverride(true)`), process-level `process.env.ACP_ZERO_PAID_MODE`, or the
+ * caller-supplied `env`. Always takes the stricter intersection so passing `env: {}` or
+ * `env: { ACP_ZERO_PAID_MODE: "0" }` can never downgrade an active process-level lock.
+ */
+export function isZeroPaidMode(env?: NodeJS.ProcessEnv): boolean {
+  if (zeroPaidLockDepth > 0 || processZeroPaidOverride === true) return true;
+  if (envEnablesZeroPaid(process.env)) return true;
+  if (env !== undefined && envEnablesZeroPaid(env)) return true;
+  return false;
 }
 
 /**
@@ -89,21 +101,67 @@ export function assertZeroPaidAllowed(
   );
 }
 
-const NON_COMMERCIAL_OR_CLOUD_MUSIC_PATTERNS: ReadonlyArray<{ token: string; pattern: RegExp }> = [
-  { token: "yue", pattern: /\byue2?\b/i },
-  { token: "musicgen", pattern: /\bmusicgen(?:[-_][a-z0-9]+)?\b/i },
-  { token: "audiocraft", pattern: /\baudiocraft\b/i },
-  { token: "cc-by-nc", pattern: /\bcc[-_\s]?by[-_\s]?nc\b|non[-_\s]?commercial/i },
-  { token: "suno", pattern: /\bsuno\b/i },
-  { token: "udio", pattern: /\budio\b/i },
-  { token: "minimax-music", pattern: /\bminimax[-_\s]?music\b/i },
-  { token: "mulacover", pattern: /\bmulacover\b/i },
-  { token: "runninghub", pattern: /\brunninghub\b/i },
+function normalizeMusicSourceToken(value: string): { spaced: string; compact: string } {
+  const spaced = value
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .toLowerCase()
+    .replace(/[_\-./\\:]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return { spaced, compact: spaced.replace(/\s+/g, "") };
+}
+
+const NON_COMMERCIAL_OR_CLOUD_MUSIC_RULES: ReadonlyArray<{
+  token: string;
+  spaced?: RegExp;
+  compact?: RegExp;
+}> = [
+  { token: "yue", spaced: /\byue(?:\s*\d+)?\b/, compact: /^yue\d*/ },
+  { token: "musicgen", spaced: /\bmusic\s*gen(?:[a-z0-9]*)?\b/, compact: /musicgen/ },
+  { token: "audiocraft", spaced: /\baudio\s*craft\b/, compact: /audiocraft/ },
+  { token: "cc-by-nc", spaced: /\bcc\s*by\s*nc\b|\bnon\s*commercial\b|\bnc\s*(?:4(?:\s*0)?|3(?:\s*0)?|sa|nd)?\b/, compact: /ccbync|noncommercial/ },
+  { token: "suno", spaced: /\bsuno(?:v?\d+)?\b/, compact: /suno/ },
+  { token: "udio", spaced: /\budio(?:v?\d+)?\b/ },
+  { token: "minimax-music", spaced: /\bminimax\s*music\b/, compact: /minimaxmusic/ },
+  { token: "mulacover", spaced: /\bmula\s*cover(?:v?\d+)?\b/, compact: /mulacover/ },
+  { token: "runninghub", spaced: /\brunning\s*hub\b/, compact: /runninghub/ },
 ];
+
+const ALLOWED_ZERO_PAID_ENGINE_PATTERNS: ReadonlyArray<RegExp> = [
+  /^local\s+(?:licensed|synthesized|ffmpeg|offline|original)\b/,
+  /^ace\s+step(?:\s+\d+(?:\s+\d+)*)?(?:\s+(?:mit|apache(?:\s+2\s+0)?))?$/,
+  /^(?:original|user\s+(?:owned|uploaded|licensed)|self\s+owned)(?:\s+master|\s+audio)?$/,
+  /^synthesized\s+master$/,
+];
+
+const ALLOWED_ZERO_PAID_LICENSE_PATTERNS: ReadonlyArray<RegExp> = [
+  /^mit(?:\s+license)?$/,
+  /^cc\s*0(?:\s+1\s+0)?(?:\s+universal)?$/,
+  /^apache(?:\s+2(?:\s+0)?)?$/,
+  /^bsd(?:\s+[23]\s+clause)?$/,
+  /^isc$/,
+  /^public\s+domain$/,
+  /^(?:licensed\s+local|local\s+licensed|commercial\s+licensed|self\s+owned|original\s+self\s+owned|user\s+owned|proprietary|zero\s+paid\s+local)$/,
+];
+
+function assertRuleNotBlocked(field: string, value: string): void {
+  const { spaced, compact } = normalizeMusicSourceToken(value);
+  for (const rule of NON_COMMERCIAL_OR_CLOUD_MUSIC_RULES) {
+    if ((rule.spaced && rule.spaced.test(spaced)) || (rule.compact && rule.compact.test(compact))) {
+      throw new PlatformError(
+        "PAID_AUTHORIZATION_REQUIRED",
+        `零付费商用隔离拒绝非商用权重或云端音乐来源（${field} 命中 ${rule.token}）`,
+        "仅允许合法授权的本地成品歌母带、本地 FFmpeg 合成 48kHz 母带或符合商用许可的离线音源（如 ACE-Step 1.5 MIT / MIT / CC0 / Apache-2.0 / 自有授权），严禁接入 YuE / MusicGen / CC-BY-NC 4.0 权重或云端生成接口。",
+        403,
+      );
+    }
+  }
+}
 
 /**
  * Rejects non-commercial CC-BY-NC 4.0 weights (e.g. YuE / MusicGen) and cloud music generators
- * in the zero-paid local audio registration and matrix pipeline.
+ * in the zero-paid local audio registration and matrix pipeline, normalizing separators
+ * (`_`, `-`, `.`, `/`, whitespace) and enforcing source/license allowlists.
  */
 export function assertZeroPaidMusicSourceAllowed(source: {
   engine?: string | null;
@@ -117,17 +175,43 @@ export function assertZeroPaidMusicSourceAllowed(source: {
     ["license_note", source.license_note],
     ["provider", source.provider],
   ];
+  // First pass: always reject any forbidden token across all fields (normalized spaced + compact).
   for (const [field, value] of fields) {
     if (!value || !value.trim()) continue;
-    for (const rule of NON_COMMERCIAL_OR_CLOUD_MUSIC_PATTERNS) {
-      if (rule.pattern.test(value)) {
-        throw new PlatformError(
-          "PAID_AUTHORIZATION_REQUIRED",
-          `零付费商用隔离拒绝非商用权重或云端音乐来源（${field} 命中 ${rule.token}）`,
-          "仅允许合法授权的本地成品歌母带、本地 FFmpeg 合成 48kHz 母带或符合商用许可的离线音源，严禁接入 YuE / MusicGen / CC-BY-NC 4.0 权重或云端生成接口。",
-          403,
-        );
-      }
+    assertRuleNotBlocked(field, value);
+  }
+  // Second pass: enforce source/license allowlist on engine, provider, and license when supplied.
+  if (source.engine && source.engine.trim()) {
+    const { spaced } = normalizeMusicSourceToken(source.engine);
+    if (!ALLOWED_ZERO_PAID_ENGINE_PATTERNS.some(pattern => pattern.test(spaced))) {
+      throw new PlatformError(
+        "PAID_AUTHORIZATION_REQUIRED",
+        `零付费商用隔离拒绝未在白名单内的音乐来源引擎（engine=${source.engine.trim().slice(0, 64)}）`,
+        "请使用受支持的本地授权音源引擎标识（local_licensed_master / local_synthesized_master / local_ffmpeg_48k_master / ACE-Step 1.5 MIT）。",
+        403,
+      );
+    }
+  }
+  if (source.provider && source.provider.trim()) {
+    const { spaced } = normalizeMusicSourceToken(source.provider);
+    if (!ALLOWED_ZERO_PAID_ENGINE_PATTERNS.some(pattern => pattern.test(spaced))) {
+      throw new PlatformError(
+        "PAID_AUTHORIZATION_REQUIRED",
+        `零付费商用隔离拒绝未在白名单内的音乐来源提供方（provider=${source.provider.trim().slice(0, 64)}）`,
+        "请使用受支持的本地授权音源提供方标识，严禁接入未核验云端接口。",
+        403,
+      );
+    }
+  }
+  if (source.license && source.license.trim()) {
+    const { spaced } = normalizeMusicSourceToken(source.license);
+    if (!ALLOWED_ZERO_PAID_LICENSE_PATTERNS.some(pattern => pattern.test(spaced))) {
+      throw new PlatformError(
+        "PAID_AUTHORIZATION_REQUIRED",
+        `零付费商用隔离拒绝未在白名单内的音乐许可（license=${source.license.trim().slice(0, 64)}）`,
+        "仅放行 MIT / CC0 / Apache-2.0 / BSD / ISC / licensed_local / original-self-owned 等商用或自有授权许可。",
+        403,
+      );
     }
   }
 }
@@ -187,7 +271,19 @@ export function buildOfflineSubprocessEnv(
 }
 
 export interface OutboundNetworkAttempt {
-  transport: "fetch" | "http.request" | "http.get" | "https.request" | "https.get" | "net.socket";
+  transport:
+    | "fetch"
+    | "http.request"
+    | "http.get"
+    | "https.request"
+    | "https.get"
+    | "net.socket"
+    | "dns.lookup"
+    | "dns.lookupService"
+    | "dns.resolve"
+    | "dns.promises"
+    | "dns.Resolver"
+    | "dns.promises.Resolver";
   target: string;
   at: string;
 }
@@ -197,7 +293,46 @@ export interface OutboundNetworkGuardHandle {
   getBlockedAttempts(): OutboundNetworkAttempt[];
   reset(): void;
   restore(): void;
+  uninstall(): void;
 }
+
+const DNS_MODULE_METHODS = [
+  "lookup",
+  "lookupService",
+  "resolve",
+  "resolve4",
+  "resolve6",
+  "resolveAny",
+  "resolveCname",
+  "resolveCaa",
+  "resolveMx",
+  "resolveNaptr",
+  "resolveNs",
+  "resolvePtr",
+  "resolveSoa",
+  "resolveSrv",
+  "resolveTlsa",
+  "resolveTxt",
+  "reverse",
+] as const;
+
+const DNS_RESOLVER_METHODS = [
+  "resolve",
+  "resolve4",
+  "resolve6",
+  "resolveAny",
+  "resolveCname",
+  "resolveCaa",
+  "resolveMx",
+  "resolveNaptr",
+  "resolveNs",
+  "resolvePtr",
+  "resolveSoa",
+  "resolveSrv",
+  "resolveTlsa",
+  "resolveTxt",
+  "reverse",
+] as const;
 
 function isLoopbackHost(host: string | null | undefined): boolean {
   if (!host) return false;
@@ -257,6 +392,27 @@ export function installOutboundNetworkGuard(options: {
   const origHttpsRequest = https.request;
   const origHttpsGet = https.get;
   const origSocketConnect = net.Socket.prototype.connect;
+  const restorers: Array<() => void> = [];
+
+  const patchMethod = (
+    owner: Record<string, unknown>,
+    method: string,
+    replacement: unknown,
+  ): void => {
+    const desc = Object.getOwnPropertyDescriptor(owner, method);
+    if (!desc) return;
+    if (desc.writable) {
+      owner[method] = replacement;
+      restorers.push(() => {
+        owner[method] = desc.value;
+      });
+    } else if (desc.configurable) {
+      Object.defineProperty(owner, method, { ...desc, value: replacement });
+      restorers.push(() => {
+        Object.defineProperty(owner, method, desc);
+      });
+    }
+  };
 
   const recordAndBlock = (transport: OutboundNetworkAttempt["transport"], target: string): never => {
     const attempt: OutboundNetworkAttempt = { transport, target, at: new Date().toISOString() };
@@ -329,19 +485,89 @@ export function installOutboundNetworkGuard(options: {
     recordAndBlock("net.socket", `${host ?? "unknown"}:${port ?? "?"}`);
   } as typeof net.Socket.prototype.connect;
 
+  const dnsTarget = (method: string, args: unknown[]): { target: string; host: string | null } => {
+    const first = typeof args[0] === "string" ? args[0] : "unknown";
+    const port = method === "lookupService" && (typeof args[1] === "number" || typeof args[1] === "string")
+      ? `:${String(args[1])}`
+      : "";
+    return { target: `${method}:${first}${port}`, host: first === "unknown" ? null : first };
+  };
+
+  const dnsRecord = dns as unknown as Record<string, unknown>;
+  for (const method of DNS_MODULE_METHODS) {
+    const original = dnsRecord[method];
+    if (typeof original !== "function") continue;
+    const transport: OutboundNetworkAttempt["transport"] =
+      method === "lookup" ? "dns.lookup"
+        : method === "lookupService" ? "dns.lookupService"
+          : "dns.resolve";
+    patchMethod(dnsRecord, method, function guardedDns(this: unknown, ...args: unknown[]) {
+      const { target, host } = dnsTarget(method, args);
+      if (allowLoopback && isLoopbackHost(host)) {
+        return (original as (...a: unknown[]) => unknown).apply(this, args);
+      }
+      recordAndBlock(transport, target);
+    });
+  }
+
+  const dnsPromisesRecord = dns.promises as unknown as Record<string, unknown>;
+  for (const method of DNS_MODULE_METHODS) {
+    const original = dnsPromisesRecord[method];
+    if (typeof original !== "function") continue;
+    patchMethod(dnsPromisesRecord, method, async function guardedDnsPromises(this: unknown, ...args: unknown[]) {
+      const { target, host } = dnsTarget(method, args);
+      if (allowLoopback && isLoopbackHost(host)) {
+        return (original as (...a: unknown[]) => unknown).apply(this, args);
+      }
+      recordAndBlock("dns.promises", target);
+    });
+  }
+
+  const resolverProto = dns.Resolver.prototype as unknown as Record<string, unknown>;
+  for (const method of DNS_RESOLVER_METHODS) {
+    const original = resolverProto[method];
+    if (typeof original !== "function") continue;
+    patchMethod(resolverProto, method, function guardedResolver(this: unknown, ...args: unknown[]) {
+      const { target, host } = dnsTarget(method, args);
+      if (allowLoopback && isLoopbackHost(host)) {
+        return (original as (...a: unknown[]) => unknown).apply(this, args);
+      }
+      recordAndBlock("dns.Resolver", target);
+    });
+  }
+
+  const promiseResolverProto = dns.promises.Resolver.prototype as unknown as Record<string, unknown>;
+  for (const method of DNS_RESOLVER_METHODS) {
+    const original = promiseResolverProto[method];
+    if (typeof original !== "function") continue;
+    patchMethod(promiseResolverProto, method, async function guardedPromiseResolver(this: unknown, ...args: unknown[]) {
+      const { target, host } = dnsTarget(method, args);
+      if (allowLoopback && isLoopbackHost(host)) {
+        return (original as (...a: unknown[]) => unknown).apply(this, args);
+      }
+      recordAndBlock("dns.promises.Resolver", target);
+    });
+  }
+
+  const restore = (): void => {
+    if (restored) return;
+    restored = true;
+    globalThis.fetch = origFetch;
+    http.request = origHttpRequest;
+    http.get = origHttpGet;
+    https.request = origHttpsRequest;
+    https.get = origHttpsGet;
+    net.Socket.prototype.connect = origSocketConnect;
+    for (let i = restorers.length - 1; i >= 0; i--) {
+      restorers[i]!();
+    }
+  };
+
   return {
     getOutboundCount: () => attempts.length,
     getBlockedAttempts: () => attempts.map(item => ({ ...item })),
     reset: () => { attempts.length = 0; },
-    restore: () => {
-      if (restored) return;
-      restored = true;
-      globalThis.fetch = origFetch;
-      http.request = origHttpRequest;
-      http.get = origHttpGet;
-      https.request = origHttpsRequest;
-      https.get = origHttpsGet;
-      net.Socket.prototype.connect = origSocketConnect;
-    },
+    restore,
+    uninstall: restore,
   };
 }

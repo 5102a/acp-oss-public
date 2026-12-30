@@ -1,4 +1,6 @@
-import { mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync } from "node:fs";
+import { resolve } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
 import { AvsSafeId, PlatformError } from "@acp/contract";
 import { assertSafeAvsWorkspaceRoot, resolveInsideAvsWorkspace } from "./avs-workspace.ts";
 
@@ -135,6 +137,60 @@ export class MvMatrixScheduler {
       queued: this.queue.length,
     };
   }
+}
+
+const SHARED_SCHEDULERS_BY_KEY = new Map<string, MvMatrixScheduler>();
+const SHARED_SCHEDULERS_BY_DB = new WeakMap<DatabaseSync, MvMatrixScheduler>();
+
+function resolveDbSchedulerKey(db: DatabaseSync): string | null {
+  try {
+    const rows = db.prepare("PRAGMA database_list").all() as Array<{ name?: string; file?: string }>;
+    const main = rows.find(r => r.name === "main");
+    const file = main?.file?.trim();
+    if (!file) return null;
+    if (existsSync(file)) {
+      try {
+        return `sqlite:${realpathSync(file)}`;
+      } catch {
+        return `sqlite:${resolve(file)}`;
+      }
+    }
+    return `sqlite:${resolve(file)}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Returns the process-shared `MvMatrixScheduler` for a SQLite database (keyed by canonical main
+ * database path for file-backed DBs, or by `DatabaseSync` instance for `:memory:` DBs), or by an
+ * explicit string key. Guarantees that multiple `MvMatrixService` instances sharing the same DB
+ * strictly honor `globalMax <= 2 / perSongMax <= 2` across both `hybrid-render` and `mv-eval`.
+ */
+export function getSharedMvMatrixScheduler(
+  target: DatabaseSync | string,
+  options: { maxGlobal?: number; maxPerSong?: number } = {},
+): MvMatrixScheduler {
+  if (typeof target === "string") {
+    const existing = SHARED_SCHEDULERS_BY_KEY.get(target);
+    if (existing) return existing;
+    const created = new MvMatrixScheduler(options);
+    SHARED_SCHEDULERS_BY_KEY.set(target, created);
+    return created;
+  }
+  const key = resolveDbSchedulerKey(target);
+  if (key) {
+    const existing = SHARED_SCHEDULERS_BY_KEY.get(key);
+    if (existing) return existing;
+    const created = new MvMatrixScheduler(options);
+    SHARED_SCHEDULERS_BY_KEY.set(key, created);
+    return created;
+  }
+  const existing = SHARED_SCHEDULERS_BY_DB.get(target);
+  if (existing) return existing;
+  const created = new MvMatrixScheduler(options);
+  SHARED_SCHEDULERS_BY_DB.set(target, created);
+  return created;
 }
 
 export interface VariantRevisionWorkspace {

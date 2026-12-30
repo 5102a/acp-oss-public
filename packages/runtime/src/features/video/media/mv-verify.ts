@@ -5,6 +5,7 @@
 import { execFile } from 'node:child_process';
 import { constants as osConstants, setPriority } from 'node:os';
 import { AVS_FPS_VALUES, MV_FPS, MV_OUTPUT_SIZE, MV_SAMPLE_RATE, type AvsFps, type MVAspectRatio, type MVAssemblyCrop } from '@acp/contract';
+import { buildOfflineSubprocessEnv } from '../../../execution/zero-paid-guard.ts';
 
 export const MV_SUPPORTED_FPS = AVS_FPS_VALUES;
 export function samplesPerFrameForFps(fps: AvsFps = MV_FPS): number {
@@ -15,10 +16,10 @@ type ExecResult = { stdout: string; stderr: string };
 type ExecBinary = { stdout: Buffer; stderr: string };
 const EXEC_BASE = { windowsHide: true, maxBuffer: 256 * 1024 * 1024 } as const;
 
-/** Runs ffmpeg/ffprobe without a shell. Text output is decoded as UTF-8 (never the console code page). */
-export function runTool(file: 'ffmpeg' | 'ffprobe', args: string[], options: { timeoutMs?: number; crashRetries?: number; lowPriority?: boolean } = {}): Promise<ExecResult> {
+/** Runs ffmpeg/ffprobe without a shell under a stripped credential-free/proxy-free env. Text output is decoded as UTF-8 (never the console code page). */
+export function runTool(file: 'ffmpeg' | 'ffprobe', args: string[], options: { timeoutMs?: number; crashRetries?: number; lowPriority?: boolean; env?: NodeJS.ProcessEnv } = {}): Promise<ExecResult> {
   return new Promise((resolve, reject) => {
-    const child = execFile(file, args, { ...EXEC_BASE, encoding: 'utf8', timeout: options.timeoutMs ?? 600_000 }, (error, stdout, stderr) => {
+    const child = execFile(file, args, { ...EXEC_BASE, encoding: 'utf8', timeout: options.timeoutMs ?? 600_000, env: buildOfflineSubprocessEnv(options.env ?? process.env) }, (error, stdout, stderr) => {
       // A read-only probe (ffprobe, or an ffmpeg decode to the null muxer) that dies with a Windows crash status (0xC0000005 access violation, 0xC0000374 heap corruption; no stderr) is run again (at most 4 more times, 0.25 s apart):
       // this ffprobe build crashes on about 1 call in 20 and reads the same file fine on the next try, so it is a transient process crash, not a bad film.
       const exit = (error as { code?: unknown } | null)?.code;
@@ -30,9 +31,9 @@ export function runTool(file: 'ffmpeg' | 'ffprobe', args: string[], options: { t
     if (options.lowPriority && child.pid !== undefined) { try { setPriority(child.pid, osConstants.priority.PRIORITY_BELOW_NORMAL); } catch { /* keep normal priority */ } }
   });
 }
-function runToolBinary(args: string[], options: { timeoutMs?: number } = {}): Promise<ExecBinary> {
+function runToolBinary(args: string[], options: { timeoutMs?: number; env?: NodeJS.ProcessEnv } = {}): Promise<ExecBinary> {
   return new Promise((resolve, reject) => {
-    execFile('ffmpeg', args, { ...EXEC_BASE, encoding: 'buffer', timeout: options.timeoutMs ?? 600_000 }, (error, stdout, stderr) => {
+    execFile('ffmpeg', args, { ...EXEC_BASE, encoding: 'buffer', timeout: options.timeoutMs ?? 600_000, env: buildOfflineSubprocessEnv(options.env ?? process.env) }, (error, stdout, stderr) => {
       const text = Buffer.from(stderr).toString('utf8');
       if (error) reject(new Error(`ffmpeg 失败：${text.split(/\r?\n/).filter(Boolean).slice(-8).join(' | ')}`));
       else resolve({ stdout: Buffer.from(stdout), stderr: text });
@@ -73,14 +74,14 @@ function readFormatComment(tags: unknown): string | null {
 }
 
 /** ffprobe with decoded frame counts (`-count_frames`), so a truncated stream cannot pass on its header alone. */
-export async function probeMedia(path: string, options: { countFrames?: boolean; localMp4?: boolean } = {}): Promise<MediaProbe> {
+export async function probeMedia(path: string, options: { countFrames?: boolean; localMp4?: boolean; env?: NodeJS.ProcessEnv } = {}): Promise<MediaProbe> {
   const args = ['-v', 'error', '-show_streams', '-show_format', '-of', 'json'];
   if (options.localMp4) args.push("-protocol_whitelist", "file", "-f", "mov");
   if (options.countFrames) args.splice(2, 0, '-count_frames');
   // A crashing ffprobe build can also exit 0 with a cut-off document: that is read again (at most 3 more times) before it counts as unreadable.
   let data: any;
   for (let attempt = 0; ; attempt++) {
-    const { stdout } = await runTool('ffprobe', [...args, path]);
+    const { stdout } = await runTool('ffprobe', [...args, path], { env: options.env });
     try { data = JSON.parse(stdout); break; } catch (error) { if (attempt >= 3) throw error; }
   }
   const streams: any[] = data.streams ?? [];
@@ -111,8 +112,8 @@ export async function fullDecode(path: string): Promise<void> {
 
 export type Loudness = { integrated_lufs: number | null; true_peak_dbtp: number | null; lra: number | null };
 /** EBU R128 summary of the first audio stream (integrated loudness, loudness range, true peak). */
-export async function measureLoudness(path: string): Promise<Loudness> {
-  const { stderr } = await runTool('ffmpeg', ['-hide_banner', '-nostdin', '-nostats', '-i', path, '-map', '0:a:0', '-af', 'ebur128=peak=true:framelog=quiet', '-f', 'null', '-'], { timeoutMs: 1_800_000 });
+export async function measureLoudness(path: string, options: { env?: NodeJS.ProcessEnv } = {}): Promise<Loudness> {
+  const { stderr } = await runTool('ffmpeg', ['-hide_banner', '-nostdin', '-nostats', '-i', path, '-map', '0:a:0', '-af', 'ebur128=peak=true:framelog=quiet', '-f', 'null', '-'], { timeoutMs: 1_800_000, env: options.env });
   const summary = stderr.slice(stderr.lastIndexOf('Summary:'));
   const pick = (re: RegExp): number | null => { const m = summary.match(re); if (!m) return null; const v = Number(m[1]); return Number.isFinite(v) ? v : null; };
   return { integrated_lufs: pick(/\bI:\s+(-?[\d.]+|-inf)\s+LUFS/), lra: pick(/\bLRA:\s+(-?[\d.]+)\s+LU\b/), true_peak_dbtp: pick(/\bPeak:\s+(-?[\d.]+|-inf)\s+dBFS/) };

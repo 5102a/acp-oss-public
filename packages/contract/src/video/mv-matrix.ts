@@ -161,6 +161,10 @@ export interface MvMatrixPresetSpec {
   default_palette: readonly [string, string, string];
   section_templates: Readonly<Record<AvsSectionLabel, AvsTemplateId>>;
   base_motion_scale: number;
+  default_grain?: number;
+  default_speed?: number;
+  default_camera?: { motion: "static" | "push_in" | "pull_out" | "pan_left" | "pan_right" | "drift"; amount: number };
+  default_audio_reactive?: { enabled: boolean; source?: "rms" | "onset" | "beat_pulse" | "low" | "mid" | "high"; gain?: number };
   lyric_overlay: {
     font_family: HybridRenderLyricsOverlayV1 extends { font_family?: infer F } ? NonNullable<F> : never;
     font_size_px: number;
@@ -185,21 +189,25 @@ export const MV_MATRIX_PRESETS: Readonly<Record<MvMatrixPresetId, MvMatrixPreset
     render_mode: "code_motion",
     default_palette: ["#13263B", "#2A5C8A", "#EE873F"],
     section_templates: {
-      intro: "rhythm.pulse_rings",
-      verse: "rhythm.synthwave_grid",
-      pre_chorus: "rhythm.pulse_rings",
-      chorus: "rhythm.spectrum_bars",
-      bridge: "rhythm.particle_burst",
-      interlude: "rhythm.synthwave_grid",
-      outro: "rhythm.pulse_rings",
+      intro: "atmos.horizon_mist",
+      verse: "atmos.ink_wash_flow",
+      pre_chorus: "atmos.soft_organic_gradient",
+      chorus: "atmos.ink_wash_flow",
+      bridge: "atmos.horizon_mist",
+      interlude: "atmos.ink_wash_flow",
+      outro: "atmos.horizon_mist",
     },
-    base_motion_scale: 1.05,
+    base_motion_scale: 0.65,
+    default_grain: 0.05,
+    default_speed: 0.7,
+    default_camera: { motion: "drift", amount: 0.10 },
+    default_audio_reactive: { enabled: true, source: "rms", gain: 0.25 },
     lyric_overlay: {
       font_family: "PingFang SC",
       font_size_px: 44,
       position: "bottom_center",
-      animation: "fade",
-      safe_margin_ratio: { horizontal: 0.09, vertical: 0.09 },
+      animation: "none",
+      safe_margin_ratio: { horizontal: 0.09, vertical: 0.16 },
       primary_hex: "#FFFFFF",
       secondary_hex: "#F4C28C",
       outline_hex: "#0A1420",
@@ -216,21 +224,25 @@ export const MV_MATRIX_PRESETS: Readonly<Record<MvMatrixPresetId, MvMatrixPreset
     render_mode: "code_motion",
     default_palette: ["#384746", "#DFB762", "#F2E8D2"],
     section_templates: {
-      intro: "typo.kinetic_title",
-      verse: "typo.lyric_focus",
+      intro: "atmos.horizon_mist",
+      verse: "atmos.horizon_mist",
       pre_chorus: "atmos.soft_organic_gradient",
-      chorus: "typo.lyric_focus",
-      bridge: "typo.kinetic_title",
-      interlude: "atmos.soft_organic_gradient",
-      outro: "typo.kinetic_title",
+      chorus: "atmos.horizon_mist",
+      bridge: "atmos.horizon_mist",
+      interlude: "atmos.horizon_mist",
+      outro: "atmos.horizon_mist",
     },
-    base_motion_scale: 0.85,
+    base_motion_scale: 0.72,
+    default_grain: 0.05,
+    default_speed: 0.9,
+    default_camera: { motion: "drift", amount: 0.10 },
+    default_audio_reactive: { enabled: true, source: "rms", gain: 0.20 },
     lyric_overlay: {
       font_family: "Songti SC",
-      font_size_px: 54,
-      position: "middle_center",
-      animation: "word_pop",
-      safe_margin_ratio: { horizontal: 0.10, vertical: 0.12 },
+      font_size_px: 48,
+      position: "top_center",
+      animation: "none",
+      safe_margin_ratio: { horizontal: 0.10, vertical: 0.14 },
       primary_hex: "#FFFDF7",
       secondary_hex: "#DFB762",
       outline_hex: "#1A2221",
@@ -247,21 +259,25 @@ export const MV_MATRIX_PRESETS: Readonly<Record<MvMatrixPresetId, MvMatrixPreset
     render_mode: "code_motion",
     default_palette: ["#274D54", "#EFE7D5", "#B94432"],
     section_templates: {
-      intro: "atmos.starfield_drift",
+      intro: "atmos.horizon_mist",
       verse: "atmos.ink_wash_flow",
-      pre_chorus: "atmos.rain_glass_bokeh",
-      chorus: "rhythm.geometric_tunnel",
-      bridge: "atmos.rain_glass_bokeh",
-      interlude: "rhythm.geometric_tunnel",
-      outro: "atmos.starfield_drift",
+      pre_chorus: "atmos.soft_organic_gradient",
+      chorus: "atmos.ink_wash_flow",
+      bridge: "atmos.horizon_mist",
+      interlude: "atmos.ink_wash_flow",
+      outro: "atmos.horizon_mist",
     },
-    base_motion_scale: 0.92,
+    base_motion_scale: 0.78,
+    default_grain: 0.05,
+    default_speed: 1.35,
+    default_camera: { motion: "drift", amount: 0.12 },
+    default_audio_reactive: { enabled: true, source: "rms", gain: 0.25 },
     lyric_overlay: {
       font_family: "Noto Serif CJK SC",
       font_size_px: 42,
       position: "lower_third",
-      animation: "slide_up",
-      safe_margin_ratio: { horizontal: 0.10, vertical: 0.10 },
+      animation: "none",
+      safe_margin_ratio: { horizontal: 0.10, vertical: 0.14 },
       primary_hex: "#F5F0E4",
       secondary_hex: "#E2A699",
       outline_hex: "#132528",
@@ -279,20 +295,24 @@ export const MV_MATRIX_PRESETS: Readonly<Record<MvMatrixPresetId, MvMatrixPreset
     default_palette: ["#1B2432", "#475B74", "#E6B86A"],
     section_templates: {
       intro: "atmos.horizon_mist",
-      verse: "atmos.rain_glass_bokeh",
-      pre_chorus: "rhythm.pulse_rings",
-      chorus: "typo.lyric_focus",
-      bridge: "typo.lyric_focus",
+      verse: "atmos.ink_wash_flow",
+      pre_chorus: "atmos.soft_organic_gradient",
+      chorus: "atmos.ink_wash_flow",
+      bridge: "atmos.horizon_mist",
       interlude: "atmos.soft_organic_gradient",
       outro: "atmos.horizon_mist",
     },
-    base_motion_scale: 0.95,
+    base_motion_scale: 0.82,
+    default_grain: 0.05,
+    default_speed: 0.9,
+    default_camera: { motion: "drift", amount: 0.10 },
+    default_audio_reactive: { enabled: true, source: "rms", gain: 0.25 },
     lyric_overlay: {
       font_family: "Noto Sans CJK SC",
       font_size_px: 46,
       position: "bottom_center",
-      animation: "fade",
-      safe_margin_ratio: { horizontal: 0.09, vertical: 0.09 },
+      animation: "none",
+      safe_margin_ratio: { horizontal: 0.09, vertical: 0.16 },
       primary_hex: "#FFFFFF",
       secondary_hex: "#E6B86A",
       outline_hex: "#101620",
@@ -372,6 +392,9 @@ export const MvMatrixReworkAdjustment = z.object({
   lyric_font_size_delta: z.number().int().min(-16).max(0).default(0),
   force_low_flash_shots: z.array(AvsSafeId).default([]),
   template_overrides: z.record(AvsSafeId, AvsTemplateId).default({}),
+  renormalize_audio: z.boolean().default(false),
+  target_lufs: z.number().finite().min(-24).max(-9).optional(),
+  target_true_peak_dbtp: z.number().finite().min(-6).max(-1).optional(),
   applied_actions: z.array(z.string().min(1).max(160)).default([]),
 }).strict();
 export type MvMatrixReworkAdjustment = z.infer<typeof MvMatrixReworkAdjustment>;
@@ -432,6 +455,16 @@ export function planMvMatrixReworkAdjustment(input: {
     reasons.has("E_LYR_OVERLAP") ||
     reasons.has("E_LYR_OCCLUDE") ||
     reasons.has("TXT02");
+  const hasLoudnessFailure =
+    reasons.has("G07") ||
+    reasons.has("E_LUFS_I") ||
+    reasons.has("E_LUFS_S") ||
+    reasons.has("E_TRUE_PEAK") ||
+    reasons.has("E_AUDIO_MASTER") ||
+    reasons.has("loudness_out_of_range");
+  let renormalizeAudio = prev?.renormalize_audio ?? false;
+  let targetLufs = prev?.target_lufs;
+  let targetTruePeakDbtp = prev?.target_true_peak_dbtp;
 
   if (hasBeatSync) {
     maxCutBeatOffsetMs = rev === 2 ? 45 : 30;
@@ -457,6 +490,13 @@ export function planMvMatrixReworkAdjustment(input: {
     actions.push(`expand_lyric_safe_margin:+${lyricMarginBoost}`);
   }
 
+  if (hasLoudnessFailure) {
+    renormalizeAudio = true;
+    targetLufs = -14.0;
+    targetTruePeakDbtp = -2.5;
+    actions.push(`normalize_audio_loudness:${targetLufs.toFixed(1)}LUFS/${targetTruePeakDbtp.toFixed(1)}dBTP`);
+  }
+
   const seedOffset = (prev?.seed_offset ?? 0) + rev * 1009;
   const clipSeedOffset = (prev?.clip_seed_offset ?? 0) + (input.presetId === "C1_offline_hybrid" ? rev * 37 : 0);
   if (input.presetId === "C1_offline_hybrid") {
@@ -478,6 +518,9 @@ export function planMvMatrixReworkAdjustment(input: {
     lyric_font_size_delta: lyricFontDelta,
     force_low_flash_shots: [...targetedShots],
     template_overrides: templateOverrides,
+    renormalize_audio: renormalizeAudio,
+    ...(targetLufs !== undefined ? { target_lufs: targetLufs } : {}),
+    ...(targetTruePeakDbtp !== undefined ? { target_true_peak_dbtp: targetTruePeakDbtp } : {}),
     applied_actions: actions,
   });
 }
@@ -498,7 +541,10 @@ export interface BuildMvMatrixVariantJobInput {
   preview_sheet_relpath?: string;
   assets?: HybridRenderAssetEntryV1[];
   clips?: readonly SeedanceClip[];
+  clip_source_tag?: string;
   hybrid_clip_shot_ids?: readonly string[];
+  crf?: number;
+  audio_bitrate_kbps?: number;
   palette?: readonly [string, string, string];
   track_palette_id?: MvMatrixTrackPaletteId;
   lyrics_overlay_mode?: AvsLyricOverlayMode;
@@ -566,7 +612,10 @@ export function buildMvMatrixVariantJob(input: BuildMvMatrixVariantJobInput): Bu
       params: {
         palette: [...palette],
         seed,
-        grain: 0.0,
+        grain: preset.default_grain ?? 0.12,
+        ...(preset.default_speed !== undefined ? { speed: preset.default_speed } : {}),
+        ...(preset.default_camera ? { camera: { ...preset.default_camera } } : {}),
+        ...(preset.default_audio_reactive ? { audio_reactive: { ...preset.default_audio_reactive } } : {}),
         motion_intensity: motionIntensity,
       },
     };
@@ -632,6 +681,10 @@ export function buildMvMatrixVariantJob(input: BuildMvMatrixVariantJobInput): Bu
     ...(input.assets ? { assets: input.assets } : {}),
     render_mode: preset.render_mode,
     ...(input.clips ? { clips: input.clips } : {}),
+    ...(input.clip_source_tag ? { clip_source_tag: input.clip_source_tag } : {}),
+    snap_cuts_to_beats: true,
+    crf: input.crf ?? 12,
+    audio_bitrate_kbps: input.audio_bitrate_kbps ?? 256,
     shot_overrides: shotOverrides,
     lyrics_overlay: lyricsOverlay,
     qa_policy: qaPolicy,

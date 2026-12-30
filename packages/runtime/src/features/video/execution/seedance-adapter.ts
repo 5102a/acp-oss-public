@@ -215,7 +215,15 @@ export class SeedanceAdapter {
       review: { status: "pending", verdict: null, final_fail_checks: null, consensus_score: null, technical_failures: 0, report_sha256: null } });
     ledger.selected = null;
     ledger.state = "fetched";
-    const metadata = { model_id: SEEDANCE_MODEL, transport: "offline_mock", paid: false, render_strategy: "ai_video", shot_id, task_id: id };
+    const metadata = {
+      model_id: SEEDANCE_MODEL,
+      transport: "offline_mock",
+      clip_source_kind: "synthetic_mock_clip",
+      paid: false,
+      render_strategy: "ai_video",
+      shot_id,
+      task_id: id,
+    };
     const material = runtime.registerMaterial({ type_id: "video", mime_type: "video/mp4", project_id: projectId,
       retention_class: "durable", metadata_json: metadata, bytes_base64: bytes.toString("base64") });
     const sources = [request.first_frame, ...(request.reference_images ?? [])].flatMap(i => i ? [i.sha256] : []);
@@ -227,6 +235,6 @@ export class SeedanceAdapter {
       state=excluded.state,latest_idempotency_key=excluded.latest_idempotency_key,ledger_json=excluded.ledger_json,
       receipt_sha256=excluded.receipt_sha256,updated_at=excluded.updated_at`)
       .run(projectId, runTag, shot_id, ledger.state, request.idempotency_key, JSON.stringify(MVShotLedger.parse(ledger)), snapshotHash(clip), now);
-    this.finish(id, "succeeded", { clip, material_id: material.material_id });
+    this.finish(id, "succeeded", { clip, material_id: material.material_id, clip_source_kind: "synthetic_mock_clip" });
   }
 }
