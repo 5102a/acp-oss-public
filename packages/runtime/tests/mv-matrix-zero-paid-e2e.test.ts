@@ -81,14 +81,14 @@ import {
   synthesizeLocalMasterWav,
 } from "../src/features/video/execution/mv-matrix-audio-bridge.ts";
 import { MvMatrixScheduler, getSharedMvMatrixScheduler } from "../src/features/video/execution/mv-matrix-scheduler.ts";
-import { MvMatrixService, buildMvEvalBundleForVariant } from "../src/features/video/execution/mv-matrix-service.ts";
+import { MvMatrixService, buildMvEvalBundleForVariant, measureDiffInkBoxes } from "../src/features/video/execution/mv-matrix-service.ts";
 import { createRgbFrameReader, measureLoudness, probeMedia, runTool } from "../src/features/video/media/mv-verify.ts";
 import { MvLedger } from "../src/features/mv-eval/ledger.ts";
 import { offlineScore } from "../src/features/mv-eval/math.ts";
 import type { Session } from "../src/features/mv-eval/session.ts";
 import { OfflineMv, redactAndTruncateDiagnostic } from "../src/features/mv-eval/offline.ts";
 import { registerMvEvalRoutes } from "../src/features/mv-eval/routes.ts";
-import { canonical, computeMvEvalManifestSha256 } from "../src/features/mv-eval/validation.ts";
+import { canonical, checkBundle, computeMvEvalManifestSha256, validateBundle } from "../src/features/mv-eval/validation.ts";
 import { SongMVConfirmationService } from "../src/features/video/services/song-mv-confirmation-service.ts";
 import { registerSongMVConfirmationRoutes } from "../src/features/video/routes/song-mv-confirmations.ts";
 import { registerHumanOnlyGuard } from "../src/api/human-only.ts";
@@ -213,8 +213,8 @@ function makeTimelineDoc(params: {
     ],
     lyrics: {
       source_format: params.lrcText ? "lrc" : "none",
-      ...(params.lrcRelpath ? { source_relpath: params.lrcRelpath } : {}),
-      ...(params.lrcSha ? { source_sha256: params.lrcSha } : {}),
+      source_relpath: params.lrcRelpath ?? null,
+      source_sha256: params.lrcSha ?? null,
       aligned_audio_sha256: params.normSha,
       language: "zh-CN",
       lines: cues.map((cue, idx) => {
@@ -234,12 +234,26 @@ function makeTimelineDoc(params: {
   };
 }
 
+function lyricSidecar(job: HybridRenderJobV1, timeline: MusicTimelineV1) {
+  const { width, height, fps } = job.output_spec;
+  return {
+    schema_version: "avs.lyrics_layouts.v1", width, height, fps,
+    lines: timeline.lyrics.lines.map(({ id, text, start_ms, end_ms }, i) => ({
+      line_id: id, start_ms, end_ms, text,
+      plate: [100 + i, 700, 900, 780],
+      glyphs: Array.from(text, (_, n) => [120 + 36 * n, 720 + i, 136 + 36 * n, 754 - n]),
+    })),
+  };
+}
+
 function makeOfflineAvsExecutor(options: {
   durationMs: number;
   renderDelayMs?: number;
   onEnv?: (subcommand: string, env: NodeJS.ProcessEnv) => void;
   onAnalyze?: () => void;
-  onRender?: (job: HybridRenderJobV1) => { status?: "ok" | "needs_review"; reworkShotIds?: string[] } | void;
+  onRender?: (job: HybridRenderJobV1) => {
+    status?: "ok" | "needs_review"; reworkShotIds?: string[]; freezeShotIds?: string[]; exportLayouts?: boolean;
+  } | void;
 }): AvsCliExecutor {
   let renderSeq = 0;
   return async req => {
@@ -423,7 +437,7 @@ function makeOfflineAvsExecutor(options: {
         started_at: "2026-12-30T00:00:00.000Z",
         finished_at: "2026-12-30T00:00:01.000Z",
         next_action: status === "ok" ? null : "rework_flagged_shots",
-        errors: status === "ok" ? [] : [{
+        errors: status === "ok" || directive.freezeShotIds ? [] : [{
           code: "flash_frame",
           severity: "blocker",
           message: "detected flash glitch in fixture",
@@ -463,9 +477,11 @@ function makeOfflineAvsExecutor(options: {
           },
           anomalies: {
             black_frames: { detected: false, count: 0, max_consecutive: 0, ranges: [] },
-            freeze_frames: { detected: false, count: 0, max_duration_ms: 0, shot_ids: [] },
+            freeze_frames: directive.freezeShotIds
+              ? { detected: true, count: 1, max_duration_ms: 1200, shot_ids: directive.freezeShotIds }
+              : { detected: false, count: 0, max_duration_ms: 0, shot_ids: [] },
             silence_gaps: { detected: false, count: 0, max_duration_ms: 0, ranges_ms: [] },
-            flash_frames: status === "needs_review"
+            flash_frames: status === "needs_review" && !directive.freezeShotIds
               ? { detected: true, count: 2, frames: [12, 18] }
               : { detected: false, count: 0, frames: [] },
           },
@@ -500,6 +516,10 @@ function makeOfflineAvsExecutor(options: {
 
       const receiptAbs = join(workspace, receiptRel);
       mkdirSync(dirname(receiptAbs), { recursive: true });
+      if (directive.exportLayouts) {
+        const layouts = lyricSidecar(job, JSON.parse(timelineBytes.toString("utf8")));
+        writeFileSync(join(dirname(receiptAbs), "lyrics_layouts.v1.json"), JSON.stringify(layouts));
+      }
       writeFileSync(receiptAbs, JSON.stringify(receipt, null, 2), "utf8");
       return { exitCode, stdout: "ok", stderr: "" };
     }
@@ -720,6 +740,232 @@ function storyBoards(workspace: string): MvMatrixStoryPlate[] {
 }
 
 const visualPresets = ["B1_spectrum_rhythm", "B2_dynamic_lyrics", "B3_geometric_atmos", "B4_illustrated_story"] as const;
+
+function matrixFixture(preset_id: typeof visualPresets[number], delivery_aspect: "16:9" | "9:16", fps: 24 | 30 = 30) {
+  const timeline = makeTimelineDoc({
+    srcRelpath: "song.wav", srcSha: "a".repeat(64), normRelpath: "norm.wav", normSha: "b".repeat(64),
+    lrcRelpath: "song.lrc", lrcSha: "3".repeat(64), lrcText: "[00:01.01]重复\n[00:08.07]重复\n", fps, durationMs: 30000,
+  });
+  const plan = {
+    job_id: "job_01", project_id: "project", idempotency_key: "matrix-visual",
+    preset_id, delivery_aspect, timeline, timeline_relpath: "timeline.json", timeline_sha256: "c".repeat(64),
+    final_output_relpath: "rev/final.mp4", clean_output_relpath: "rev/clean.mp4", fps,
+    story_plates: [{ asset_id: "p1", relpath: "p1.png", sha256: "d".repeat(64), source: "local_licensed_image" as const }],
+  };
+  const { job, preset } = buildMvMatrixVariantJob(plan);
+  const input = {
+    batchId: "matrix", blindBatchId: "blind", segmentId: "seg", toolLockId: "avs-offline-cpu.1",
+    synthetic: true, taskId: "task", sampleId: "sample", priorSampleId: null, attempt: 1,
+    directionId: preset.direction_id, directionLabel: preset.direction_label, evalMode: preset.eval_mode,
+    presetId: preset_id, seed: 1, fps, timeline, job, finalVideoSha256: "e".repeat(64),
+    cleanVideoRelpath: plan.clean_output_relpath, cleanVideoSha256: "f".repeat(64), priorEfficiencyAttempts: [], renderWallSec: 1,
+  };
+  return { plan, input, job, timeline };
+}
+
+function receiptFixture(t: TestContext, fps: 24 | 30 = 30) {
+  const workspaceDir = mkdtempSync(join(tmpdir(), "mv-ink-"));
+  t.after(() => rmSync(workspaceDir, { recursive: true, force: true }));
+  const { job, input, timeline } = matrixFixture("B2_dynamic_lyrics", "16:9", fps);
+  const receipt = { workspaceDir, receiptRelpath: "rev/receipt.json" };
+  const file = join(workspaceDir, "rev/lyrics_layouts.v1.json");
+  mkdirSync(dirname(file));
+  writeFileSync(join(workspaceDir, receipt.receiptRelpath), "{}");
+  return { input: { ...input, receipt }, file, doc: lyricSidecar(job, timeline) };
+}
+
+test("A09 uses exact AVS glyphs and plates before diff layouts, matching shuffled repeated lines at 24/30 fps", t => {
+  for (const fps of [24, 30] as const) {
+    const { input, file, doc } = receiptFixture(t, fps);
+    const fallback = buildMvEvalBundleForVariant(input).lyrics.layouts!;
+    writeFileSync(file, JSON.stringify({ ...doc, lines: [...doc.lines].reverse() }));
+    const bundle = buildMvEvalBundleForVariant({ ...input, lyricsLayouts: fallback });
+    assert.ok(validateBundle(bundle));
+    assert.equal(bundle.protocol.manifest_sha256, computeMvEvalManifestSha256(bundle));
+    assert.equal(bundle.lyrics.layouts!.length, 2);
+    for (const [i, row] of doc.lines.entries()) {
+      const layout = bundle.lyrics.layouts![i]!;
+      assert.equal(layout.line_id, bundle.lyrics.lines[i]!.id);
+      assert.equal(layout.start_frame, Math.ceil(row.start_ms * fps / 1000));
+      assert.equal(layout.end_frame, Math.ceil(row.end_ms * fps / 1000));
+      assert.deepEqual(layout.glyphs, row.glyphs);
+      assert.deepEqual(layout.plate, row.plate);
+      assert.ok(layout.plate_alpha > 0);
+    }
+  }
+});
+
+test("A09 rejects malformed, stale, partial, duplicate and out-of-canvas evidence without falling back", t => {
+  const { input, file, doc } = receiptFixture(t);
+  const badLine = (edits: object) => ({ ...doc, lines: [{ ...doc.lines[0], ...edits }, doc.lines[1]] });
+  for (const invalid of [
+    { ...doc, schema_version: "avs.lyrics_layouts.v2" }, { ...doc, extra: true },
+    { ...doc, width: 1080 }, { ...doc, height: 1920 }, { ...doc, fps: 24 }, { ...doc, lines: doc.lines.slice(1) },
+    badLine({ line_id: "L2" }), badLine({ text: "wrong" }), badLine({ start_ms: 4000 }),
+    badLine({ end_ms: 100 }), badLine({ glyphs: [] }), badLine({ plate: [-1, 700, 900, 780] }),
+    badLine({ plate: [100, 700, 1921, 780] }), badLine({ plate: [100, 700, 900, 1081] }),
+    ...[[125, 720, 125, 735], [120, 735, 130, 734], [120, 720, 130.5, 735], [120, 720, 1921, 735],
+      [120, 720, 130, 1081], [10, 720, 130, 735], [120, 720, 130]].map(box => badLine({ glyphs: [box] })),
+  ]) {
+    writeFileSync(file, JSON.stringify(invalid));
+    assert.throws(() => buildMvEvalBundleForVariant(input), /lyrics_layouts/);
+  }
+  for (const broken of ["{", JSON.stringify(doc).replace('"fps":30', '"fps":24,"fps":30'), Buffer.from([0xff])]) {
+    writeFileSync(file, broken);
+    assert.throws(() => buildMvEvalBundleForVariant(input), PlatformError);
+  }
+});
+
+test("A09 rejects traversal, symlinked receipt directories, dangling sidecars and non-files", t => {
+  const { input, file } = receiptFixture(t);
+  const { workspaceDir } = input.receipt;
+  const build = (receiptRelpath: string) => buildMvEvalBundleForVariant({ ...input, receipt: { workspaceDir, receiptRelpath } });
+  assert.throws(() => build("rev/../../receipt.json"), PlatformError);
+  symlinkSync("rev", join(workspaceDir, "link"), "dir");
+  assert.throws(() => build("link/receipt.json"), PlatformError);
+  symlinkSync("../absent.json", file);
+  assert.throws(() => build(input.receipt.receiptRelpath), PlatformError);
+  rmSync(file);
+  mkdirSync(file);
+  assert.throws(() => build(input.receipt.receiptRelpath), PlatformError);
+});
+
+test("A09 legacy frame diff keeps bright glyph cores and excludes dark plate, outline and isolated ringing", t => {
+  const { input } = receiptFixture(t);
+  const canvas = { width: 80, height: 40 };
+  const clean = Buffer.alloc(80 * 40 * 3, 126);
+  const final = Buffer.from(clean);
+  function fill(l: number, top: number, r: number, bottom: number, value: number) {
+    for (let y = top; y < bottom; y++) final.fill(value, (y * 80 + l) * 3, (y * 80 + r) * 3);
+  }
+  fill(2, 2, 78, 38, 22);
+  fill(10, 7, 68, 30, 0);
+  assert.equal(measureDiffInkBoxes(final, clean, canvas, 2), null);
+  fill(20, 10, 29, 24, 245);
+  fill(43, 13, 61, 26, 222);
+  fill(77, 14, 78, 15, 255);
+  fill(4, 7, 6, 9, 113);
+  const glyphs = measureDiffInkBoxes(final, clean, canvas, 2)!;
+  assert.deepEqual(glyphs, [[20, 10, 29, 24], [43, 13, 61, 26]]);
+  const layouts = buildMvEvalBundleForVariant(input).lyrics.layouts!.map(row => ({ ...row, glyphs }));
+  assert.deepEqual(buildMvEvalBundleForVariant({ ...input, lyricsLayouts: layouts }).lyrics.layouts, layouts);
+});
+
+test("A06 supplies one bounded screen-space sampling crop per shot for horizontal and vertical B1–B4", () => {
+  for (const aspect of ["16:9", "9:16"] as const) for (const preset of visualPresets) {
+    const { input, job } = matrixFixture(preset, aspect);
+    const { width, height } = job.output_spec;
+    const bundle = buildMvEvalBundleForVariant(input);
+    assert.ok(validateBundle(bundle));
+    assert.deepEqual(MvEvalBundleV1.parse(bundle), bundle);
+    assert.deepEqual(bundle.active_box, [0, 0, width, height]);
+    assert.ok(bundle.framing_targets.length > 0);
+    assert.equal(bundle.framing_targets.length, job.shots.length);
+    for (const [i, crop] of bundle.framing_targets.entries()) {
+      const shot = bundle.shots[i]!;
+      assert.deepEqual([crop.start_ms, crop.end_ms], [shot.start_ms, shot.end_ms]);
+      assert.equal(crop.confirmed_absent, false);
+      assert.ok(crop.actual);
+      for (const box of [crop.target, crop.actual, bundle.protected_regions[0]!.box, ...bundle.lyrics.layouts![0]!.glyphs]) {
+        const [l, top, r, b] = box;
+        assert.ok(box.every(Number.isInteger) && l! >= 0 && l! < r! && r! <= width && top! >= 0 && top! < b! && b! <= height);
+      }
+      if (preset === "B4_illustrated_story") {
+        assert.deepEqual(crop.target, aspect === "16:9" ? [240, 120, 1680, 960] : [135, 213, 945, 1707]);
+      }
+    }
+  }
+});
+
+test("B1–B4 preserve the low-CRF output, energy scales, densities and smoothed reactive defaults", () => {
+  const defaults: Record<string, [number, number | undefined, number | undefined]> = {
+    "rhythm.spectrum_bars": [0.46, 0.38, 0.86],
+    "rhythm.pulse_rings": [0.46 * 0.72, 0.24, 0.92],
+    "typo.lyric_focus": [0.25, 0.12, undefined],
+    "rhythm.geometric_tunnel": [0.6, 0.42, 0.88],
+    "plate.ken_burns_image": [0.38, undefined, undefined],
+  };
+  for (const preset of visualPresets) {
+    const { job, timeline } = matrixFixture(preset, "16:9");
+    assert.equal(ajvValidateJob(job), true);
+    assert.equal(job.output_spec.crf, 12);
+    assert.equal(job.output_spec.audio_bitrate_kbps, 256);
+    for (const [i, shot] of job.shots.entries()) {
+      assert.equal(shot.kind, "template");
+      const [scale, density, smoothing] = defaults[shot.template_id]!;
+      const energy = timeline.sections[i]!.mean_energy!;
+      assert.equal(shot.params.motion_intensity, Number(Math.max(0.15, (0.35 + energy * 0.95) * scale).toFixed(3)));
+      assert.equal(shot.params.density, density);
+      assert.equal(shot.params.audio_reactive?.smoothing, smoothing);
+      assert.equal(shot.params.audio_reactive?.enabled ?? false, smoothing !== undefined);
+    }
+  }
+});
+
+test("freeze_frame, freeze_frames and G03/E_FREEZE boost continuous motion without increasing beat gain", () => {
+  for (const aspect of ["16:9", "9:16"] as const) for (const presetId of visualPresets) {
+    const { plan, job, timeline } = matrixFixture(presetId, aspect);
+    const settings = { presetId, nextRevision: 2, timeline, shotIds: job.shots.map(s => s.shot_id) };
+    for (const adjustment of [
+      planMvMatrixReworkAdjustment({ ...settings, failedCheckIds: ["G03"], errorCodes: ["E_FREEZE"] }),
+      planMvMatrixReworkAdjustment({ ...settings, errorCodes: ["freeze_frames"] }),
+      planMvMatrixReworkAdjustment({ ...settings, qaReworkShots: [{
+        shot_id: "S02", severity: "blocker", reasons: ["freeze_frame"], frame_range: [240, 270], detail: "static",
+      }] }),
+    ]) {
+      assert.ok(adjustment.applied_actions.some(a => a.startsWith("boost_smooth_motion:")));
+      assert.ok(!adjustment.applied_actions.some(a => a.includes("calm_low_flash_templates")));
+      assert.deepEqual(adjustment.force_low_flash_shots, []);
+      const revised = buildMvMatrixVariantJob({ ...plan, rework: adjustment }).job;
+      assert.equal(ajvValidateJob(revised), true);
+      assert.deepEqual(validateAgainstDraft202012(SCHEMA_JOB, revised), []);
+      for (const [i, shot] of job.shots.entries()) {
+        const next = revised.shots[i]!;
+        assert.equal(shot.kind, "template");
+        assert.equal(next.kind, "template");
+        const before = shot.params, after = next.params;
+        assert.equal(next.template_id, shot.template_id);
+        assert.equal(after.density, before.density);
+        assert.deepEqual(after.audio_reactive, before.audio_reactive);
+        if (adjustment.boost_motion_shots.includes(shot.shot_id)) {
+          assert.ok(after.motion_intensity! > before.motion_intensity! && after.grain! > before.grain!);
+          if (presetId === "B4_illustrated_story") {
+            assert.ok(after.camera!.amount > before.camera!.amount && after.camera!.amount <= 0.25);
+            assert.equal(after.camera!.motion, before.camera!.motion);
+          }
+        } else {
+          assert.equal(after.motion_intensity, before.motion_intensity);
+          assert.equal(after.grain, before.grain);
+        }
+      }
+      assert.ok(adjustment.boost_motion_shots.includes("S02"));
+    }
+  }
+});
+
+test("G04 or E_FLASH_RISK overrides concurrent and previous freeze boosts, including on B4 portrait", () => {
+  const { job, plan, timeline } = matrixFixture("B4_illustrated_story", "9:16");
+  const base = { presetId: plan.preset_id, timeline, nextRevision: 2 };
+  const previous = planMvMatrixReworkAdjustment({ ...base, errorCodes: ["E_FREEZE"] });
+  for (const rework of [
+    planMvMatrixReworkAdjustment({ ...base, failedCheckIds: ["G04"], errorCodes: ["E_FREEZE"] }),
+    planMvMatrixReworkAdjustment({ ...base, errorCodes: ["E_FLASH_RISK", "freeze_frames"] }),
+    planMvMatrixReworkAdjustment({ ...base, errorCodes: ["E_FLASH_RISK"], nextRevision: 3, previous }),
+  ]) {
+    assert.ok(rework.applied_actions.some(a => a.startsWith("calm_low_flash_templates:")));
+    assert.deepEqual(rework.boost_motion_shots, []);
+    const revised = buildMvMatrixVariantJob({ ...plan, rework }).job;
+    assert.equal(ajvValidateJob(revised), true);
+    for (const [i, before] of job.shots.entries()) {
+      const after = revised.shots[i]!;
+      assert.equal(before.kind, "template");
+      assert.equal(after.kind, "template");
+      assert.ok(after.params.motion_intensity! <= before.params.motion_intensity!);
+      assert.ok(after.params.camera!.amount < before.params.camera!.amount);
+      assert.equal(after.params.grain, before.params.grain);
+    }
+  }
+});
 
 test("B1–B4 stay disjoint through G04 and A09 rework, with strong-beat B4 cuts and frozen AVS jobs", () => {
   const timeline = makeTimelineDoc({
@@ -2552,7 +2798,7 @@ test("P1-4: portrait variants (9:16, 3:4) are blocked from MV30-SDR-v1 and route
     assert.throws(() => service.proposeVariantForConfirmation(vPortrait916.variant_id), /portrait_receipt_qc/);
 
     const portraitJob = HybridRenderJobV1.parse(JSON.parse(readFileSync(join(env.workspaceDir, vPortrait916.job_relpath!), "utf8")));
-    assert.throws(() => buildMvEvalBundleForVariant({
+    const portraitBundle = buildMvEvalBundleForVariant({
       batchId: "b",
       blindBatchId: "bb",
       segmentId: "seg",
@@ -2575,7 +2821,10 @@ test("P1-4: portrait variants (9:16, 3:4) are blocked from MV30-SDR-v1 and route
       cleanVideoSha256: "b".repeat(64),
       priorEfficiencyAttempts: [],
       renderWallSec: 1,
-    }), /禁止送入横版/);
+    });
+    assert.equal(validateBundle(portraitBundle), true);
+    assert.deepEqual(portraitBundle.active_box, [0, 0, 1080, 1920]);
+    assert.throws(() => checkBundle(portraitBundle), /box/, "ledger must reject portrait geometry");
   });
 });
 
@@ -2825,6 +3074,45 @@ test("P2-1: canonical() and computeMvEvalManifestSha256() match Python json.dump
   assert.equal(computeMvEvalManifestSha256(sampleBundle), sha256Hex(expectedJson));
 });
 
+test("B4 portrait_receipt_qc reads freeze_frames even without rework_shots and boosts only the frozen shot", async t => {
+  const env = makeTempEnv(t);
+  const audio = await synthesizeLocalMasterWav({
+    workspaceDir: env.workspaceDir, outRelpath: "inputs/freeze.wav", durationSec: 4, frequencyHz: 330,
+  });
+  const reg = await registerLocalLicensedAudioVersion({
+    runtime: env.runtime, projectId: env.project.project_id, workspaceDir: env.workspaceDir, audioRelpath: audio.relpath,
+    idempotencyKey: "story:freeze:v1", title: "Freeze",
+  });
+  const jobs: HybridRenderJobV1[] = [];
+  const adapter = new AvsOfflineAdapter({ store: env.store, executor: makeOfflineAvsExecutor({
+    durationMs: 4000, onRender: job => {
+      jobs.push(job);
+      if (jobs.length === 1) return { status: "needs_review", freezeShotIds: ["S02"] };
+    },
+  }) });
+  const service = new MvMatrixService({ runtime: env.runtime, workspaceDir: env.workspaceDir, dataDir: env.dataDir, adapter });
+  const result = await service.executeMatrixBatch({
+    projectId: env.project.project_id, songId: reg.song.song_id, versionId: reg.version.version_id,
+    sourceAudioRelpath: audio.relpath,
+    variants: [{ preset_id: "B4_illustrated_story", story_plates: storyBoards(env.workspaceDir), delivery_aspect: "9:16" }],
+  });
+  const variant = result.variants[0]!;
+  assert.equal(variant.status, "passed", variant.stop_reason ?? "");
+  assert.equal(variant.eval_channel, "portrait_receipt_qc");
+  assert.equal(variant.eval_sample_id, null);
+  assert.equal(jobs.length, 2);
+  assert.deepEqual(variant.history[1]!.rework_actions, ["boost_smooth_motion:S02"]);
+  for (const [i, before] of jobs[0]!.shots.entries()) {
+    const after = jobs[1]!.shots[i]!;
+    assert.equal(before.kind, "template");
+    assert.equal(after.kind, "template");
+    for (const key of ["motion_intensity", "grain"] as const) {
+      if (before.shot_id === "S02") assert.ok(after.params[key]! > before.params[key]!);
+      else assert.equal(after.params[key], before.params[key]);
+    }
+  }
+});
+
 test("B4 horizontal + vertical material binding, L0-pass A09 repair and all six blind pairs across B1–B4", async t => {
   const env = makeTempEnv(t);
   const plates = storyBoards(env.workspaceDir);
@@ -2837,11 +3125,16 @@ test("B4 horizontal + vertical material binding, L0-pass A09 repair and all six 
     runtime: env.runtime, projectId: env.project.project_id, workspaceDir: env.workspaceDir, audioRelpath: audio.relpath,
     lyrics: { format: "lrc", relpath: lyricsRelpath }, idempotencyKey: "story:blind:v1", title: "Same song",
   });
-  const adapter = new AvsOfflineAdapter({ store: env.store, executor: makeOfflineAvsExecutor({ durationMs: 4000 }) });
+  const adapter = new AvsOfflineAdapter({ store: env.store, executor: makeOfflineAvsExecutor({
+    durationMs: 4000, onRender: () => ({ exportLayouts: true }),
+  }) });
   const offlineMv = new OfflineMv(
     { ACP_MV_EVAL_WORKSPACE: env.workspaceDir, ACP_AVS_REPO_ROOT: env.workspaceDir }, async req => {
       const file = (flag: string) => join(env.workspaceDir, req.args[req.args.indexOf(flag) + 1]!);
       const bundle = MvEvalBundleV1.parse(JSON.parse(readFileSync(file("--bundle"), "utf8")));
+      assert.deepEqual(bundle.lyrics.layouts![0]!.plate, [100, 700, 900, 780]);
+      assert.deepEqual(bundle.lyrics.layouts![1]!.glyphs[0], [120, 721, 136, 754]);
+      assert.equal(bundle.framing_targets.length, bundle.shots.length);
       const a09 = bundle.task.direction_id === "B2" && bundle.task.attempt === 1 ? 3.5 : 4.5;
       const { record, exitCode } = makeMvEvalRecordFromBundle(bundle, { kind: "pass", a09 });
       writeFileSync(file("--out"), JSON.stringify(record));

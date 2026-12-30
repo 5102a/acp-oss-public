@@ -103,18 +103,19 @@ const same = (a: unknown, b: unknown) => canonical(a) === canonical(b);
 const unique = (items: { id: string }[]) => new Set(items.map(v => v.id)).size === items.length;
 const close = (x: number | null | undefined, y: number) => x != null && Math.abs(x - y) < 1e-6;
 
-function checkBox([left, top, right, bottom]: number[]) {
-  requireMv(0 <= left! && left! < right! && right! <= 1920 &&
-    0 <= top! && top! < bottom! && bottom! <= 1080, "box");
-}
-
 function checkLyricBox([left, top, right, bottom]: number[]) {
   // Allow out-of-canvas lyric boxes to pass through so AVS G06 can measure overflow_px,
   // while still rejecting inverted or zero-area geometry.
   requireMv(left! < right! && top! < bottom!, "box");
 }
 
-export function checkBundle(raw: unknown) {
+// Only the matrix builder supplies a render canvas. Ledger registration always
+// uses the landscape protocol bounds, never dimensions from an incoming bundle.
+export function checkBundle(raw: unknown, canvas = { width: 1920, height: 1080 }) {
+  function checkBox([left, top, right, bottom]: number[]) {
+    requireMv(0 <= left! && left! < right! && right! <= canvas.width &&
+      0 <= top! && top! < bottom! && bottom! <= canvas.height, "box");
+  }
   requireMv(validateBundle(raw), "bundle" + validateBundle.errors?.[0]?.instancePath);
   const b = MvEvalBundleV1.parse(raw);
   const { reference_audio: audio, protocol, task } = b;

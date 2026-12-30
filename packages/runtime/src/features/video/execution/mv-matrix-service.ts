@@ -1,8 +1,10 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { posix } from "node:path";
 import {
   AvsFps,
+  AvsLyricsLayoutsV1,
   AvsSafeId,
   MV_FAILURES,
   MV_MATRIX_DEFAULT_PRESETS,
@@ -27,6 +29,7 @@ import {
   type MvMatrixReworkAdjustment,
   type MvMatrixStoryPlate,
   type MvMatrixTrackPaletteId,
+  type RenderQaAnomaliesV1,
   type RenderReworkShotItemV1,
   type SeedanceClip,
 } from "@acp/contract";
@@ -36,7 +39,7 @@ import { SongService } from "../../../music/song-service.ts";
 import { probeImageDimensions } from "../../../media/image-dimensions.ts";
 import { MvLedger } from "../../mv-eval/ledger.ts";
 import { OfflineMv, redactAndTruncateDiagnostic } from "../../mv-eval/offline.ts";
-import { canonical, checkBundle, computeMvEvalManifestSha256 } from "../../mv-eval/validation.ts";
+import { canonical, checkBundle, computeMvEvalManifestSha256, parseExchange, requireMv } from "../../mv-eval/validation.ts";
 import type { Session } from "../../mv-eval/session.ts";
 import { createRgbFrameReader } from "../media/mv-verify.ts";
 import { MV_PROPOSAL_EVENT } from "../services/mv-proposal-service.ts";
@@ -386,7 +389,23 @@ function reducedRational(num: number, den: number): string {
   return `${n / g}/${d / g}`;
 }
 
-function protectedBoxForLyricPosition(position?: string): [number, number, number, number] {
+type PixelBox = [number, number, number, number];
+type Canvas = { width: number; height: number };
+
+// Matrix design coordinates are in 1920 × 1080 units. Export half-open pixel boxes.
+function projectBox([l, t, r, b]: PixelBox, { width, height }: Canvas): PixelBox {
+  const x = Math.min(width - 1, Math.round(l * width / 1920));
+  const y = Math.min(height - 1, Math.round(t * height / 1080));
+  return [x, y, Math.max(x + 1, Math.round(r * width / 1920)), Math.max(y + 1, Math.round(b * height / 1080))];
+}
+
+function stageBox(source: string, canvas: Canvas): PixelBox {
+  if (source === "typo.lyric_focus") return projectBox([240, 360, 1680, 720], canvas);
+  if (source === "rhythm.pulse_rings") return projectBox([480, 120, 1440, 960], canvas);
+  return projectBox([240, 120, 1680, 960], canvas);
+}
+
+function protectedBoxForLyricPosition(position?: string): PixelBox {
   if (position === "middle_center") return [640, 120, 1280, 360];
   if (position === "top_center") return [640, 360, 1280, 740];
   return [640, 180, 1280, 560];
@@ -433,6 +452,7 @@ function deriveSharedCohortBeatsAndLyrics(timeline: MusicTimelineV1, fps: AvsFps
 function defaultSafeLyricLayoutsForLines(
   lyricLines: ReturnType<typeof deriveSharedCohortBeatsAndLyrics>["lyricLines"],
   fps: AvsFps,
+  canvas: Canvas,
   position?: string,
 ) {
   const layouts: NonNullable<MvEvalBundleV1["lyrics"]["layouts"]> = [];
@@ -448,8 +468,9 @@ function defaultSafeLyricLayoutsForLines(
     for (let g = 0; g < count; g++) {
       const gx0 = leftX + Math.floor((totalW * g) / count);
       const gx1 = Math.max(gx0 + 2, leftX + Math.floor((totalW * (g + 1)) / count) - 1);
-      glyphs.push([gx0, topY, gx1, bottomY]);
+      glyphs.push(projectBox([gx0, topY, gx1, bottomY], canvas));
     }
+    const baseline = [glyphs[0]![0], glyphs[0]![3]];
     layouts.push({
       line_id: line.id,
       start_frame: startFrame,
@@ -459,11 +480,67 @@ function defaultSafeLyricLayoutsForLines(
       alpha: 1.0,
       plate: null,
       plate_alpha: 0,
-      baseline: [leftX, bottomY],
-      planned_baseline: [leftX, bottomY],
+      baseline,
+      planned_baseline: baseline,
     });
   }
   return layouts;
+}
+
+type LyricsLayouts = NonNullable<MvEvalBundleV1["lyrics"]["layouts"]>;
+type ReceiptLocation = { workspaceDir: string; receiptRelpath: string };
+
+function readAvsLyricsLayouts(
+  { workspaceDir, receiptRelpath }: ReceiptLocation,
+  job: HybridRenderJobV1,
+  timeline: MusicTimelineV1,
+  lyricLines: MvEvalBundleV1["lyrics"]["lines"],
+): LyricsLayouts | undefined {
+  // Validate the original path before dirname/join can normalize a traversal.
+  resolveInsideAvsWorkspace(workspaceDir, receiptRelpath, "receipt");
+  const file = posix.join(posix.dirname(receiptRelpath), "lyrics_layouts.v1.json");
+  const path = resolveInsideAvsWorkspace(workspaceDir, file, "lyrics_layouts");
+  let fd: number;
+  try {
+    fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw new PlatformError("VALIDATION_FAILED", "无法读取 lyrics_layouts.v1.json", "检查本轮渲染回执目录。", 422);
+  }
+  try {
+    const stat = fstatSync(fd);
+    requireMv(stat.isFile() && stat.nlink === 1 && stat.size <= 2 * 1024 * 1024, "lyrics_layouts file");
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(fd));
+    const result = AvsLyricsLayoutsV1.safeParse(parseExchange(text));
+    requireMv(result.success, "lyrics_layouts.v1.json");
+    const { width, height, fps, lines } = result.data;
+    requireMv(width === job.output_spec.width && height === job.output_spec.height &&
+      fps === job.output_spec.fps && fps === timeline.timing.fps, "lyrics_layouts canvas");
+    requireMv(lines.length === lyricLines.length && new Set(lines.map(l => l.line_id)).size === lines.length,
+      "lyrics_layouts coverage");
+    // Match repeated text by its presentation window, not the JSON array order.
+    // AVS may use the timeline ID while the evaluation cohort uses line-N.
+    lines.sort((a, b) => a.start_ms - b.start_ms);
+    const frame = (ms: number) => Math.ceil(ms * fps / 1000);
+    return lyricLines.map((line, i) => {
+      const row = lines[i]!;
+      const start = frame(row.start_ms), end = frame(row.end_ms);
+      requireMv((row.line_id === timeline.lyrics.lines[i]!.id || row.line_id === line.id) &&
+        row.text.trim() === line.text && start === frame(line.start_ms) && end === frame(line.end_ms) &&
+        start < end && end <= timeline.timing.total_frames && row.end_ms <= timeline.audio.duration_ms &&
+        (i === 0 || lines[i - 1]!.end_ms <= row.start_ms), "lyrics_layouts line");
+      const baseline = [Math.min(...row.glyphs.map(g => g[0])), Math.max(...row.glyphs.map(g => g[3]))];
+      return {
+        line_id: line.id, text: line.text, start_frame: start, end_frame: end,
+        glyphs: row.glyphs, plate: row.plate, alpha: 1, plate_alpha: 1, baseline, planned_baseline: baseline,
+      };
+    });
+  } catch (err) {
+    if (err instanceof PlatformError) throw err;
+    throw new PlatformError("VALIDATION_FAILED", "无效的 lyrics_layouts.v1.json", "重新导出该版本的歌词墨迹框。", 422);
+  } finally {
+    closeSync(fd);
+  }
 }
 
 function readSelectedRgbFrames(
@@ -593,78 +670,62 @@ function findStrongestChangeMarkerBox(
   return null;
 }
 
-function measureDiffInkBox(finalFrame: Buffer, cleanFrame: Buffer): [number, number, number, number] | null {
-  const width = 1920;
-  const height = 1080;
-  // Isolate the real lyric backdrop pill + text ink band by filtering out sparse H.264 DCT ringing
-  // between the independently encoded `clean_mv` and `final_mv` streams.
-  const threshold = 24;
-  const rowCounts = new Int32Array(height);
+// Legacy renders without a sidecar. Only pixels that became bright can be
+// foreground ink. Darkening caused by the plate, shadow or outline is excluded.
+export function measureDiffInkBoxes(
+  finalFrame: Buffer, cleanFrame: Buffer, { width, height }: Canvas, count: number,
+): PixelBox[] | null {
+  if (count < 1 || finalFrame.length !== width * height * 3 || cleanFrame.length !== finalFrame.length) return null;
+  const mask = new Uint8Array(width * height);
+  const rows = new Int32Array(height);
   for (let y = 0; y < height; y++) {
-    const rowOff = y * width * 3;
-    let count = 0;
+    let hits = 0;
     for (let x = 0; x < width; x++) {
-      const p = rowOff + x * 3;
-      const diff = Math.max(
-        Math.abs(finalFrame[p]! - cleanFrame[p]!),
-        Math.abs(finalFrame[p + 1]! - cleanFrame[p + 1]!),
-        Math.abs(finalFrame[p + 2]! - cleanFrame[p + 2]!),
-      );
-      if (diff > threshold) count += 1;
+      const i = y * width + x, p = i * 3;
+      const r = finalFrame[p]!, g = finalFrame[p + 1]!, b = finalFrame[p + 2]!;
+      if (Math.min(r, g, b) < 160) continue;
+      const gain = (r - cleanFrame[p]!) + 2 * (g - cleanFrame[p + 1]!) + (b - cleanFrame[p + 2]!);
+      if (gain > 4 * 24) {
+        mask[i] = 1;
+        hits++;
+      }
     }
-    rowCounts[y] = count;
+    rows[y] = hits;
   }
 
-  // Pick the largest contiguous vertical band of rows with >= 20 strongly differing pixels.
-  let bestY0 = -1, bestY1 = -1, bestMass = 0;
-  let curY0 = -1, curMass = 0;
-  for (let y = 0; y < height; y++) {
-    if (rowCounts[y]! >= 20) {
-      if (curY0 < 0) {
-        curY0 = y;
-        curMass = rowCounts[y]!;
-      } else {
-        curMass += rowCounts[y]!;
-      }
-    } else if (curY0 >= 0) {
-      if (curMass > bestMass) {
-        bestMass = curMass;
-        bestY0 = curY0;
-        bestY1 = y;
-      }
-      curY0 = -1;
-      curMass = 0;
-    }
+  // Select the strongest row band, then trim each glyph independently. A
+  // single ringing pixel cannot expand either the band or a glyph column.
+  let top = 0, bottom = 0, mass = 0;
+  for (let y = 0; y < height;) {
+    if (rows[y]! < 2) { y++; continue; }
+    const start = y;
+    let hits = 0;
+    while (y < height && rows[y]! >= 2) hits += rows[y++]!;
+    if (y - start >= 2 && hits > mass) { top = start; bottom = y; mass = hits; }
   }
-  if (curY0 >= 0 && curMass > bestMass) {
-    bestY0 = curY0;
-    bestY1 = height;
-  }
-  if (bestY0 < 0 || bestY1 - bestY0 < 12) return null;
-
-  // Within the detected lyric row band, find horizontal extent ignoring isolated specks (< 2 pixels in column).
-  const colCounts = new Int32Array(width);
-  for (let y = bestY0; y < bestY1; y++) {
-    const rowOff = y * width * 3;
-    for (let x = 0; x < width; x++) {
-      const p = rowOff + x * 3;
-      const diff = Math.max(
-        Math.abs(finalFrame[p]! - cleanFrame[p]!),
-        Math.abs(finalFrame[p + 1]! - cleanFrame[p + 1]!),
-        Math.abs(finalFrame[p + 2]! - cleanFrame[p + 2]!),
-      );
-      if (diff > threshold) colCounts[x] = (colCounts[x] ?? 0) + 1;
-    }
-  }
-  let minX = -1, maxX = -1;
+  if (mass < 8) return null;
+  const columns: PixelBox[] = [];
   for (let x = 0; x < width; x++) {
-    if (colCounts[x]! >= 2) {
-      if (minX < 0) minX = x;
-      maxX = x;
+    let first = bottom, last = -1;
+    for (let y = top; y < bottom; y++) {
+      if (mask[y * width + x]) { first = Math.min(first, y); last = y; }
+    }
+    if (last > first) columns.push([x, first, x + 1, last + 1]);
+  }
+  if (columns.length < count) return null;
+  const left = columns[0]![0], span = columns.at(-1)![2] - left;
+  const glyphs: PixelBox[] = [];
+  for (const [x, y, right, end] of columns) {
+    const cell = Math.floor((x - left) * count / span);
+    const box = glyphs[cell];
+    if (!box) glyphs[cell] = [x, y, right, end];
+    else {
+      box[1] = Math.min(box[1], y);
+      box[2] = right;
+      box[3] = Math.max(box[3], end);
     }
   }
-  if (minX < 0 || maxX <= minX) return null;
-  return [minX, bestY0, Math.min(width, maxX + 1), Math.min(height, bestY1)];
+  return glyphs.filter(Boolean);
 }
 
 async function scanFinalVideoFramesForEvidence(input: {
@@ -745,8 +806,8 @@ async function scanFinalVideoFramesForEvidence(input: {
 }
 
 /**
- * Extracts real sync anchor transition markers and real lyric ink layout geometry from rendered
- * `final.mp4` and `clean.mp4` (read-only, zero mutation of rendered MP4 bytes).
+ * Read the render's own layout first. Decode the clean stream only for legacy
+ * renders without a sidecar. Sync markers always come from the final stream.
  */
 async function extractRealMvEvalVisualEvidence(input: {
   finalAbsPath: string;
@@ -754,17 +815,21 @@ async function extractRealMvEvalVisualEvidence(input: {
   fps: AvsFps;
   durationMs: number;
   timeline: MusicTimelineV1;
-  lyricPosition?: string;
+  receipt: ReceiptLocation;
+  job: HybridRenderJobV1;
   env?: NodeJS.ProcessEnv;
 }): Promise<{
   syncAnchors?: MvEvalBundleV1["sync_anchors"];
-  lyricsLayouts?: NonNullable<MvEvalBundleV1["lyrics"]["layouts"]>;
+  lyricsLayouts?: LyricsLayouts;
 }> {
+  const { lyricLines } = deriveSharedCohortBeatsAndLyrics(input.timeline, input.fps);
+  const overlay = input.job.lyrics_overlay;
+  const withLyrics = overlay && overlay.mode !== "none" && lyricLines.length > 0;
+  let lyricsLayouts = withLyrics ? readAvsLyricsLayouts(input.receipt, input.job, input.timeline, lyricLines) : undefined;
   if (input.durationMs !== 30000 || !existsSync(input.finalAbsPath)) {
-    return {};
+    return { lyricsLayouts };
   }
   const totalFrames = input.fps * 30;
-  const { lyricLines } = deriveSharedCohortBeatsAndLyrics(input.timeline, input.fps);
   const lineSpans = lyricLines.map(line => {
     const rawStart = Math.max(0, Math.ceil((line.read_start_ms * input.fps) / 1000));
     const rawEnd = Math.min(totalFrames, Math.max(rawStart + 1, Math.ceil((line.read_end_ms * input.fps) / 1000)));
@@ -786,7 +851,8 @@ async function extractRealMvEvalVisualEvidence(input: {
   }
   for (let f = 5; f <= totalFrames - 6; f += 5) checkFrames.add(f);
 
-  const canDiffLyrics = Boolean(input.cleanAbsPath && existsSync(input.cleanAbsPath) && input.cleanAbsPath !== input.finalAbsPath);
+  const canDiffLyrics = withLyrics && !lyricsLayouts && input.cleanAbsPath &&
+    existsSync(input.cleanAbsPath) && input.cleanAbsPath !== input.finalAbsPath;
   const captureFrames = new Set<number>();
   if (canDiffLyrics) {
     for (const s of lineSpans) captureFrames.add(s.midFrame);
@@ -853,87 +919,29 @@ async function extractRealMvEvalVisualEvidence(input: {
     });
   }
 
-  let lyricsLayouts: NonNullable<MvEvalBundleV1["lyrics"]["layouts"]> | undefined;
-  if (canDiffLyrics && lineSpans.length > 0) {
-    const layouts: NonNullable<MvEvalBundleV1["lyrics"]["layouts"]> = [];
-    let allMeasured = true;
+  if (canDiffLyrics) {
+    lyricsLayouts = [];
     for (const span of lineSpans) {
       const f = finalFrames.get(span.midFrame);
       const c = cleanFrames.get(span.midFrame);
-      const inkBox = f && c ? measureDiffInkBox(f, c) : null;
-      if (!inkBox) {
-        allMeasured = false;
-        continue;
-      }
-      const [lx0, ly0, lx1, ly1] = inkBox;
-      const count = Math.max(1, span.line.graphemes.length);
-      const glyphs: Array<[number, number, number, number]> = [];
-      const boxW = Math.max(count * 2, lx1 - lx0);
-      for (let g = 0; g < count; g++) {
-        const gx0 = lx0 + Math.floor((boxW * g) / count);
-        const gx1 = Math.max(gx0 + 2, lx0 + Math.floor((boxW * (g + 1)) / count) - 1);
-        glyphs.push([Math.min(gx0, 1918), ly0, Math.min(gx1, 1920), Math.max(ly0 + 2, ly1)]);
-      }
+      const glyphs = f && c ? measureDiffInkBoxes(f, c, input.job.output_spec, span.line.graphemes.length) : null;
+      if (!glyphs) continue;
+      const baseline = [glyphs[0]![0], Math.max(...glyphs.map(g => g[3]))];
       const dur = span.endFrame - span.startFrame;
-      const fadeFrames = Math.max(1, Math.min(6, Math.floor(dur / 4)));
-      if (dur > fadeFrames * 2 + 2) {
-        layouts.push({
-          line_id: span.line.id,
-          start_frame: span.startFrame,
-          end_frame: span.startFrame + fadeFrames,
-          text: span.line.text,
-          glyphs,
-          alpha: 0.65,
-          plate: null,
-          plate_alpha: 0,
-          baseline: [lx0, ly1],
-          planned_baseline: [lx0, ly1],
-        });
-        layouts.push({
-          line_id: span.line.id,
-          start_frame: span.startFrame + fadeFrames,
-          end_frame: span.endFrame - fadeFrames,
-          text: span.line.text,
-          glyphs,
-          alpha: 1.0,
-          plate: null,
-          plate_alpha: 0,
-          baseline: [lx0, ly1],
-          planned_baseline: [lx0, ly1],
-        });
-        layouts.push({
-          line_id: span.line.id,
-          start_frame: span.endFrame - fadeFrames,
-          end_frame: span.endFrame,
-          text: span.line.text,
-          glyphs,
-          alpha: 0.65,
-          plate: null,
-          plate_alpha: 0,
-          baseline: [lx0, ly1],
-          planned_baseline: [lx0, ly1],
-        });
+      const fade = Math.max(1, Math.min(6, Math.floor(dur / 4)));
+      const layout = (start_frame: number, end_frame: number, alpha: number) => ({
+        line_id: span.line.id, start_frame, end_frame, text: span.line.text, glyphs,
+        alpha, plate: null, plate_alpha: 0, baseline, planned_baseline: baseline,
+      });
+      if (dur > fade * 2 + 2) {
+        lyricsLayouts.push(
+          layout(span.startFrame, span.startFrame + fade, 0.65),
+          layout(span.startFrame + fade, span.endFrame - fade, 1),
+          layout(span.endFrame - fade, span.endFrame, 0.65),
+        );
       } else {
-        layouts.push({
-          line_id: span.line.id,
-          start_frame: span.startFrame,
-          end_frame: span.endFrame,
-          text: span.line.text,
-          glyphs,
-          alpha: 0.9,
-          plate: null,
-          plate_alpha: 0,
-          baseline: [lx0, ly1],
-          planned_baseline: [lx0, ly1],
-        });
+        lyricsLayouts.push(layout(span.startFrame, span.endFrame, 0.9));
       }
-    }
-    if (allMeasured && layouts.length > 0) {
-      lyricsLayouts = layouts;
-    } else if (layouts.length > 0) {
-      lyricsLayouts = layouts;
-    } else {
-      lyricsLayouts = defaultSafeLyricLayoutsForLines(lyricLines, input.fps, input.lyricPosition);
     }
   }
 
@@ -944,9 +952,8 @@ async function extractRealMvEvalVisualEvidence(input: {
 }
 
 /**
- * Builds a strict Draft 2020-12 + Zod + `checkBundle`-valid `mv_eval_bundle.v1` for a landscape
- * (`16:9`, 1920x1080) matrix variant revision. Portrait variants are explicitly rejected so they
- * cannot be submitted into landscape `MV30-SDR-v1` / `MV24-SDR-v1`.
+ * Build geometry for either render canvas. Only landscape revisions enter
+ * the MV30/MV24 ledger. Portrait delivery still runs portrait_receipt_qc.
  */
 export function buildMvEvalBundleForVariant(input: {
   batchId: string;
@@ -971,22 +978,15 @@ export function buildMvEvalBundleForVariant(input: {
   cleanVideoSha256: string;
   clipSourceKind?: MvMatrixClipSourceKind | null;
   syncAnchors?: MvEvalBundleV1["sync_anchors"];
-  lyricsLayouts?: NonNullable<MvEvalBundleV1["lyrics"]["layouts"]>;
+  lyricsLayouts?: LyricsLayouts;
+  receipt?: ReceiptLocation;
   priorEfficiencyAttempts: readonly MvEvalRecordV1["efficiency"]["attempts"][number][];
   renderWallSec: number;
 }): MvEvalBundleV1 {
-  if (
-    input.job.output_spec.aspect_preset !== "16:9" ||
-    input.job.output_spec.width !== 1920 ||
-    input.job.output_spec.height !== 1080
-  ) {
-    throw new PlatformError(
-      "VALIDATION_FAILED",
-      `竖版画幅（${input.job.output_spec.aspect_preset} ${input.job.output_spec.width}x${input.job.output_spec.height}）禁止送入横版 MV30-SDR-v1 / MV24-SDR-v1 评测协议`,
-      "竖屏变体必须分流至 portrait_receipt_qc 独立验收通道。",
-      422,
-    );
-  }
+  const canvas = input.job.output_spec;
+  requireMv(Number.isSafeInteger(canvas.width) && canvas.width > 0 &&
+    Number.isSafeInteger(canvas.height) && canvas.height > 0 &&
+    input.fps === canvas.fps && input.fps === input.timeline.timing.fps, "matrix canvas");
 
   const effectiveSynthetic = input.synthetic || input.clipSourceKind === "synthetic_mock_clip";
   if (
@@ -1121,7 +1121,7 @@ export function buildMvEvalBundleForVariant(input: {
   }));
 
   const lyricPosition = !input.job.lyrics_overlay || input.job.lyrics_overlay.mode === "none" ? undefined : input.job.lyrics_overlay.position;
-  const protectedBox = protectedBoxForLyricPosition(lyricPosition);
+  const protectedBox = projectBox(protectedBoxForLyricPosition(lyricPosition), canvas);
 
   // Never backfill fake gray sync anchor boxes for non-synthetic 30s bundles missing real frame evidence.
   let syncAnchors: MvEvalBundleV1["sync_anchors"];
@@ -1141,14 +1141,17 @@ export function buildMvEvalBundleForVariant(input: {
       window_end_ms: Math.min(28999, Math.max(0, sec * 1000 - 500)) + 1000,
       video_time: `${sec}/1`,
       frame: Math.min(fps * 30 - 1, sec * fps),
-      marker_box: [64, 64, 128, 128] as [number, number, number, number],
+      marker_box: projectBox([64, 64, 128, 128], canvas),
       marker_rgb: [128, 128, 128] as [number, number, number],
     }));
   }
 
-  const lyricsLayouts = input.job.lyrics_overlay && input.job.lyrics_overlay.mode !== "none" && lyricLines.length > 0
-    ? (input.lyricsLayouts ?? defaultSafeLyricLayoutsForLines(lyricLines, fps, lyricPosition))
-    : null;
+  let lyricsLayouts: LyricsLayouts | null = null;
+  if (input.job.lyrics_overlay && input.job.lyrics_overlay.mode !== "none" && lyricLines.length > 0) {
+    const exported = input.receipt && readAvsLyricsLayouts(input.receipt, input.job, input.timeline, lyricLines);
+    lyricsLayouts = exported ?? input.lyricsLayouts ?? (effectiveSynthetic || input.timeline.audio.duration_ms !== 30000
+      ? defaultSafeLyricLayoutsForLines(lyricLines, fps, canvas, lyricPosition) : []);
+  }
 
   const models = [
     { role: "code", id: "avs-code-motion", version: "1.0.0" },
@@ -1212,7 +1215,7 @@ export function buildMvEvalBundleForVariant(input: {
     },
     clean_video_relpath: input.cleanVideoRelpath,
     clean_video_sha256: input.cleanVideoSha256,
-    active_box: [0, 0, 1920, 1080] as [number, number, number, number],
+    active_box: [0, 0, canvas.width, canvas.height],
     beats,
     music_accents: musicAccents,
     required_cuts: requiredCuts,
@@ -1220,7 +1223,15 @@ export function buildMvEvalBundleForVariant(input: {
     rendered_events: renderedEvents,
     sync_anchors: syncAnchors,
     shots: shots.map(({ start_frame: _sf, end_frame: _ef, ...rest }) => rest),
-    framing_targets: [],
+    framing_targets: shots.map(shot => {
+      // This is a fixed screen-space sampling region, not a tracked subject.
+      // The render fills the active canvas, so the crop needs no further transform.
+      const target = stageBox(shot.source, canvas);
+      return {
+        id: `stage-${shot.id}`, start_ms: shot.start_ms, end_ms: shot.end_ms,
+        target, actual: [...target], confirmed_absent: false,
+      };
+    }),
     protected_regions: [
       {
         id: "focus-main",
@@ -1258,7 +1269,7 @@ export function buildMvEvalBundleForVariant(input: {
   };
 
   draft.protocol.manifest_sha256 = computeMvEvalManifestSha256(draft);
-  return checkBundle(draft);
+  return checkBundle(draft, canvas);
 }
 
 // A normalized master forms its own immutable ledger cohort. Count only variants
@@ -1813,6 +1824,8 @@ export class MvMatrixService {
         job: HybridRenderJobV1;
         jobSha256: string;
         ingestRes: IngestAvsReceiptResult;
+        qaAnomalies?: RenderQaAnomaliesV1;
+        receiptCodes: string[];
         clipSourceKind: MvMatrixClipSourceKind | null;
       };
       try {
@@ -1982,7 +1995,11 @@ export class MvMatrixService {
               verifyMedia: ctx.verifyMedia,
             });
 
-            return { job: built.job, jobSha256, ingestRes, clipSourceKind: usedClipKind };
+            return {
+              job: built.job, jobSha256, ingestRes, clipSourceKind: usedClipKind,
+              qaAnomalies: renderRes.receipt?.qa.anomalies,
+              receiptCodes: renderRes.receipt?.errors.map(e => e.code) ?? [],
+            };
           },
         );
       } catch (error) {
@@ -2028,7 +2045,7 @@ export class MvMatrixService {
       }
 
       const renderWallSec = (Date.now() - startedAt) / 1000;
-      const { job, jobSha256, ingestRes } = renderStep;
+      const { job, jobSha256, ingestRes, qaAnomalies, receiptCodes } = renderStep;
       clipSourceKind = renderStep.clipSourceKind;
       const finalMv = ingestRes.registered_materials.find(m => m.role === "final_mv") ?? null;
       const cleanMv = ingestRes.registered_materials.find(m => m.role === "clean_mv") ?? null;
@@ -2078,6 +2095,8 @@ export class MvMatrixService {
           nextRevision: rev + 1,
           previous: rework,
           qaReworkShots: ingestRes.rework_shots,
+          qaAnomalies,
+          errorCodes: receiptCodes,
           shotIds: job.shots.map(s => s.shot_id),
           timeline: activeTimeline,
         });
@@ -2148,9 +2167,10 @@ export class MvMatrixService {
           nextRevision: rev + 1,
           previous: rework,
           qaReworkShots: ingestRes.rework_shots,
+          qaAnomalies,
           shotIds: job.shots.map(s => s.shot_id),
           failedCheckIds: portraitLoudnessOk ? [] : ["G07"],
-          errorCodes: portraitLoudnessOk ? [] : ["E_LUFS_I"],
+          errorCodes: portraitLoudnessOk ? receiptCodes : [...receiptCodes, "E_LUFS_I"],
           timeline: activeTimeline,
         });
         continue;
@@ -2208,7 +2228,8 @@ export class MvMatrixService {
               fps,
               durationMs: activeTimeline.audio.duration_ms,
               timeline: activeTimeline,
-              lyricPosition: !job.lyrics_overlay || job.lyrics_overlay.mode === "none" ? undefined : job.lyrics_overlay.position,
+              job,
+              receipt: { workspaceDir: this.workspaceRoot, receiptRelpath: revDir.receiptRelpath },
               env: ctx.env,
             });
 
@@ -2470,9 +2491,10 @@ export class MvMatrixService {
         nextRevision: rev + 1,
         previous: rework,
         qaReworkShots: ingestRes.rework_shots,
+        qaAnomalies,
         shotIds: job.shots.map(s => s.shot_id),
         failedCheckIds: failedChecks.map(c => c.id),
-        errorCodes: failedChecks.flatMap(c => c.error_codes),
+        errorCodes: [...receiptCodes, ...failedChecks.flatMap(c => c.error_codes)],
         attributionRefs: evalRecord.attribution.map(a => a.ref),
         a09Contrast,
         timeline: activeTimeline,

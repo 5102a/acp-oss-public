@@ -336,6 +336,27 @@ test("MV G03 thresholds and G04 area review distinguish clear, blocked and pendi
   }
 });
 
+test("MV A06 validates both 60-point boundaries and rejects missing or inflated sharpness on a complete receipt", () => {
+  const { r, reg } = fixture(), l1 = r.l1!;
+  const sharp = l1.atoms.find(a => a.id === "A06")!;
+  sharp.normalized_0_100 = 60;
+  const { Q, groups, cap } = offlineScore(l1.atoms);
+  l1.groups = groups;
+  l1.cap = cap;
+  l1.offline_score = r.calibration.calibrated_score = Q;
+  for (const value of [0.068, 0.26]) {
+    sharp.raw_value = value;
+    assert.ok(checkReceipt(r, reg, 0));
+  }
+  for (const value of [0.067, 0.261]) {
+    sharp.raw_value = value;
+    assert.throws(() => checkReceipt(r, reg, 0), /A06/);
+  }
+  sharp.raw_value = sharp.normalized_0_100 = null;
+  sharp.missing_reason = "no framing target";
+  assert.throws(() => checkReceipt(r, reg, 0), /coverage|record\/l1/);
+});
+
 test("MV A10 unreadable evidence requires exactly zero even for partial scores", () => {
   const { r, reg } = fixture(), l1 = r.l1!;
   const a10 = l1.atoms.find(a => a.id === "A10")!;

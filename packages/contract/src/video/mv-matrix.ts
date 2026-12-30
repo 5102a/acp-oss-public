@@ -20,6 +20,7 @@ import {
   type HybridRenderLyricsOverlayV1,
   type HybridRenderQaPolicyV1,
   type MusicTimelineV1,
+  type RenderQaAnomaliesV1,
   type RenderReworkShotItemV1,
 } from "./avs-contract-v1.ts";
 import { AVS_DEFAULT_QA_POLICY, buildHybridRenderJobFromTimeline } from "./mv-director.ts";
@@ -50,6 +51,28 @@ export const MV_MATRIX_PRESET_IDS = [
 ] as const;
 export const MvMatrixPresetId = z.enum(MV_MATRIX_PRESET_IDS);
 export type MvMatrixPresetId = z.infer<typeof MvMatrixPresetId>;
+
+// Receipt-adjacent evidence, never a field of the frozen render job or receipt.
+const inkBox = z.tuple([z.int().nonnegative(), z.int().nonnegative(), z.int().positive(), z.int().positive()]);
+export const AvsLyricsLayoutsV1 = z.strictObject({
+  schema_version: z.literal("avs.lyrics_layouts.v1"),
+  width: z.int().positive(),
+  height: z.int().positive(),
+  fps: AvsFps,
+  lines: z.array(z.strictObject({
+    line_id: AvsSafeId,
+    start_ms: z.int().nonnegative(),
+    end_ms: z.int().positive(),
+    text: z.string().min(1).max(256),
+    plate: inkBox,
+    glyphs: z.array(inkBox).min(1).max(10000),
+  })).max(4096),
+}).refine(({ width, height, lines }) => lines.every(({ start_ms, end_ms, plate, glyphs }) => {
+  const [l, t, r, b] = plate;
+  return start_ms < end_ms && l < r && t < b && r <= width && b <= height &&
+    glyphs.every(([x, y, right, bottom]) =>
+      l <= x && x < right && right <= r && t <= y && y < bottom && bottom <= b);
+}), "Invalid lyric window or ink geometry");
 
 /** Source attestation stays in ACP. AVS only accepts the image asset and its license. */
 export const MvMatrixStoryPlate = z.object({
@@ -426,6 +449,7 @@ export const MvMatrixReworkAdjustment = z.object({
   lyric_font_size_delta: z.number().int().min(-16).max(0).default(0),
   high_contrast_lyrics: z.boolean().default(false),
   force_low_flash_shots: z.array(AvsSafeId).default([]),
+  boost_motion_shots: z.array(AvsSafeId).default([]),
   template_overrides: z.record(AvsSafeId, AvsTemplateId).default({}),
   renormalize_audio: z.boolean().default(false),
   target_lufs: z.number().finite().min(-24).max(-9).optional(),
@@ -439,6 +463,7 @@ export function planMvMatrixReworkAdjustment(input: {
   nextRevision: number;
   previous?: MvMatrixReworkAdjustment | null;
   qaReworkShots?: readonly RenderReworkShotItemV1[];
+  qaAnomalies?: RenderQaAnomaliesV1;
   failedCheckIds?: readonly string[];
   errorCodes?: readonly string[];
   attributionRefs?: readonly string[];
@@ -449,13 +474,21 @@ export function planMvMatrixReworkAdjustment(input: {
   const prev = input.previous;
   const rev = Math.max(2, Math.min(3, input.nextRevision));
   const reasons = new Set<string>();
-  const targetedShots = new Set<string>(prev?.force_low_flash_shots ?? []);
+  const calmShots = new Set(prev?.force_low_flash_shots);
+  const boostShots = new Set(prev?.boost_motion_shots);
+  const flashTargets = new Set<string>();
+  const freezeTargets = new Set<string>();
+  const freeze = input.qaAnomalies?.freeze_frames;
+  if (freeze?.detected) {
+    reasons.add("freeze_frames");
+    for (const id of freeze.shot_ids) freezeTargets.add(id);
+  }
+  if (input.qaAnomalies?.flash_frames.detected) reasons.add("flash_frames");
 
   for (const item of input.qaReworkShots ?? []) {
     for (const reason of item.reasons) reasons.add(reason);
-    if (item.reasons.some(r => r === "flash_frame" || r === "black_frame" || r === "freeze_frame")) {
-      targetedShots.add(item.shot_id);
-    }
+    if (item.reasons.includes("flash_frame")) flashTargets.add(item.shot_id);
+    if (item.reasons.includes("freeze_frame")) freezeTargets.add(item.shot_id);
   }
   for (const checkId of input.failedCheckIds ?? []) reasons.add(checkId);
   for (const code of input.errorCodes ?? []) reasons.add(code);
@@ -477,16 +510,15 @@ export function planMvMatrixReworkAdjustment(input: {
     reasons.has("E_CUT_SYSTEM") ||
     reasons.has("E_MOTION_80") ||
     reasons.has("A01");
-  const hasFlashOrDefect =
-    reasons.has("G03") ||
+  const hasFreeze = reasons.has("freeze_frame") || reasons.has("freeze_frames") || reasons.has("E_FREEZE");
+  const hasFlash =
     reasons.has("G04") ||
     reasons.has("flash_frame") ||
-    reasons.has("black_frame") ||
-    reasons.has("freeze_frame") ||
+    reasons.has("flash_frames") ||
     reasons.has("E_FLASH_RISK") ||
-    reasons.has("E_FLASH_GLITCH") ||
-    reasons.has("E_BLACK") ||
-    reasons.has("E_FREEZE");
+    reasons.has("E_FLASH_GLITCH");
+  // G03 covers freezes as well as black frames and flash glitches.
+  const otherDefect = reasons.has("G03") || reasons.has("black_frame") || reasons.has("E_BLACK");
   const hasLyricOverflow =
     reasons.has("G06") ||
     reasons.has("lyric_overflow") ||
@@ -514,17 +546,24 @@ export function planMvMatrixReworkAdjustment(input: {
     actions.push(`tighten_beat_cut_offset:${maxCutBeatOffsetMs}ms`);
   }
 
-  if (hasFlashOrDefect) {
+  const allShotIds = input.shotIds ?? input.timeline.sections.map((_, idx) => `S${String(idx + 1).padStart(2, "0")}`);
+  if (hasFlash || (!hasFreeze && otherDefect)) {
+    // Flash safety wins even if a prior revision was compensating for a freeze.
+    boostShots.clear();
     flashStepMad = rev === 2 ? 24.0 : 18.0;
     motionCap = rev === 2 ? 0.65 : 0.45;
-    const allShotIds = input.shotIds ?? input.timeline.sections.map((_, idx) => `S${String(idx + 1).padStart(2, "0")}`);
-    const shotsToCalm = targetedShots.size > 0 ? [...targetedShots] : allShotIds;
+    const shotsToCalm = flashTargets.size > 0 ? [...flashTargets] : allShotIds;
     for (const shotId of shotsToCalm) {
-      targetedShots.add(shotId);
+      calmShots.add(shotId);
       if (input.presetId === "C1_offline_hybrid") templateOverrides[shotId] = "atmos.horizon_mist";
     }
     const targets = shotsToCalm.join(",");
     actions.push(`calm_low_flash_templates:${targets.length <= 128 ? targets : shotsToCalm.length}`);
+  } else if (hasFreeze) {
+    const shots = freezeTargets.size > 0 ? [...freezeTargets] : allShotIds;
+    for (const id of shots) boostShots.add(id);
+    const targets = shots.join(",");
+    actions.push(`boost_smooth_motion:${targets.length <= 128 ? targets : shots.length}`);
   }
 
   if (lowContrast) actions.push("A09<4.5:high_contrast_white_on_black:rerender_recheck");
@@ -562,7 +601,8 @@ export function planMvMatrixReworkAdjustment(input: {
     lyric_margin_boost: lyricMarginBoost,
     lyric_font_size_delta: lyricFontDelta,
     high_contrast_lyrics: lowContrast || prev?.high_contrast_lyrics === true,
-    force_low_flash_shots: [...targetedShots],
+    force_low_flash_shots: [...calmShots],
+    boost_motion_shots: [...boostShots],
     template_overrides: templateOverrides,
     renormalize_audio: renormalizeAudio,
     ...(targetLufs !== undefined ? { target_lufs: targetLufs } : {}),
@@ -696,15 +736,16 @@ export function buildMvMatrixVariantJob(input: BuildMvMatrixVariantJobInput): Bu
       ? { enabled: true, source: "beat_pulse" as const, gain: 0.22, smoothing: 0.92 }
       : preset.default_audio_reactive;
     const calm = rework?.force_low_flash_shots.includes(shotId) ?? false;
+    const boost = rework?.boost_motion_shots.includes(shotId) ?? false;
     const attenuation = calm ? (rework?.revision === 3 ? 0.45 : 0.65) : 1;
     const density = rings ? 0.24 : preset.default_density;
     const rawEnergy = section.mean_energy !== undefined
       ? Math.max(0, Math.min(1, section.mean_energy))
       : section.label === "chorus" ? 0.85 : section.label === "intro" || section.label === "outro" ? 0.32 : 0.58;
     const scaledIntensity = (0.35 + rawEnergy * 0.95) * preset.base_motion_scale * attenuation * (rings ? 0.72 : 1);
-    const cappedIntensity = rework?.motion_intensity_cap !== undefined
-      ? Math.min(scaledIntensity, rework.motion_intensity_cap)
-      : scaledIntensity;
+    // Add continuous travel, never beat gain or density. Keep any earlier G04 cap.
+    const lift = boost ? (rework?.revision === 3 ? 0.22 : 0.15) : 0;
+    const cappedIntensity = Math.min(Math.max(0.15, scaledIntensity) + lift, rework?.motion_intensity_cap ?? 1.5);
     const motionIntensity = Number(Math.max(0.15, Math.min(1.5, cappedIntensity)).toFixed(3));
     const seed = (fnv1aSeed(`${preset.preset_id}:${section.label}:${index}:${templateId}`) + seedOffset) % 2147483647;
 
@@ -715,14 +756,14 @@ export function buildMvMatrixVariantJob(input: BuildMvMatrixVariantJobInput): Bu
       params: {
         palette: [...palette],
         seed,
-        grain: preset.default_grain ?? 0.12,
+        grain: Number(((preset.default_grain ?? 0.12) + lift / 10).toFixed(3)),
         ...(density !== undefined ? { density: density * attenuation } : {}),
         ...(preset.default_vignette !== undefined ? { vignette: preset.default_vignette } : {}),
         ...(preset.default_speed !== undefined ? { speed: preset.default_speed } : {}),
         ...(preset.default_camera ? { camera: { ...preset.default_camera } } : {}),
         ...(plate ? {
           plate_asset_id: plate.asset_id,
-          camera: { motion: STORY_CAMERA[index % STORY_CAMERA.length]!, amount: 0.14 * attenuation },
+          camera: { motion: STORY_CAMERA[index % STORY_CAMERA.length]!, amount: (0.14 + lift * 0.4) * attenuation },
         } : {}),
         ...(reactive ? { audio_reactive: { ...reactive,
           ...(calm && reactive.enabled ? { gain: (reactive.gain ?? 1) * attenuation, smoothing: 0.96 } : {}),
