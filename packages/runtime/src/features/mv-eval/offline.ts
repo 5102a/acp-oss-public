@@ -14,7 +14,7 @@ export function redactAndTruncateDiagnostic(raw: string, maxLen = 400): string {
   const cleaned = raw
     .replace(/(?:sk-[A-Za-z0-9_-]{8,})/g, "[REDACTED_KEY]")
     .replace(/(authorization\s*[:=]\s*["']?)(?:bearer|basic|digest|token)\s+\S+/gi, "$1[REDACTED]")
-    .replace(/\b(bearer|basic)\s+\S+/gi, "$1 [REDACTED]")
+    .replace(/\b(bearer|basic|digest|token)\s+\S+/gi, "$1 [REDACTED]")
     .replace(/((?:api[_-]?key|token|secret|password|authorization)\s*[:=]\s*["']?)[^\s"',;}]+/gi, "$1[REDACTED]")
     .replace(/\s+/g, " ")
     .trim();

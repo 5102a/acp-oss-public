@@ -13,7 +13,7 @@ import { registerHostGuard } from "../src/api/host-guard.ts";
 import { loadStoreMigrations } from "../src/storage/versioned-store.ts";
 import { applySqlMigrations } from "../src/storage/migration-engine.ts";
 import { bradleyTerry, offlineScore, ownerScore, pareto, ring } from "../src/features/mv-eval/math.ts";
-import { OfflineMv } from "../src/features/mv-eval/offline.ts";
+import { OfflineMv, redactAndTruncateDiagnostic } from "../src/features/mv-eval/offline.ts";
 import { canonical, checkBundle, checkReceipt, computeMvEvalManifestSha256, parseExchange, validateBundle, validateRecord } from "../src/features/mv-eval/validation.ts";
 import { registerMvEvalRoutes } from "../src/features/mv-eval/routes.ts";
 import { sha256Hex } from "../src/features/video/execution/avs-workspace.ts";
@@ -678,20 +678,24 @@ test("MV CLI reads receipts over 1 MiB through exactly 4 MiB and refuses the nex
   assert.equal(h.db.prepare("SELECT COUNT(*) AS n FROM mv_eval_qc").get()!.n, 2);
 });
 
-test("MV CLI exit 1 rejects even an existing pass file without appending a receipt and redacts Authorization Basic/Bearer payloads", async t => {
+test("MV CLI exit 1 rejects even an existing pass file without appending a receipt and redacts Authorization Basic/Bearer/Digest/Token payloads", async t => {
   const f = fixture();
+  const stderr = "auth failed Authorization: Basic dXNlcjpwYXNz Bearer b3R0ZXJfdG9rZW4 Digest ZGlnZXN0X3NlY3JldA Token dG9rZW5fc2VjcmV0 "
+    + "Authorization: Basic dXNlcjpzZWNyZXQ= Basic c2VjcmV0X3Rva2Vu";
   const h = await harness(t, async ({ args }) => {
     writeFileSync(join(args[5]!, args[11]!), JSON.stringify(f.r));
-    return {
-      exitCode: 1,
-      stdout: "",
-      stderr: "auth failed Authorization: Basic dXNlcjpzZWNyZXQ= Basic c2VjcmV0X3Rva2Vu",
-    };
+    return { exitCode: 1, stdout: "", stderr };
   });
   await h.register(f);
+  const redactedDirect = redactAndTruncateDiagnostic(stderr);
   const err = await h.post("submit_qc_receipt", { sample_id: f.r.task.sample_id, run: true }, 502);
-  assert.equal(err.message.includes("dXNlcjpzZWNyZXQ="), false, "Basic auth payload must be redacted from error.message");
-  assert.equal(err.message.includes("c2VjcmV0X3Rva2Vu"), false, "standalone Basic payload must be redacted from error.message");
+  for (const secret of ["dXNlcjpwYXNz", "b3R0ZXJfdG9rZW4", "ZGlnZXN0X3NlY3JldA", "dG9rZW5fc2VjcmV0", "dXNlcjpzZWNyZXQ=", "c2VjcmV0X3Rva2Vu"]) {
+    assert.equal(redactedDirect.includes(secret), false, `payload ${secret} must be redacted by redactAndTruncateDiagnostic: ${redactedDirect}`);
+    assert.equal(err.message.includes(secret), false, `payload ${secret} must be redacted from error.message: ${err.message}`);
+  }
+  assert.ok(redactedDirect.includes("Authorization: [REDACTED] Bearer [REDACTED] Digest [REDACTED] Token [REDACTED]"), redactedDirect);
+  assert.ok(redactedDirect.includes("Basic [REDACTED]"), redactedDirect);
+  assert.equal(redactAndTruncateDiagnostic(redactedDirect), redactedDirect, "redaction must be idempotent");
   assert.equal(h.db.prepare("SELECT COUNT(*) AS n FROM mv_eval_qc").get()!.n, 0);
   assert.equal((await h.get()).stage, "waiting");
 });

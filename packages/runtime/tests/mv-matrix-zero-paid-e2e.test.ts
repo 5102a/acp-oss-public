@@ -2247,6 +2247,14 @@ test("P1-2: mv-eval CLI exit 1 closes variant and batch cleanly, preserves rende
   assert.ok(redactedDirect.includes("Authorization: [REDACTED]"));
   assert.ok(redactedDirect.includes("Basic [REDACTED]"));
 
+  const combinedSecrets = ["dXNlcjpwYXNz", "b3R0ZXJfdG9rZW4", "ZGlnZXN0X3NlY3JldA", "dG9rZW5fc2VjcmV0"];
+  const combinedLine = "Authorization: Basic dXNlcjpwYXNz Bearer b3R0ZXJfdG9rZW4 Digest ZGlnZXN0X3NlY3JldA Token dG9rZW5fc2VjcmV0";
+  const redactedCombined = redactAndTruncateDiagnostic(combinedLine);
+  for (const secret of combinedSecrets) {
+    assert.equal(redactedCombined.includes(secret), false, `combined payload leaked in redactAndTruncateDiagnostic: ${secret}: ${redactedCombined}`);
+  }
+  assert.equal(redactedCombined, "Authorization: [REDACTED] Bearer [REDACTED] Digest [REDACTED] Token [REDACTED]", redactedCombined);
+
   const env = makeTempEnv(t);
   await withZeroPaidMode(async () => {
     const synth = await synthesizeLocalMasterWav({ workspaceDir: env.workspaceDir, outRelpath: "inputs/p12.wav", durationSec: 2, frequencyHz: 440 });
@@ -2262,7 +2270,8 @@ test("P1-2: mv-eval CLI exit 1 closes variant and batch cleanly, preserves rende
     });
 
     const leakedStderr =
-      "ContractError: accent near endpoint Authorization: Basic dXNlcjpzZWNyZXQ= Basic c2VjcmV0X3Rva2Vu Authorization: Bearer topsecretvalue api_key=sk-1234567890abcdef "
+      "ContractError: accent near endpoint " + combinedLine + " "
+      + "Authorization: Basic dXNlcjpzZWNyZXQ= Basic c2VjcmV0X3Rva2Vu Authorization: Bearer topsecretvalue api_key=sk-1234567890abcdef "
       + "x".repeat(600);
     const adapter = new AvsOfflineAdapter({ store: env.store, executor: makeOfflineAvsExecutor({ durationMs: 2000 }) });
     const failingOfflineMv = new OfflineMv(
@@ -2294,12 +2303,15 @@ test("P1-2: mv-eval CLI exit 1 closes variant and batch cleanly, preserves rende
       .get(v.variant_id) as { history_json: string; stop_reason: string };
     const diag = v.history.at(-1)?.eval_error ?? "";
     assert.ok(diag.includes("accent near endpoint"));
-    for (const secret of ["dXNlcjpzZWNyZXQ=", "c2VjcmV0X3Rva2Vu", "topsecretvalue", "sk-1234567890abcdef"]) {
+    for (const secret of ["dXNlcjpzZWNyZXQ=", "c2VjcmV0X3Rva2Vu", "topsecretvalue", "sk-1234567890abcdef", ...combinedSecrets]) {
       assert.equal(diag.includes(secret), false, `secret leaked in error.message/diag: ${secret}`);
       assert.equal(persistedRow.history_json.includes(secret), false, `secret leaked in history_json: ${secret}`);
       assert.equal(persistedRow.stop_reason.includes(secret), false, `secret leaked in stop_reason: ${secret}`);
     }
     assert.ok(diag.length <= 420, "stderr diagnostic must be truncated");
+    assert.ok(diag.includes("Digest [REDACTED] Token [REDACTED]"), `combined scheme payloads must be redacted in diag: ${diag}`);
+    assert.ok(persistedRow.stop_reason.includes("Bearer [REDACTED] Digest [REDACTED] Token [REDACTED]"), `combined scheme payloads must be redacted in stop_reason: ${persistedRow.stop_reason}`);
+    assert.ok(JSON.stringify(res).includes("Bearer [REDACTED] Digest [REDACTED] Token [REDACTED]"), "in-memory variant result must carry redacted combined payloads");
   });
 });
 
