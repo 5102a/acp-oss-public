@@ -668,7 +668,7 @@ function makeTempEnv(t: TestContext) {
   const project = runtime.createProject(CreateProjectInput.parse({ name: "MV Matrix Zero Paid Test" }));
   t.after(() => {
     try { store.close(); } catch { /* ignore */ }
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 3 });
   });
   return {
     root,
@@ -2133,6 +2133,9 @@ test("P1-1: two independent MvMatrixService instances sharing the same SQLite DB
     return "setTimeout(() => {}, 60)";
   });
 
+  // Windows cannot remove the SQLite files while the second connection is open.
+  // Close it before makeTempEnv's earlier after-hook removes the fixture.
+  let store2: ReturnType<typeof openVersionedStore> | undefined;
   await withZeroPaidMode(async () => {
     const synth = await synthesizeLocalMasterWav({ workspaceDir: env.workspaceDir, outRelpath: "inputs/p11.wav", durationSec: 30, frequencyHz: 440 });
     writeFileSync(join(env.workspaceDir, "inputs/p11.lrc"), "[00:01.00]跨实例并发压测\n[00:10.00]统一双槽位\n[00:20.00]全片扫描入槽\n", "utf8");
@@ -2181,9 +2184,8 @@ test("P1-1: two independent MvMatrixService instances sharing the same SQLite DB
       },
     );
 
-    const store2 = openVersionedStore(env.dbPath);
+    store2 = openVersionedStore(env.dbPath);
     const runtime2 = new RuntimeService(store2, [], join(env.dataDir, "materials"));
-    t.after(() => { try { store2.close(); } catch { /* ignore */ } });
 
     const service1 = new MvMatrixService({ runtime: env.runtime, workspaceDir: env.workspaceDir, dataDir: env.dataDir, adapter, offlineMv, verifyMedia: true });
     const service2 = new MvMatrixService({ runtime: runtime2, workspaceDir: env.workspaceDir, dataDir: env.dataDir, adapter, offlineMv, verifyMedia: true });
@@ -2245,7 +2247,7 @@ test("P1-1: two independent MvMatrixService instances sharing the same SQLite DB
     assert.ok(counts.scan >= 4, `expected >=4 full-video decode scans, got ${counts.scan}`);
     assert.equal(counts.eval, 4, "expected 4 mv-eval invocations");
     assert.ok(peakCombined <= 2, `combined render+scan+eval peak exceeded 2: ${peakCombined}`);
-  });
+  }).finally(() => store2?.close());
 });
 
 test("P1-2: mv-eval CLI exit 1 closes variant and batch cleanly, preserves rendered artifact lineage, and persists redacted truncated stderr diagnostic (incl. Basic/Digest/Token)", async t => {
