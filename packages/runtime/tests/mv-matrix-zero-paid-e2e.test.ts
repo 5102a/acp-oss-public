@@ -870,10 +870,31 @@ test("A06 supplies one bounded screen-space sampling crop per shot for horizonta
         const [l, top, r, b] = box;
         assert.ok(box.every(Number.isInteger) && l! >= 0 && l! < r! && r! <= width && top! >= 0 && top! < b! && b! <= height);
       }
-      if (preset === "B4_illustrated_story") {
-        assert.deepEqual(crop.target, aspect === "16:9" ? [240, 120, 1680, 960] : [135, 213, 945, 1707]);
-      }
+      const portrait = aspect === "9:16";
+      const [x, y]: [number, number] = preset === "B4_illustrated_story" ? (portrait ? [270, 960] : [557, 486])
+        : preset === "B2_dynamic_lyrics" ? (portrait ? [216, 806] : [384, 454])
+        : portrait ? [540, 835] : [960, 470];
+      const dy = portrait ? 221 : 124;
+      assert.deepEqual(crop.target, [x - 216, y - dy, x + 216, y + dy]);
+      assert.deepEqual(crop.actual, crop.target);
     }
+  }
+});
+
+test("A06 follows the B4 plate sequence and returns to the same subject on reuse", () => {
+  for (const aspect of ["16:9", "9:16"] as const) {
+    const { plan, input } = matrixFixture("B4_illustrated_story", aspect);
+    const expected = aspect === "16:9"
+      ? [[341, 362, 773, 610], [610, 254, 1042, 502], [744, 459, 1176, 707], [421, 141, 853, 389], [103, 492, 535, 740]]
+      : [[54, 739, 486, 1181], [43, 451, 475, 893], [108, 374, 540, 816]];
+    const story_plates = expected.map((_, i) => ({ ...plan.story_plates[0]!, asset_id: `plate_${i}`, relpath: `p${i}.png` }));
+    const { job } = buildMvMatrixVariantJob({ ...plan, story_plates });
+    const { framing_targets } = buildMvEvalBundleForVariant({ ...input, job });
+    assert.ok(framing_targets.length >= expected.length);
+    framing_targets.forEach(({ target, actual }, i) => {
+      assert.deepEqual(target, expected[i % expected.length]);
+      assert.deepEqual(actual, target);
+    });
   }
 });
 
@@ -3373,14 +3394,34 @@ test("P2-2: shared G07 normalization (-14.0 LUFS / <= -2.5 dBTP) counts all and 
   });
 });
 
-// Optional real AVS CLI integration test (strictly env-gated, zero hardcoded host paths).
+function assertStageSharpness(record: MvEvalRecordV1) {
+  const a06 = record.l1?.atoms.find(atom => atom.id === "A06");
+  assert.ok(typeof a06?.raw_value === "number" && a06.raw_value >= 0.068, `A06 raw: ${a06?.raw_value}`);
+  assert.ok(a06.normalized_0_100 != null && a06.normalized_0_100 >= 60, `A06 score: ${a06.normalized_0_100}`);
+}
+
+test("A06 requires both the raw sharpness floor and a normalized score of at least 60", () => {
+  const record = structuredClone(GOLDEN_RECORD);
+  const atom = record.l1!.atoms.find(a => a.id === "A06")!;
+  atom.raw_value = 0.068;
+  atom.normalized_0_100 = 60;
+  assertStageSharpness(record);
+  atom.raw_value = 0.06799;
+  assert.throws(() => assertStageSharpness(record), /A06 raw/);
+  atom.raw_value = 0.31;
+  atom.normalized_0_100 = 26.67;
+  assert.throws(() => assertStageSharpness(record), /A06 score/);
+});
+
+// Optional real AVS CLI integration test. ACP_MV_MATRIX_FIXTURES adds a licensed
+// 30s master.wav and five ordered boards (01.png ... 05.png) for the full B1–B4 run.
 test(
   "P3-1 optional real AVS CLI zero-mock dual-repo e2e (requires ACP_AVS_REPO_ROOT and ACP_AVS_PYTHON)",
   {
     skip: !(process.env.ACP_AVS_REPO_ROOT && process.env.ACP_AVS_PYTHON)
       ? "set ACP_AVS_REPO_ROOT and ACP_AVS_PYTHON to run real AVS CLI integration"
       : false,
-    timeout: 600_000,
+    timeout: 1_200_000,
   },
   async t => {
     const env = makeTempEnv(t);
@@ -3393,20 +3434,37 @@ test(
     const humanHeaders = { "x-acp-human-token": humanToken };
 
     await withZeroPaidMode(async () => {
-      const synth = await synthesizeLocalMasterWav({
-        workspaceDir: env.workspaceDir,
-        outRelpath: "inputs/real_avs_30s.wav",
-        durationSec: 30,
-        frequencyHz: 220,
-        secondaryFrequencyHz: 330,
-        normalizeLoudness: true,
-      });
+      const fixtures = process.env.ACP_MV_MATRIX_FIXTURES;
+      const audioRelpath = "inputs/real_avs_30s.wav";
+      let plates: MvMatrixStoryPlate[] | undefined;
+      if (fixtures) {
+        mkdirSync(join(env.workspaceDir, "inputs"), { recursive: true });
+        writeFileSync(join(env.workspaceDir, audioRelpath), readFileSync(join(fixtures, "master.wav")));
+        plates = ["01", "02", "03", "04", "05"].map(id => {
+          const bytes = readFileSync(join(fixtures, `${id}.png`));
+          const relpath = `inputs/board-${id}.png`;
+          writeFileSync(join(env.workspaceDir, relpath), bytes);
+          return { asset_id: `board_${id}`, relpath, sha256: sha256Hex(bytes), source: "local_licensed_image" };
+        });
+      } else {
+        await synthesizeLocalMasterWav({
+          workspaceDir: env.workspaceDir, outRelpath: audioRelpath, durationSec: 30,
+          frequencyHz: 220, secondaryFrequencyHz: 330, normalizeLoudness: true,
+        });
+      }
+      // Three-second cues give slow pans visible transitions throughout the
+      // 30s sync window. G02 still has to verify markers in the encoded video.
       const lrc = [
         "[00:01.00]零付费离线夜色渐明",
-        "[00:06.00]真实双仓逐帧核验节拍",
-        "[00:12.00]无字干净画面对比参考",
-        "[00:18.00]响度对齐十四分贝标准",
-        "[00:24.00]盲评审片揭盲终审闭环",
+        "[00:04.00]列车穿过雨中的长桥",
+        "[00:07.00]真实双仓逐帧核验节拍",
+        "[00:10.00]车窗映出街边的灯",
+        "[00:13.00]无字干净画面对比参考",
+        "[00:16.00]隧道出口渐渐明亮",
+        "[00:19.00]响度对齐十四分贝标准",
+        "[00:22.00]站台倒影落在水面",
+        "[00:25.00]盲评审片揭盲终审闭环",
+        "[00:28.00]窗边的灯还亮着",
       ].join("\n") + "\n";
       writeFileSync(join(env.workspaceDir, "inputs/real_avs_30s.lrc"), lrc, "utf8");
 
@@ -3414,12 +3472,12 @@ test(
         runtime: env.runtime,
         projectId: env.project.project_id,
         workspaceDir: env.workspaceDir,
-        audioRelpath: synth.relpath,
+        audioRelpath,
         idempotencyKey: "import:real-avs:30s",
         lyrics: { format: "lrc", relpath: "inputs/real_avs_30s.lrc" },
         title: "Real AVS Zero-Mock 30s",
-        license: "original-self-owned",
-        engine: "local_synthesized_master",
+        license: fixtures ? "licensed_local" : "original-self-owned",
+        engine: fixtures ? "local_licensed_master" : "local_synthesized_master",
       });
 
       const songs = new SongService(env.runtime);
@@ -3467,12 +3525,17 @@ test(
         projectId: env.project.project_id,
         songId: reg.song.song_id,
         versionId: reg.version.version_id,
-        sourceAudioRelpath: synth.relpath,
+        sourceAudioRelpath: audioRelpath,
         lyricsRelpath: "inputs/real_avs_30s.lrc",
         fps: 30,
         runEval: true,
         syntheticEval: false,
-        variants: [
+        variants: plates ? [
+          { preset_id: "B1_spectrum_rhythm" },
+          { preset_id: "B2_dynamic_lyrics" },
+          { preset_id: "B3_geometric_atmos" },
+          { preset_id: "B4_illustrated_story", story_plates: plates },
+        ] : [
           { preset_id: "B1_spectrum_rhythm", delivery_aspect: "16:9", track_palette_id: "track_01_city_night" },
           { preset_id: "B2_dynamic_lyrics", delivery_aspect: "16:9", track_palette_id: "track_02_warm_folk" },
           { preset_id: "B3_geometric_atmos", delivery_aspect: "16:9", track_palette_id: "track_03_midnight_bounce" },
@@ -3480,7 +3543,26 @@ test(
       });
 
       const passed = matrixRes.variants.filter(v => v.status === "passed");
-      assert.ok(passed.length >= 2, `expected >=2 real AVS exit-0 pass variants, got ${passed.length}: ${JSON.stringify(matrixRes.variants.map(v => ({ key: v.variant_key, status: v.status, l0: v.eval_l0_result, stop: v.stop_reason })))}`);
+      assert.equal(passed.length, plates ? 4 : 3, JSON.stringify(matrixRes.variants.map(v => ({
+        key: v.variant_key, status: v.status, l0: v.eval_l0_result, stop: v.stop_reason,
+      }))));
+      const row = env.store.db.prepare("SELECT state FROM mv_eval_batches WHERE batch_id=?").get(matrixRes.blind_batch_id);
+      const { samples } = JSON.parse(String(row!.state)) as Session;
+      for (const variant of passed) {
+        const sample = samples.find(s => s.bundle.task.sample_id === variant.eval_sample_id);
+        assert.ok(sample?.record && !sample.bundle.synthetic, variant.variant_key);
+        const { record, bundle } = sample;
+        assert.equal(record.record_id, variant.eval_record_id);
+        const gates = record.l0.checks.map(c => `${c.id}=${c.result}`).sort();
+        const a09 = record.l1?.atoms.find(a => a.id === "A09");
+        t.diagnostic(JSON.stringify({ direction: variant.direction_id, batch: bundle.task.batch_id,
+          record: record.record_id, attempt: bundle.task.attempt, video: bundle.video_sha256,
+          boxes: bundle.framing_targets.map(c => c.target), gates,
+          metrics: record.l1?.atoms.filter(a => a.id === "A06" || a.id === "A09") }));
+        assert.deepEqual(gates, Array.from({ length: 9 }, (_, i) => `G0${i}=pass`));
+        assertStageSharpness(record);
+        assert.ok(typeof a09?.raw_value === "number" && a09.raw_value >= 4.5, `A09 raw: ${a09?.raw_value}`);
+      }
 
       const app = Fastify();
       app.setErrorHandler((err, _req, reply) => {

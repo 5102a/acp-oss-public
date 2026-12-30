@@ -399,10 +399,37 @@ function projectBox([l, t, r, b]: PixelBox, { width, height }: Canvas): PixelBox
   return [x, y, Math.max(x + 1, Math.round(r * width / 1920)), Math.max(y + 1, Math.round(b * height / 1080))];
 }
 
-function stageBox(source: string, canvas: Canvas): PixelBox {
-  if (source === "typo.lyric_focus") return projectBox([240, 360, 1680, 720], canvas);
-  if (source === "rhythm.pulse_rings") return projectBox([480, 120, 1440, 960], canvas);
-  return projectBox([240, 120, 1680, 960], canvas);
+// AVS mv-visual-validation.md: storyboard subject centers in display order.
+// Reusing a plate keeps its composition even when the camera motion changes.
+const storyFocus = {
+  landscape: [[0.29, 0.45], [0.43, 0.35], [0.50, 0.54], [0.332, 0.245], [0.166, 0.57]],
+  portrait: [[0.25, 0.50], [0.24, 0.35], [0.30, 0.31]],
+} as const;
+
+function stageBox(source: string, canvas: Canvas, plateIndex: number): PixelBox {
+  const { width, height } = canvas;
+  const portrait = height > width;
+  let center: readonly [number, number];
+  switch (source) {
+    case "rhythm.pulse_rings":
+    case "rhythm.spectrum_bars":
+    case "rhythm.geometric_tunnel":
+      center = [0.5, 0.435]; // Stage horizon and tunnel convergence above the lyrics.
+      break;
+    case "typo.lyric_focus":
+      center = [0.2, 0.42]; // Record label, clear of the changing center text.
+      break;
+    case "plate.ken_burns_image":
+      center = (portrait ? storyFocus.portrait : storyFocus.landscape)[plateIndex] ?? [0.5, 0.5];
+      break;
+    default:
+      return projectBox([240, 120, 1680, 960], canvas);
+  }
+  // 432 × 248 at 1920 × 1080, 432 × 442 at 1080 × 1920.
+  const x = Math.round(center[0] * width), y = Math.round(center[1] * height);
+  const dx = Math.max(1, Math.round(width * (portrait ? 0.2 : 0.1125)));
+  const dy = Math.max(1, Math.round(height * 0.115));
+  return [Math.max(0, x - dx), Math.max(0, y - dy), Math.min(width, x + dx), Math.min(height, y + dy)];
 }
 
 function protectedBoxForLyricPosition(position?: string): PixelBox {
@@ -1177,6 +1204,7 @@ export function buildMvEvalBundleForVariant(input: {
     },
   ];
 
+  const plateIds = input.job.assets.filter(asset => asset.kind === "image").map(asset => asset.asset_id);
   const draft = {
     schema_version: "mv_eval_bundle.v1" as const,
     synthetic: effectiveSynthetic,
@@ -1223,10 +1251,12 @@ export function buildMvEvalBundleForVariant(input: {
     rendered_events: renderedEvents,
     sync_anchors: syncAnchors,
     shots: shots.map(({ start_frame: _sf, end_frame: _ef, ...rest }) => rest),
-    framing_targets: shots.map(shot => {
+    framing_targets: shots.map((shot, i) => {
       // This is a fixed screen-space sampling region, not a tracked subject.
       // The render fills the active canvas, so the crop needs no further transform.
-      const target = stageBox(shot.source, canvas);
+      const rendered = input.job.shots[i];
+      const plateId = rendered?.kind === "template" ? rendered.params.plate_asset_id : null;
+      const target = stageBox(shot.source, canvas, plateId ? plateIds.indexOf(plateId) : -1);
       return {
         id: `stage-${shot.id}`, start_ms: shot.start_ms, end_ms: shot.end_ms,
         target, actual: [...target], confirmed_absent: false,
