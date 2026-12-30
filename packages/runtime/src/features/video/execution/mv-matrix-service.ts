@@ -1,18 +1,23 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { posix } from "node:path";
 import {
   AvsFps,
+  AvsLyricsLayoutsV1,
   AvsSafeId,
   MV_FAILURES,
   MV_MATRIX_DEFAULT_PRESETS,
+  MV_MATRIX_MIN_CONTRAST,
   MV_MATRIX_PRESETS,
   MvEvalBundleV1,
   MvMatrixDeliveryAspect,
   MvMatrixPresetId,
+  MvMatrixStoryPlates,
   PlatformError,
   SEEDANCE_MODEL,
   buildMvMatrixVariantJob,
+  mvMatrixLyricContrast,
   planMvMatrixReworkAdjustment,
   resolveHybridCompositeClipShotIds,
   resolveMvMatrixDeliverySpec,
@@ -22,21 +27,24 @@ import {
   type MvEvalRecordV1,
   type MvMatrixDeliverySpec,
   type MvMatrixReworkAdjustment,
+  type MvMatrixStoryPlate,
   type MvMatrixTrackPaletteId,
+  type RenderQaAnomaliesV1,
   type RenderReworkShotItemV1,
   type SeedanceClip,
 } from "@acp/contract";
 import type { RuntimeService } from "../../../store.ts";
 import { buildOfflineSubprocessEnv, withZeroPaidMode } from "../../../execution/zero-paid-guard.ts";
 import { SongService } from "../../../music/song-service.ts";
+import { probeImageDimensions } from "../../../media/image-dimensions.ts";
 import { MvLedger } from "../../mv-eval/ledger.ts";
 import { OfflineMv, redactAndTruncateDiagnostic } from "../../mv-eval/offline.ts";
-import { canonical, checkBundle, computeMvEvalManifestSha256 } from "../../mv-eval/validation.ts";
+import { canonical, checkBundle, computeMvEvalManifestSha256, parseExchange, requireMv } from "../../mv-eval/validation.ts";
 import type { Session } from "../../mv-eval/session.ts";
 import { createRgbFrameReader } from "../media/mv-verify.ts";
 import { MV_PROPOSAL_EVENT } from "../services/mv-proposal-service.ts";
 import { AvsOfflineAdapter } from "./avs-offline-adapter.ts";
-import { ingestAvsReceipt, type IngestAvsReceiptResult } from "./avs-receipt-ingest.ts";
+import { detectImageMagicMime, expectedImageMimeFromExt, ingestAvsReceipt, type IngestAvsReceiptResult } from "./avs-receipt-ingest.ts";
 import { assertSafeAvsWorkspaceRoot, hasLocalMp4Video, resolveInsideAvsWorkspace, sha256Hex } from "./avs-workspace.ts";
 import { loadVersionMatrixBatch, normalizeLocalAudioLoudness } from "./mv-matrix-audio-bridge.ts";
 import {
@@ -63,6 +71,8 @@ export interface MvMatrixVariantPlanInput {
   hybrid_clip_shot_ids?: readonly string[];
   /** Verified local licensed video clips bound directly into C1 (zero testsrc2 mock). */
   licensed_clips?: readonly SeedanceClip[];
+  /** Ordered workspace-relative licensed images. Required only for B4. */
+  story_plates?: readonly MvMatrixStoryPlate[];
   /** Explicitly opt in to offline Seedance mock clips when no licensed_clips are supplied (default: false). */
   allow_synthetic_mock_clips?: boolean;
   lyrics_overlay_mode?: AvsLyricOverlayMode;
@@ -87,6 +97,7 @@ export interface MvMatrixRevisionHistoryEntry {
   eval_l0_result: "pass" | "fail" | "pending" | null;
   eval_l0_action: "none" | "hold" | "rework" | "whole_fail" | null;
   eval_error?: string | null;
+  a09_contrast?: number | null;
   loudness_normalized?: {
     target_lufs: number;
     target_true_peak_dbtp: number;
@@ -235,6 +246,28 @@ export interface MvMatrixServiceOptions {
   verifyMedia?: boolean;
 }
 
+function invalidStoryPlate(): PlatformError {
+  return new PlatformError("VALIDATION_FAILED", "B4_illustrated_story 的 story_plates 缺失、来源不合法或图片校验失败",
+    "提供工作区内已授权的 PNG/JPEG/WebP、唯一 asset_id、相对路径、真实 SHA-256 和 local_licensed_image 来源。", 422);
+}
+
+function readStoryPlate(root: string, plate: MvMatrixStoryPlate): Buffer {
+  try {
+    const path = resolveInsideAvsWorkspace(root, plate.relpath, "story_plates");
+    const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      if (!fstatSync(fd).isFile()) throw invalidStoryPlate();
+      const bytes = readFileSync(fd);
+      if (sha256Hex(bytes) !== plate.sha256) throw invalidStoryPlate();
+      return bytes;
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    throw invalidStoryPlate();
+  }
+}
+
 function sanitizeSafeToken(raw: string, maxLen: number): string {
   const cleaned = raw.replace(/[^A-Za-z0-9._-]/g, "_").replace(/^[^A-Za-z0-9]+/, "");
   const base = cleaned || "x";
@@ -356,7 +389,50 @@ function reducedRational(num: number, den: number): string {
   return `${n / g}/${d / g}`;
 }
 
-function protectedBoxForLyricPosition(position?: string): [number, number, number, number] {
+type PixelBox = [number, number, number, number];
+type Canvas = { width: number; height: number };
+
+// Matrix design coordinates are in 1920 × 1080 units. Export half-open pixel boxes.
+function projectBox([l, t, r, b]: PixelBox, { width, height }: Canvas): PixelBox {
+  const x = Math.min(width - 1, Math.round(l * width / 1920));
+  const y = Math.min(height - 1, Math.round(t * height / 1080));
+  return [x, y, Math.max(x + 1, Math.round(r * width / 1920)), Math.max(y + 1, Math.round(b * height / 1080))];
+}
+
+// AVS mv-visual-validation.md: storyboard subject centers in display order.
+// Reusing a plate keeps its composition even when the camera motion changes.
+const storyFocus = {
+  landscape: [[0.29, 0.45], [0.43, 0.35], [0.50, 0.54], [0.332, 0.245], [0.166, 0.57]],
+  portrait: [[0.25, 0.50], [0.24, 0.35], [0.30, 0.31]],
+} as const;
+
+function stageBox(source: string, canvas: Canvas, plateIndex: number): PixelBox {
+  const { width, height } = canvas;
+  const portrait = height > width;
+  let center: readonly [number, number];
+  switch (source) {
+    case "rhythm.pulse_rings":
+    case "rhythm.spectrum_bars":
+    case "rhythm.geometric_tunnel":
+      center = [0.5, 0.435]; // Stage horizon and tunnel convergence above the lyrics.
+      break;
+    case "typo.lyric_focus":
+      center = [0.2, 0.42]; // Record label, clear of the changing center text.
+      break;
+    case "plate.ken_burns_image":
+      center = (portrait ? storyFocus.portrait : storyFocus.landscape)[plateIndex] ?? [0.5, 0.5];
+      break;
+    default:
+      return projectBox([240, 120, 1680, 960], canvas);
+  }
+  // 432 × 248 at 1920 × 1080, 432 × 442 at 1080 × 1920.
+  const x = Math.round(center[0] * width), y = Math.round(center[1] * height);
+  const dx = Math.max(1, Math.round(width * (portrait ? 0.2 : 0.1125)));
+  const dy = Math.max(1, Math.round(height * 0.115));
+  return [Math.max(0, x - dx), Math.max(0, y - dy), Math.min(width, x + dx), Math.min(height, y + dy)];
+}
+
+function protectedBoxForLyricPosition(position?: string): PixelBox {
   if (position === "middle_center") return [640, 120, 1280, 360];
   if (position === "top_center") return [640, 360, 1280, 740];
   return [640, 180, 1280, 560];
@@ -403,6 +479,7 @@ function deriveSharedCohortBeatsAndLyrics(timeline: MusicTimelineV1, fps: AvsFps
 function defaultSafeLyricLayoutsForLines(
   lyricLines: ReturnType<typeof deriveSharedCohortBeatsAndLyrics>["lyricLines"],
   fps: AvsFps,
+  canvas: Canvas,
   position?: string,
 ) {
   const layouts: NonNullable<MvEvalBundleV1["lyrics"]["layouts"]> = [];
@@ -418,8 +495,9 @@ function defaultSafeLyricLayoutsForLines(
     for (let g = 0; g < count; g++) {
       const gx0 = leftX + Math.floor((totalW * g) / count);
       const gx1 = Math.max(gx0 + 2, leftX + Math.floor((totalW * (g + 1)) / count) - 1);
-      glyphs.push([gx0, topY, gx1, bottomY]);
+      glyphs.push(projectBox([gx0, topY, gx1, bottomY], canvas));
     }
+    const baseline = [glyphs[0]![0], glyphs[0]![3]];
     layouts.push({
       line_id: line.id,
       start_frame: startFrame,
@@ -429,11 +507,67 @@ function defaultSafeLyricLayoutsForLines(
       alpha: 1.0,
       plate: null,
       plate_alpha: 0,
-      baseline: [leftX, bottomY],
-      planned_baseline: [leftX, bottomY],
+      baseline,
+      planned_baseline: baseline,
     });
   }
   return layouts;
+}
+
+type LyricsLayouts = NonNullable<MvEvalBundleV1["lyrics"]["layouts"]>;
+type ReceiptLocation = { workspaceDir: string; receiptRelpath: string };
+
+function readAvsLyricsLayouts(
+  { workspaceDir, receiptRelpath }: ReceiptLocation,
+  job: HybridRenderJobV1,
+  timeline: MusicTimelineV1,
+  lyricLines: MvEvalBundleV1["lyrics"]["lines"],
+): LyricsLayouts | undefined {
+  // Validate the original path before dirname/join can normalize a traversal.
+  resolveInsideAvsWorkspace(workspaceDir, receiptRelpath, "receipt");
+  const file = posix.join(posix.dirname(receiptRelpath), "lyrics_layouts.v1.json");
+  const path = resolveInsideAvsWorkspace(workspaceDir, file, "lyrics_layouts");
+  let fd: number;
+  try {
+    fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw new PlatformError("VALIDATION_FAILED", "无法读取 lyrics_layouts.v1.json", "检查本轮渲染回执目录。", 422);
+  }
+  try {
+    const stat = fstatSync(fd);
+    requireMv(stat.isFile() && stat.nlink === 1 && stat.size <= 2 * 1024 * 1024, "lyrics_layouts file");
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(fd));
+    const result = AvsLyricsLayoutsV1.safeParse(parseExchange(text));
+    requireMv(result.success, "lyrics_layouts.v1.json");
+    const { width, height, fps, lines } = result.data;
+    requireMv(width === job.output_spec.width && height === job.output_spec.height &&
+      fps === job.output_spec.fps && fps === timeline.timing.fps, "lyrics_layouts canvas");
+    requireMv(lines.length === lyricLines.length && new Set(lines.map(l => l.line_id)).size === lines.length,
+      "lyrics_layouts coverage");
+    // Match repeated text by its presentation window, not the JSON array order.
+    // AVS may use the timeline ID while the evaluation cohort uses line-N.
+    lines.sort((a, b) => a.start_ms - b.start_ms);
+    const frame = (ms: number) => Math.ceil(ms * fps / 1000);
+    return lyricLines.map((line, i) => {
+      const row = lines[i]!;
+      const start = frame(row.start_ms), end = frame(row.end_ms);
+      requireMv((row.line_id === timeline.lyrics.lines[i]!.id || row.line_id === line.id) &&
+        row.text.trim() === line.text && start === frame(line.start_ms) && end === frame(line.end_ms) &&
+        start < end && end <= timeline.timing.total_frames && row.end_ms <= timeline.audio.duration_ms &&
+        (i === 0 || lines[i - 1]!.end_ms <= row.start_ms), "lyrics_layouts line");
+      const baseline = [Math.min(...row.glyphs.map(g => g[0])), Math.max(...row.glyphs.map(g => g[3]))];
+      return {
+        line_id: line.id, text: line.text, start_frame: start, end_frame: end,
+        glyphs: row.glyphs, plate: row.plate, alpha: 1, plate_alpha: 1, baseline, planned_baseline: baseline,
+      };
+    });
+  } catch (err) {
+    if (err instanceof PlatformError) throw err;
+    throw new PlatformError("VALIDATION_FAILED", "无效的 lyrics_layouts.v1.json", "重新导出该版本的歌词墨迹框。", 422);
+  } finally {
+    closeSync(fd);
+  }
 }
 
 function readSelectedRgbFrames(
@@ -563,78 +697,62 @@ function findStrongestChangeMarkerBox(
   return null;
 }
 
-function measureDiffInkBox(finalFrame: Buffer, cleanFrame: Buffer): [number, number, number, number] | null {
-  const width = 1920;
-  const height = 1080;
-  // Isolate the real lyric backdrop pill + text ink band by filtering out sparse H.264 DCT ringing
-  // between the independently encoded `clean_mv` and `final_mv` streams.
-  const threshold = 24;
-  const rowCounts = new Int32Array(height);
+// Legacy renders without a sidecar. Only pixels that became bright can be
+// foreground ink. Darkening caused by the plate, shadow or outline is excluded.
+export function measureDiffInkBoxes(
+  finalFrame: Buffer, cleanFrame: Buffer, { width, height }: Canvas, count: number,
+): PixelBox[] | null {
+  if (count < 1 || finalFrame.length !== width * height * 3 || cleanFrame.length !== finalFrame.length) return null;
+  const mask = new Uint8Array(width * height);
+  const rows = new Int32Array(height);
   for (let y = 0; y < height; y++) {
-    const rowOff = y * width * 3;
-    let count = 0;
+    let hits = 0;
     for (let x = 0; x < width; x++) {
-      const p = rowOff + x * 3;
-      const diff = Math.max(
-        Math.abs(finalFrame[p]! - cleanFrame[p]!),
-        Math.abs(finalFrame[p + 1]! - cleanFrame[p + 1]!),
-        Math.abs(finalFrame[p + 2]! - cleanFrame[p + 2]!),
-      );
-      if (diff > threshold) count += 1;
+      const i = y * width + x, p = i * 3;
+      const r = finalFrame[p]!, g = finalFrame[p + 1]!, b = finalFrame[p + 2]!;
+      if (Math.min(r, g, b) < 160) continue;
+      const gain = (r - cleanFrame[p]!) + 2 * (g - cleanFrame[p + 1]!) + (b - cleanFrame[p + 2]!);
+      if (gain > 4 * 24) {
+        mask[i] = 1;
+        hits++;
+      }
     }
-    rowCounts[y] = count;
+    rows[y] = hits;
   }
 
-  // Pick the largest contiguous vertical band of rows with >= 20 strongly differing pixels.
-  let bestY0 = -1, bestY1 = -1, bestMass = 0;
-  let curY0 = -1, curMass = 0;
-  for (let y = 0; y < height; y++) {
-    if (rowCounts[y]! >= 20) {
-      if (curY0 < 0) {
-        curY0 = y;
-        curMass = rowCounts[y]!;
-      } else {
-        curMass += rowCounts[y]!;
-      }
-    } else if (curY0 >= 0) {
-      if (curMass > bestMass) {
-        bestMass = curMass;
-        bestY0 = curY0;
-        bestY1 = y;
-      }
-      curY0 = -1;
-      curMass = 0;
-    }
+  // Select the strongest row band, then trim each glyph independently. A
+  // single ringing pixel cannot expand either the band or a glyph column.
+  let top = 0, bottom = 0, mass = 0;
+  for (let y = 0; y < height;) {
+    if (rows[y]! < 2) { y++; continue; }
+    const start = y;
+    let hits = 0;
+    while (y < height && rows[y]! >= 2) hits += rows[y++]!;
+    if (y - start >= 2 && hits > mass) { top = start; bottom = y; mass = hits; }
   }
-  if (curY0 >= 0 && curMass > bestMass) {
-    bestY0 = curY0;
-    bestY1 = height;
-  }
-  if (bestY0 < 0 || bestY1 - bestY0 < 12) return null;
-
-  // Within the detected lyric row band, find horizontal extent ignoring isolated specks (< 2 pixels in column).
-  const colCounts = new Int32Array(width);
-  for (let y = bestY0; y < bestY1; y++) {
-    const rowOff = y * width * 3;
-    for (let x = 0; x < width; x++) {
-      const p = rowOff + x * 3;
-      const diff = Math.max(
-        Math.abs(finalFrame[p]! - cleanFrame[p]!),
-        Math.abs(finalFrame[p + 1]! - cleanFrame[p + 1]!),
-        Math.abs(finalFrame[p + 2]! - cleanFrame[p + 2]!),
-      );
-      if (diff > threshold) colCounts[x] = (colCounts[x] ?? 0) + 1;
-    }
-  }
-  let minX = -1, maxX = -1;
+  if (mass < 8) return null;
+  const columns: PixelBox[] = [];
   for (let x = 0; x < width; x++) {
-    if (colCounts[x]! >= 2) {
-      if (minX < 0) minX = x;
-      maxX = x;
+    let first = bottom, last = -1;
+    for (let y = top; y < bottom; y++) {
+      if (mask[y * width + x]) { first = Math.min(first, y); last = y; }
+    }
+    if (last > first) columns.push([x, first, x + 1, last + 1]);
+  }
+  if (columns.length < count) return null;
+  const left = columns[0]![0], span = columns.at(-1)![2] - left;
+  const glyphs: PixelBox[] = [];
+  for (const [x, y, right, end] of columns) {
+    const cell = Math.floor((x - left) * count / span);
+    const box = glyphs[cell];
+    if (!box) glyphs[cell] = [x, y, right, end];
+    else {
+      box[1] = Math.min(box[1], y);
+      box[2] = right;
+      box[3] = Math.max(box[3], end);
     }
   }
-  if (minX < 0 || maxX <= minX) return null;
-  return [minX, bestY0, Math.min(width, maxX + 1), Math.min(height, bestY1)];
+  return glyphs.filter(Boolean);
 }
 
 async function scanFinalVideoFramesForEvidence(input: {
@@ -715,8 +833,8 @@ async function scanFinalVideoFramesForEvidence(input: {
 }
 
 /**
- * Extracts real sync anchor transition markers and real lyric ink layout geometry from rendered
- * `final.mp4` and `clean.mp4` (read-only, zero mutation of rendered MP4 bytes).
+ * Read the render's own layout first. Decode the clean stream only for legacy
+ * renders without a sidecar. Sync markers always come from the final stream.
  */
 async function extractRealMvEvalVisualEvidence(input: {
   finalAbsPath: string;
@@ -724,17 +842,21 @@ async function extractRealMvEvalVisualEvidence(input: {
   fps: AvsFps;
   durationMs: number;
   timeline: MusicTimelineV1;
-  lyricPosition?: string;
+  receipt: ReceiptLocation;
+  job: HybridRenderJobV1;
   env?: NodeJS.ProcessEnv;
 }): Promise<{
   syncAnchors?: MvEvalBundleV1["sync_anchors"];
-  lyricsLayouts?: NonNullable<MvEvalBundleV1["lyrics"]["layouts"]>;
+  lyricsLayouts?: LyricsLayouts;
 }> {
+  const { lyricLines } = deriveSharedCohortBeatsAndLyrics(input.timeline, input.fps);
+  const overlay = input.job.lyrics_overlay;
+  const withLyrics = overlay && overlay.mode !== "none" && lyricLines.length > 0;
+  let lyricsLayouts = withLyrics ? readAvsLyricsLayouts(input.receipt, input.job, input.timeline, lyricLines) : undefined;
   if (input.durationMs !== 30000 || !existsSync(input.finalAbsPath)) {
-    return {};
+    return { lyricsLayouts };
   }
   const totalFrames = input.fps * 30;
-  const { lyricLines } = deriveSharedCohortBeatsAndLyrics(input.timeline, input.fps);
   const lineSpans = lyricLines.map(line => {
     const rawStart = Math.max(0, Math.ceil((line.read_start_ms * input.fps) / 1000));
     const rawEnd = Math.min(totalFrames, Math.max(rawStart + 1, Math.ceil((line.read_end_ms * input.fps) / 1000)));
@@ -756,7 +878,8 @@ async function extractRealMvEvalVisualEvidence(input: {
   }
   for (let f = 5; f <= totalFrames - 6; f += 5) checkFrames.add(f);
 
-  const canDiffLyrics = Boolean(input.cleanAbsPath && existsSync(input.cleanAbsPath) && input.cleanAbsPath !== input.finalAbsPath);
+  const canDiffLyrics = withLyrics && !lyricsLayouts && input.cleanAbsPath &&
+    existsSync(input.cleanAbsPath) && input.cleanAbsPath !== input.finalAbsPath;
   const captureFrames = new Set<number>();
   if (canDiffLyrics) {
     for (const s of lineSpans) captureFrames.add(s.midFrame);
@@ -823,87 +946,29 @@ async function extractRealMvEvalVisualEvidence(input: {
     });
   }
 
-  let lyricsLayouts: NonNullable<MvEvalBundleV1["lyrics"]["layouts"]> | undefined;
-  if (canDiffLyrics && lineSpans.length > 0) {
-    const layouts: NonNullable<MvEvalBundleV1["lyrics"]["layouts"]> = [];
-    let allMeasured = true;
+  if (canDiffLyrics) {
+    lyricsLayouts = [];
     for (const span of lineSpans) {
       const f = finalFrames.get(span.midFrame);
       const c = cleanFrames.get(span.midFrame);
-      const inkBox = f && c ? measureDiffInkBox(f, c) : null;
-      if (!inkBox) {
-        allMeasured = false;
-        continue;
-      }
-      const [lx0, ly0, lx1, ly1] = inkBox;
-      const count = Math.max(1, span.line.graphemes.length);
-      const glyphs: Array<[number, number, number, number]> = [];
-      const boxW = Math.max(count * 2, lx1 - lx0);
-      for (let g = 0; g < count; g++) {
-        const gx0 = lx0 + Math.floor((boxW * g) / count);
-        const gx1 = Math.max(gx0 + 2, lx0 + Math.floor((boxW * (g + 1)) / count) - 1);
-        glyphs.push([Math.min(gx0, 1918), ly0, Math.min(gx1, 1920), Math.max(ly0 + 2, ly1)]);
-      }
+      const glyphs = f && c ? measureDiffInkBoxes(f, c, input.job.output_spec, span.line.graphemes.length) : null;
+      if (!glyphs) continue;
+      const baseline = [glyphs[0]![0], Math.max(...glyphs.map(g => g[3]))];
       const dur = span.endFrame - span.startFrame;
-      const fadeFrames = Math.max(1, Math.min(6, Math.floor(dur / 4)));
-      if (dur > fadeFrames * 2 + 2) {
-        layouts.push({
-          line_id: span.line.id,
-          start_frame: span.startFrame,
-          end_frame: span.startFrame + fadeFrames,
-          text: span.line.text,
-          glyphs,
-          alpha: 0.65,
-          plate: null,
-          plate_alpha: 0,
-          baseline: [lx0, ly1],
-          planned_baseline: [lx0, ly1],
-        });
-        layouts.push({
-          line_id: span.line.id,
-          start_frame: span.startFrame + fadeFrames,
-          end_frame: span.endFrame - fadeFrames,
-          text: span.line.text,
-          glyphs,
-          alpha: 1.0,
-          plate: null,
-          plate_alpha: 0,
-          baseline: [lx0, ly1],
-          planned_baseline: [lx0, ly1],
-        });
-        layouts.push({
-          line_id: span.line.id,
-          start_frame: span.endFrame - fadeFrames,
-          end_frame: span.endFrame,
-          text: span.line.text,
-          glyphs,
-          alpha: 0.65,
-          plate: null,
-          plate_alpha: 0,
-          baseline: [lx0, ly1],
-          planned_baseline: [lx0, ly1],
-        });
+      const fade = Math.max(1, Math.min(6, Math.floor(dur / 4)));
+      const layout = (start_frame: number, end_frame: number, alpha: number) => ({
+        line_id: span.line.id, start_frame, end_frame, text: span.line.text, glyphs,
+        alpha, plate: null, plate_alpha: 0, baseline, planned_baseline: baseline,
+      });
+      if (dur > fade * 2 + 2) {
+        lyricsLayouts.push(
+          layout(span.startFrame, span.startFrame + fade, 0.65),
+          layout(span.startFrame + fade, span.endFrame - fade, 1),
+          layout(span.endFrame - fade, span.endFrame, 0.65),
+        );
       } else {
-        layouts.push({
-          line_id: span.line.id,
-          start_frame: span.startFrame,
-          end_frame: span.endFrame,
-          text: span.line.text,
-          glyphs,
-          alpha: 0.9,
-          plate: null,
-          plate_alpha: 0,
-          baseline: [lx0, ly1],
-          planned_baseline: [lx0, ly1],
-        });
+        lyricsLayouts.push(layout(span.startFrame, span.endFrame, 0.9));
       }
-    }
-    if (allMeasured && layouts.length > 0) {
-      lyricsLayouts = layouts;
-    } else if (layouts.length > 0) {
-      lyricsLayouts = layouts;
-    } else {
-      lyricsLayouts = defaultSafeLyricLayoutsForLines(lyricLines, input.fps, input.lyricPosition);
     }
   }
 
@@ -914,9 +979,8 @@ async function extractRealMvEvalVisualEvidence(input: {
 }
 
 /**
- * Builds a strict Draft 2020-12 + Zod + `checkBundle`-valid `mv_eval_bundle.v1` for a landscape
- * (`16:9`, 1920x1080) matrix variant revision. Portrait variants are explicitly rejected so they
- * cannot be submitted into landscape `MV30-SDR-v1` / `MV24-SDR-v1`.
+ * Build geometry for either render canvas. Only landscape revisions enter
+ * the MV30/MV24 ledger. Portrait delivery still runs portrait_receipt_qc.
  */
 export function buildMvEvalBundleForVariant(input: {
   batchId: string;
@@ -941,22 +1005,15 @@ export function buildMvEvalBundleForVariant(input: {
   cleanVideoSha256: string;
   clipSourceKind?: MvMatrixClipSourceKind | null;
   syncAnchors?: MvEvalBundleV1["sync_anchors"];
-  lyricsLayouts?: NonNullable<MvEvalBundleV1["lyrics"]["layouts"]>;
+  lyricsLayouts?: LyricsLayouts;
+  receipt?: ReceiptLocation;
   priorEfficiencyAttempts: readonly MvEvalRecordV1["efficiency"]["attempts"][number][];
   renderWallSec: number;
 }): MvEvalBundleV1 {
-  if (
-    input.job.output_spec.aspect_preset !== "16:9" ||
-    input.job.output_spec.width !== 1920 ||
-    input.job.output_spec.height !== 1080
-  ) {
-    throw new PlatformError(
-      "VALIDATION_FAILED",
-      `竖版画幅（${input.job.output_spec.aspect_preset} ${input.job.output_spec.width}x${input.job.output_spec.height}）禁止送入横版 MV30-SDR-v1 / MV24-SDR-v1 评测协议`,
-      "竖屏变体必须分流至 portrait_receipt_qc 独立验收通道。",
-      422,
-    );
-  }
+  const canvas = input.job.output_spec;
+  requireMv(Number.isSafeInteger(canvas.width) && canvas.width > 0 &&
+    Number.isSafeInteger(canvas.height) && canvas.height > 0 &&
+    input.fps === canvas.fps && input.fps === input.timeline.timing.fps, "matrix canvas");
 
   const effectiveSynthetic = input.synthetic || input.clipSourceKind === "synthetic_mock_clip";
   if (
@@ -1091,7 +1148,7 @@ export function buildMvEvalBundleForVariant(input: {
   }));
 
   const lyricPosition = !input.job.lyrics_overlay || input.job.lyrics_overlay.mode === "none" ? undefined : input.job.lyrics_overlay.position;
-  const protectedBox = protectedBoxForLyricPosition(lyricPosition);
+  const protectedBox = projectBox(protectedBoxForLyricPosition(lyricPosition), canvas);
 
   // Never backfill fake gray sync anchor boxes for non-synthetic 30s bundles missing real frame evidence.
   let syncAnchors: MvEvalBundleV1["sync_anchors"];
@@ -1111,14 +1168,17 @@ export function buildMvEvalBundleForVariant(input: {
       window_end_ms: Math.min(28999, Math.max(0, sec * 1000 - 500)) + 1000,
       video_time: `${sec}/1`,
       frame: Math.min(fps * 30 - 1, sec * fps),
-      marker_box: [64, 64, 128, 128] as [number, number, number, number],
+      marker_box: projectBox([64, 64, 128, 128], canvas),
       marker_rgb: [128, 128, 128] as [number, number, number],
     }));
   }
 
-  const lyricsLayouts = input.job.lyrics_overlay && input.job.lyrics_overlay.mode !== "none" && lyricLines.length > 0
-    ? (input.lyricsLayouts ?? defaultSafeLyricLayoutsForLines(lyricLines, fps, lyricPosition))
-    : null;
+  let lyricsLayouts: LyricsLayouts | null = null;
+  if (input.job.lyrics_overlay && input.job.lyrics_overlay.mode !== "none" && lyricLines.length > 0) {
+    const exported = input.receipt && readAvsLyricsLayouts(input.receipt, input.job, input.timeline, lyricLines);
+    lyricsLayouts = exported ?? input.lyricsLayouts ?? (effectiveSynthetic || input.timeline.audio.duration_ms !== 30000
+      ? defaultSafeLyricLayoutsForLines(lyricLines, fps, canvas, lyricPosition) : []);
+  }
 
   const models = [
     { role: "code", id: "avs-code-motion", version: "1.0.0" },
@@ -1144,6 +1204,7 @@ export function buildMvEvalBundleForVariant(input: {
     },
   ];
 
+  const plateIds = input.job.assets.filter(asset => asset.kind === "image").map(asset => asset.asset_id);
   const draft = {
     schema_version: "mv_eval_bundle.v1" as const,
     synthetic: effectiveSynthetic,
@@ -1182,7 +1243,7 @@ export function buildMvEvalBundleForVariant(input: {
     },
     clean_video_relpath: input.cleanVideoRelpath,
     clean_video_sha256: input.cleanVideoSha256,
-    active_box: [0, 0, 1920, 1080] as [number, number, number, number],
+    active_box: [0, 0, canvas.width, canvas.height],
     beats,
     music_accents: musicAccents,
     required_cuts: requiredCuts,
@@ -1190,7 +1251,17 @@ export function buildMvEvalBundleForVariant(input: {
     rendered_events: renderedEvents,
     sync_anchors: syncAnchors,
     shots: shots.map(({ start_frame: _sf, end_frame: _ef, ...rest }) => rest),
-    framing_targets: [],
+    framing_targets: shots.map((shot, i) => {
+      // This is a fixed screen-space sampling region, not a tracked subject.
+      // The render fills the active canvas, so the crop needs no further transform.
+      const rendered = input.job.shots[i];
+      const plateId = rendered?.kind === "template" ? rendered.params.plate_asset_id : null;
+      const target = stageBox(shot.source, canvas, plateId ? plateIds.indexOf(plateId) : -1);
+      return {
+        id: `stage-${shot.id}`, start_ms: shot.start_ms, end_ms: shot.end_ms,
+        target, actual: [...target], confirmed_absent: false,
+      };
+    }),
     protected_regions: [
       {
         id: "focus-main",
@@ -1228,7 +1299,30 @@ export function buildMvEvalBundleForVariant(input: {
   };
 
   draft.protocol.manifest_sha256 = computeMvEvalManifestSha256(draft);
-  return checkBundle(draft);
+  return checkBundle(draft, canvas);
+}
+
+// A normalized master forms its own immutable ledger cohort. Count only variants
+// actually joining this revision, including when siblings pass, fail, or stop early.
+function normalizationRoster(size: number) {
+  const arrivals = new Set<string>();
+  let participants = 0;
+  let release: (count: number) => void;
+  const capacity = new Promise<number>(resolve => { release = resolve; });
+  return (variantId: string, participating = false) => {
+    if (!arrivals.has(variantId)) {
+      arrivals.add(variantId);
+      if (participating) participants++;
+      if (arrivals.size === size) release(participants);
+    }
+    return capacity;
+  };
+}
+
+function normalizationRounds(size: number, revisions: number) {
+  const rounds = new Map<number, ReturnType<typeof normalizationRoster>>();
+  for (let rev = 2; rev <= revisions; rev++) rounds.set(rev, normalizationRoster(size));
+  return rounds;
 }
 
 function didRevisionImprove(
@@ -1236,6 +1330,7 @@ function didRevisionImprove(
   current: MvMatrixRevisionHistoryEntry,
 ): boolean {
   if (current.eval_l0_result === "pass" && previous.eval_l0_result !== "pass") return true;
+  if (current.a09_contrast != null && previous.a09_contrast != null && current.a09_contrast > previous.a09_contrast) return true;
   if (current.failed_checks_count < previous.failed_checks_count) return true;
   if (current.open_events_count < previous.open_events_count) return true;
   if (current.rework_shots.length < previous.rework_shots.length) return true;
@@ -1343,6 +1438,7 @@ export class MvMatrixService {
         : MV_MATRIX_DEFAULT_PRESETS.map(preset_id => ({ preset_id, delivery_aspect: "16:9" as const }));
 
       const seenPlanKeys = new Set<string>();
+      const storyImages = new Map<string, MvMatrixStoryPlate>();
       const normalizedPlans: Array<{
         plan: MvMatrixVariantPlanInput;
         preset: (typeof MV_MATRIX_PRESETS)[MvMatrixPresetId];
@@ -1351,8 +1447,17 @@ export class MvMatrixService {
         variantKey: string;
         isMockC1: boolean;
       }> = [];
-      for (const plan of plans) {
+      for (const rawPlan of plans) {
+        const plan = { ...rawPlan };
         const preset = MV_MATRIX_PRESETS[MvMatrixPresetId.parse(plan.preset_id)];
+        if (preset.preset_id === "B4_illustrated_story") {
+          const parsed = MvMatrixStoryPlates.safeParse(plan.story_plates);
+          if (!parsed.success) throw invalidStoryPlate();
+          plan.story_plates = parsed.data;
+          for (const plate of parsed.data) storyImages.set(JSON.stringify(plate), plate);
+        } else if (plan.story_plates !== undefined) {
+          throw invalidStoryPlate();
+        }
         const deliveryAspect = MvMatrixDeliveryAspect.parse(plan.delivery_aspect ?? "16:9");
         const deliverySpec = resolveMvMatrixDeliverySpec(deliveryAspect);
         const rawKey = plan.variant_key ?? `${preset.variant_key}_${deliverySpec.profile_code.toLowerCase()}`;
@@ -1426,6 +1531,18 @@ export class MvMatrixService {
         lyricsSha = version.lyrics?.source_refs?.[0]?.sha256 ?? null;
       }
 
+      // Validate the entire set before mutating the batch, writing to CAS, or scheduling siblings.
+      const verifiedPlates = [...storyImages.values()].map(plate => {
+        const bytes = readStoryPlate(this.workspaceRoot, plate);
+        const mime = detectImageMagicMime(bytes);
+        if (!mime || mime !== expectedImageMimeFromExt(plate.relpath)) throw invalidStoryPlate();
+        try {
+          return { plate, mime, dimensions: probeImageDimensions(bytes, mime, plate.sha256) };
+        } catch {
+          throw invalidStoryPlate();
+        }
+      });
+
       // Resolve or create mv_matrix_batches row (reusing queued version_created / reconciler batch if present).
       let batchId = input.batchId;
       if (!batchId) {
@@ -1440,6 +1557,13 @@ export class MvMatrixService {
         if (!existing) throw new PlatformError("TASK_NOT_FOUND", `MV 矩阵批次不存在：${batchId}`, "传入有效 batchId 或省略以自动新建。", 404);
         if (existing.song_id !== input.songId || existing.version_id !== input.versionId) {
           throw new PlatformError("GRAPH_CONFLICT", "MV 矩阵批次与歌曲版本不匹配", "核对 batchId。", 409);
+        }
+        const byKey = new Map(this.listVariants(batchId).map(v => [v.variant_key, v]));
+        for (const item of normalizedPlans) {
+          const prior = byKey.get(item.variantKey);
+          if (prior && (prior.preset_id !== item.preset.preset_id || prior.delivery_aspect !== item.deliveryAspect)) {
+            throw new PlatformError("VALIDATION_FAILED", "已登记的变体键与预设或画幅不一致", "改用唯一的 variant_key。", 422);
+          }
         }
         this.store.db.prepare(
           "UPDATE mv_matrix_batches SET status='analyzing', fps=?, blind_batch_id=COALESCE(blind_batch_id, ?), max_concurrency=?, updated_at=? WHERE batch_id=?",
@@ -1513,6 +1637,15 @@ export class MvMatrixService {
       }> = [];
 
       this.store.transaction(() => {
+        for (const { plate, mime, dimensions } of verifiedPlates) {
+          const bytes = readStoryPlate(this.workspaceRoot, plate);
+          this.runtime.registerMaterial({
+            type_id: "image", mime_type: mime, project_id: input.projectId, retention_class: "durable",
+            bytes_base64: bytes.toString("base64"),
+            metadata_json: { source_kind: plate.source, asset_id: plate.asset_id, relpath: plate.relpath,
+              license: "licensed_local", zero_paid: true, ...dimensions },
+          });
+        }
         for (const item of normalizedPlans) {
           const { plan, preset, deliverySpec, variantKey, isMockC1 } = item;
 
@@ -1579,6 +1712,8 @@ export class MvMatrixService {
       const syntheticBlindBatchId = effectiveBlindBatchId && realLandscapeCount > 0 && syntheticLandscapeCount > 0
         ? `${effectiveBlindBatchId.slice(0, 52)}_syn`
         : effectiveBlindBatchId;
+      const realRosters = normalizationRounds(realLandscapeCount, maxRevisions);
+      const syntheticRosters = normalizationRounds(syntheticLandscapeCount, maxRevisions);
 
       // W1-P2 + W1-P3: Dispatch all variants concurrently under shared global max 2 / per-song <= 2 scheduler.
       // Use allSettled so one variant error can never leave the batch permanently stuck in `running`.
@@ -1592,11 +1727,13 @@ export class MvMatrixService {
               ? syntheticBlindBatchId
               : effectiveBlindBatchId;
           const cohortSize = variantSyntheticEval ? syntheticLandscapeCount : realLandscapeCount;
+          const rosters = !cohortBlindBatchId ? undefined : variantSyntheticEval ? syntheticRosters : realRosters;
           return this.runVariantLifecycle({
             batchId: batchId!,
             blindBatchId: cohortBlindBatchId,
             evalSegmentId,
             landscapeBatchSize: Math.max(1, cohortSize),
+            rosters,
             plan,
             variant: record,
             sourceAudioRelpath: input.sourceAudioRelpath,
@@ -1611,6 +1748,9 @@ export class MvMatrixService {
             verifyMedia,
             allowSyntheticMockClips: input.allowSyntheticMockClips ?? false,
             ...(input.env ? { env: input.env } : {}),
+          }).finally(() => {
+            // Never hold a sibling at the rendezvous after an error or an early stop.
+            if (rosters) for (const arrive of rosters.values()) void arrive(record.variant_id);
           });
         }),
       );
@@ -1629,8 +1769,16 @@ export class MvMatrixService {
           : passedCount > 0 ? "partial_failed"
             : "failed";
 
-      this.store.db.prepare("UPDATE mv_matrix_batches SET status=?, updated_at=? WHERE batch_id=?")
-        .run(batchStatus, new Date().toISOString(), batchId);
+      // When the entire song moved to a new master, point callers at the playable batch.
+      const finalGroups = this.store.db.prepare(`
+        SELECT DISTINCT b.batch_id FROM mv_matrix_variants v
+        JOIN mv_eval_revisions r ON r.sample_id = v.eval_sample_id
+        JOIN mv_eval_batches b ON b.session_id = r.session_id
+        WHERE v.batch_id=? AND v.delivery_aspect='16:9' AND v.status='passed'
+      `).all(batchId);
+      const reviewBatchId = runEval && finalGroups.length === 1 ? String(finalGroups[0]!.batch_id) : effectiveBlindBatchId;
+      this.store.db.prepare("UPDATE mv_matrix_batches SET status=?, blind_batch_id=?, updated_at=? WHERE batch_id=?")
+        .run(batchStatus, reviewBatchId, new Date().toISOString(), batchId);
 
       return {
         batch: this.getBatch(batchId)!,
@@ -1638,7 +1786,7 @@ export class MvMatrixService {
         timeline,
         timeline_sha256: timelineSha,
         timeline_cache_hit: analysis.cache_hit,
-        blind_batch_id: effectiveBlindBatchId,
+        blind_batch_id: reviewBatchId,
       };
     });
   }
@@ -1648,6 +1796,7 @@ export class MvMatrixService {
     blindBatchId: string | null;
     evalSegmentId: string;
     landscapeBatchSize: number;
+    rosters?: ReturnType<typeof normalizationRounds>;
     plan: MvMatrixVariantPlanInput;
     variant: MvMatrixVariantRecord;
     sourceAudioRelpath: string;
@@ -1675,6 +1824,7 @@ export class MvMatrixService {
     let activeBlindBatchId = ctx.blindBatchId;
     let activeEvalTaskId = variant.eval_task_id ?? `task_${ctx.batchId}_${variant.variant_key}`;
     let activeBatchSize = ctx.landscapeBatchSize;
+    let evalAudioSha = ctx.timeline.audio.normalized_sha256;
     let evalAttempt = 0;
     let priorSampleId: string | null = null;
     let priorEfficiencyAttempts: MvEvalRecordV1["efficiency"]["attempts"] = [];
@@ -1682,6 +1832,8 @@ export class MvMatrixService {
     let clipSourceKind: MvMatrixClipSourceKind | null = null;
 
     for (let rev = 1; rev <= ctx.maxRevisions; rev++) {
+      // A failed render can advance without having registered for the previous round.
+      void ctx.rosters?.get(rev - 1)?.(variant.variant_id);
       const revDir = prepareVariantRevisionWorkspace({
         workspaceDir: this.workspaceRoot,
         batchId: ctx.batchId,
@@ -1702,6 +1854,8 @@ export class MvMatrixService {
         job: HybridRenderJobV1;
         jobSha256: string;
         ingestRes: IngestAvsReceiptResult;
+        qaAnomalies?: RenderQaAnomaliesV1;
+        receiptCodes: string[];
         clipSourceKind: MvMatrixClipSourceKind | null;
       };
       try {
@@ -1816,6 +1970,8 @@ export class MvMatrixService {
               }
             }
 
+            // Each revision consumes the same verified bytes, even after a queued render or rework.
+            for (const plate of plan.story_plates ?? []) readStoryPlate(this.workspaceRoot, plate);
             const jobId = sanitizeSafeToken(`mvj_${ctx.batchId.slice(-10)}_${variant.variant_key}_r${rev}`, 64);
             const idempotencyKey = `mvm:${ctx.batchId}:${variant.variant_key}:rev-${rev}`;
             const built = buildMvMatrixVariantJob({
@@ -1833,6 +1989,7 @@ export class MvMatrixService {
               preview_thumbnail_relpath: revDir.previewThumbnailRelpath,
               preview_sheet_relpath: revDir.previewSheetRelpath,
               ...(clips.length > 0 ? { clips } : {}),
+              story_plates: plan.story_plates,
               ...(usedClipKind ? { clip_source_tag: usedClipKind } : {}),
               ...(plan.hybrid_clip_shot_ids ? { hybrid_clip_shot_ids: plan.hybrid_clip_shot_ids } : {}),
               ...(plan.track_palette_id ? { track_palette_id: plan.track_palette_id } : {}),
@@ -1868,7 +2025,11 @@ export class MvMatrixService {
               verifyMedia: ctx.verifyMedia,
             });
 
-            return { job: built.job, jobSha256, ingestRes, clipSourceKind: usedClipKind };
+            return {
+              job: built.job, jobSha256, ingestRes, clipSourceKind: usedClipKind,
+              qaAnomalies: renderRes.receipt?.qa.anomalies,
+              receiptCodes: renderRes.receipt?.errors.map(e => e.code) ?? [],
+            };
           },
         );
       } catch (error) {
@@ -1914,7 +2075,7 @@ export class MvMatrixService {
       }
 
       const renderWallSec = (Date.now() - startedAt) / 1000;
-      const { job, jobSha256, ingestRes } = renderStep;
+      const { job, jobSha256, ingestRes, qaAnomalies, receiptCodes } = renderStep;
       clipSourceKind = renderStep.clipSourceKind;
       const finalMv = ingestRes.registered_materials.find(m => m.role === "final_mv") ?? null;
       const cleanMv = ingestRes.registered_materials.find(m => m.role === "clean_mv") ?? null;
@@ -1964,6 +2125,9 @@ export class MvMatrixService {
           nextRevision: rev + 1,
           previous: rework,
           qaReworkShots: ingestRes.rework_shots,
+          qaAnomalies,
+          errorCodes: receiptCodes,
+          shotIds: job.shots.map(s => s.shot_id),
           timeline: activeTimeline,
         });
         continue;
@@ -2033,8 +2197,10 @@ export class MvMatrixService {
           nextRevision: rev + 1,
           previous: rework,
           qaReworkShots: ingestRes.rework_shots,
+          qaAnomalies,
+          shotIds: job.shots.map(s => s.shot_id),
           failedCheckIds: portraitLoudnessOk ? [] : ["G07"],
-          errorCodes: portraitLoudnessOk ? [] : ["E_LUFS_I"],
+          errorCodes: portraitLoudnessOk ? receiptCodes : [...receiptCodes, "E_LUFS_I"],
           timeline: activeTimeline,
         });
         continue;
@@ -2061,21 +2227,18 @@ export class MvMatrixService {
 
       // If P2-2 audio re-normalization changed the reference audio SHA, open a dedicated cohort so
       // MvLedger's cross-variant cohort invariant stays intact.
-      if (activeTimeline.audio.normalized_sha256 !== ctx.timeline.audio.normalized_sha256) {
-        const existingNormCohort = `${activeBlindBatchId}`;
-        if (!existingNormCohort.includes("_norm_r")) {
-          activeBlindBatchId = `${ctx.blindBatchId}_norm_r${rev}`.slice(0, 64);
-          activeEvalTaskId = `${variant.eval_task_id ?? `task_${ctx.batchId}_${variant.variant_key}`}_norm_r${rev}`;
-          activeBatchSize = 1;
-          evalAttempt = 0;
-          priorSampleId = null;
-          priorEfficiencyAttempts = [];
-        }
+      const changedMaster = activeTimeline.audio.normalized_sha256 !== evalAudioSha;
+      if (changedMaster) {
+        evalAudioSha = activeTimeline.audio.normalized_sha256;
+        activeBlindBatchId = `${ctx.blindBatchId!.slice(0, 56)}_norm_r${rev}`;
+        activeEvalTaskId = `${variant.eval_task_id ?? `task_${ctx.batchId}_${variant.variant_key}`}_norm_r${rev}`;
+        evalAttempt = 0;
+        priorSampleId = null;
+        priorEfficiencyAttempts = [];
       }
 
-      // W1-P3: Keep full-video FFmpeg decode scan, bundle build, and Stage 1 `mv-eval` inside a SINGLE
-      // shared scheduler slot (P1-1: global <= 2, per-song <= 2, zero nested re-entrancy deadlock),
-      // wrapped in try/catch (P1-2) so exit 1 / exceptions close cleanly without breaking lineage.
+      // Release the scan slot before waiting for normalized peers. With more than
+      // two directions, holding either shared slot across this wait can deadlock.
       let evalRecord: MvEvalRecordV1;
       const sampleId = `${ctx.batchId}_${variant.variant_key}_r${rev}`;
       try {
@@ -2085,9 +2248,9 @@ export class MvMatrixService {
         const cleanAbsPath = cleanMv ? resolveInsideAvsWorkspace(this.workspaceRoot, revDir.cleanOutputRelpath) : null;
         const effectiveSynthetic = ctx.syntheticEval || clipSourceKind === "synthetic_mock_clip";
 
-        const evalOutcome = await this.scheduler.schedule(
+        const prepared = await this.scheduler.schedule(
           variant.song_id,
-          `${ctx.batchId}:${variant.variant_key}:eval-r${rev}`,
+          `${ctx.batchId}:${variant.variant_key}:scan-r${rev}`,
           async () => {
             const extractedVisual = await extractRealMvEvalVisualEvidence({
               finalAbsPath,
@@ -2095,7 +2258,8 @@ export class MvMatrixService {
               fps,
               durationMs: activeTimeline.audio.duration_ms,
               timeline: activeTimeline,
-              lyricPosition: !job.lyrics_overlay || job.lyrics_overlay.mode === "none" ? undefined : job.lyrics_overlay.position,
+              job,
+              receipt: { workspaceDir: this.workspaceRoot, receiptRelpath: revDir.receiptRelpath },
               env: ctx.env,
             });
 
@@ -2135,15 +2299,27 @@ export class MvMatrixService {
               renderWallSec,
             });
 
+            return { kind: "ready" as const, bundle };
+          },
+        );
+        const capacity = ctx.rosters?.get(rev)?.(variant.variant_id, changedMaster && prepared.kind === "ready");
+        if (changedMaster && prepared.kind === "ready") {
+          if (!capacity) throw new Error("缺少归一化评测组");
+          activeBatchSize = await capacity;
+        }
+        const evalOutcome = prepared.kind === "hold_missing_evidence" ? prepared : await this.scheduler.schedule(
+          variant.song_id,
+          `${ctx.batchId}:${variant.variant_key}:eval-r${rev}`,
+          async () => {
             await this.ledger.write("register_sample", {
               event_id: `mvm-reg-${sampleId}-${randomUUID().slice(0, 8)}`,
               payload: {
                 batch_size: activeBatchSize,
                 video: revDir.finalOutputRelpath,
                 artifact_sha256: finalMv.sha256,
-                bundle,
+                bundle: prepared.bundle,
               },
-            });
+            }, ctx.batchId);
             await this.ledger.write("submit_qc_receipt", {
               event_id: `mvm-qc-${sampleId}-${randomUUID().slice(0, 8)}`,
               payload: {
@@ -2266,6 +2442,8 @@ export class MvMatrixService {
       const l0Result: "pass" | "fail" | "pending" = evalRecord.l0.result ?? "pending";
       const l0Action = evalRecord.l0.action;
       const offlineScore = evalRecord.l1?.offline_score ?? null;
+      const a09Contrast = mvMatrixLyricContrast(evalRecord);
+      const lowContrast = a09Contrast !== null && a09Contrast < MV_MATRIX_MIN_CONTRAST;
 
       const entry: MvMatrixRevisionHistoryEntry = {
         revision: rev,
@@ -2288,6 +2466,7 @@ export class MvMatrixService {
         failed_checks_count: failedChecks.length,
         open_events_count: openEvents.length,
         eval_offline_score: offlineScore,
+        a09_contrast: a09Contrast,
         rework_actions: rework?.applied_actions ?? [],
         recorded_at: new Date().toISOString(),
       };
@@ -2296,7 +2475,7 @@ export class MvMatrixService {
       let terminalStatus: MvMatrixVariantRecord["status"] | null = null;
       let stopReason: string | null = null;
 
-      if (l0Result === "pass" && l0Action === "none") {
+      if (l0Result === "pass" && l0Action === "none" && !lowContrast) {
         terminalStatus = "passed";
       } else if (l0Action === "whole_fail") {
         terminalStatus = "stopped_early";
@@ -2308,6 +2487,7 @@ export class MvMatrixService {
         terminalStatus = "failed";
         stopReason = "max_revisions_exhausted";
       }
+      if (lowContrast && terminalStatus && l0Result === "pass") stopReason = `A09<4.5:${a09Contrast}:${stopReason}`;
 
       this.persistVariantRevision(variant.variant_id, {
         status: terminalStatus ?? "reworking",
@@ -2324,6 +2504,7 @@ export class MvMatrixService {
         cover_material_id: coverImg?.material.material_id ?? null,
         cover_sha256: coverImg?.sha256 ?? null,
         eval_sample_id: sampleId,
+        eval_task_id: activeEvalTaskId,
         eval_record_id: evalRecord.record_id,
         eval_l0_result: l0Result,
         eval_l0_action: l0Action,
@@ -2340,9 +2521,12 @@ export class MvMatrixService {
         nextRevision: rev + 1,
         previous: rework,
         qaReworkShots: ingestRes.rework_shots,
+        qaAnomalies,
+        shotIds: job.shots.map(s => s.shot_id),
         failedCheckIds: failedChecks.map(c => c.id),
-        errorCodes: failedChecks.flatMap(c => c.error_codes),
+        errorCodes: [...receiptCodes, ...failedChecks.flatMap(c => c.error_codes)],
         attributionRefs: evalRecord.attribution.map(a => a.ref),
+        a09Contrast,
         timeline: activeTimeline,
       });
     }
@@ -2429,6 +2613,10 @@ export class MvMatrixService {
     }
     if (sample.bundle.synthetic) {
       throw new PlatformError("TASK_NOT_RUNNABLE", "合成演练样本不可用于真实 MV 提议与确认", "使用真实非合成样本完成盲评与确认。", 409);
+    }
+    const contrast = mvMatrixLyricContrast(sample.record);
+    if (contrast !== null && contrast < MV_MATRIX_MIN_CONTRAST) {
+      throw new PlatformError("TASK_NOT_RUNNABLE", "A09 字幕对比度低于 4.5", "切换黑底白字并重渲复验。", 409);
     }
     if (
       sample.record.l0.status !== "complete" ||
@@ -2542,6 +2730,7 @@ export class MvMatrixService {
       cover_material_id?: string | null;
       cover_sha256?: string | null;
       eval_sample_id?: string | null;
+      eval_task_id?: string | null;
       eval_record_id?: string | null;
       eval_l0_result?: "pass" | "fail" | "pending" | null;
       eval_l0_action?: "none" | "hold" | "rework" | "whole_fail" | null;
@@ -2566,6 +2755,7 @@ export class MvMatrixService {
           cover_material_id=COALESCE(?, cover_material_id),
           cover_sha256=COALESCE(?, cover_sha256),
           eval_sample_id=COALESCE(?, eval_sample_id),
+          eval_task_id=COALESCE(?, eval_task_id),
           eval_record_id=COALESCE(?, eval_record_id),
           eval_l0_result=COALESCE(?, eval_l0_result),
           eval_l0_action=COALESCE(?, eval_l0_action),
@@ -2589,6 +2779,7 @@ export class MvMatrixService {
       patch.cover_material_id ?? null,
       patch.cover_sha256 ?? null,
       patch.eval_sample_id ?? null,
+      patch.eval_task_id ?? null,
       patch.eval_record_id ?? null,
       patch.eval_l0_result ?? null,
       patch.eval_l0_action ?? null,

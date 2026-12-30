@@ -336,6 +336,27 @@ test("MV G03 thresholds and G04 area review distinguish clear, blocked and pendi
   }
 });
 
+test("MV A06 validates both 60-point boundaries and rejects missing or inflated sharpness on a complete receipt", () => {
+  const { r, reg } = fixture(), l1 = r.l1!;
+  const sharp = l1.atoms.find(a => a.id === "A06")!;
+  sharp.normalized_0_100 = 60;
+  const { Q, groups, cap } = offlineScore(l1.atoms);
+  l1.groups = groups;
+  l1.cap = cap;
+  l1.offline_score = r.calibration.calibrated_score = Q;
+  for (const value of [0.068, 0.26]) {
+    sharp.raw_value = value;
+    assert.ok(checkReceipt(r, reg, 0));
+  }
+  for (const value of [0.067, 0.261]) {
+    sharp.raw_value = value;
+    assert.throws(() => checkReceipt(r, reg, 0), /A06/);
+  }
+  sharp.raw_value = sharp.normalized_0_100 = null;
+  sharp.missing_reason = "no framing target";
+  assert.throws(() => checkReceipt(r, reg, 0), /coverage|record\/l1/);
+});
+
 test("MV A10 unreadable evidence requires exactly zero even for partial scores", () => {
   const { r, reg } = fixture(), l1 = r.l1!;
   const a10 = l1.atoms.find(a => a.id === "A10")!;
@@ -422,6 +443,21 @@ test("MV HTTP authorization, append-only replay across restart, no writes on con
   assert.deepEqual((await h.get("snapshot/" + snap.snapshot_id)).snapshot, snap);
   h.db.exec("UPDATE mv_eval_batches SET state=json_set(state, '$.samples[0].decision', 'approve')");
   await h.get("snapshot/" + snap.snapshot_id, 409);
+});
+
+test("MV public registration cannot opt into matrix A09 retries or replace its first L0 pass", async t => {
+  const h = await harness(t), first = fixture(), next = fixture(1, 1, "pass", "next");
+  assert.equal(first.r.l1!.atoms.find(a => a.id === "A09")!.raw_value, 4);
+  await h.post("register_sample", { ...first.reg, matrix_batch_id: "external" }, 400);
+  await h.register(first);
+  await h.submit(first.r);
+  Object.assign(next.r.task, { batch_id: first.r.task.batch_id, prior_sample_id: first.r.task.sample_id, attempt: 2 });
+  next.r.efficiency.attempts[0]!.id = "next";
+  next.r.efficiency.attempts.unshift(first.r.efficiency.attempts[0]!);
+  bind(next.reg, next.r);
+  const rejected = await h.post("register_sample", next.reg, 409);
+  assert.match(rejected.message, /first pass locked/);
+  assert.equal((await h.get()).stage, "review");
 });
 
 test("MV new revision gets a fresh blind ID, unsealed votes and a digest-bound owner signature", async t => {

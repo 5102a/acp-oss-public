@@ -7,7 +7,7 @@ import {
 import { sha256Hex } from "../video/execution/avs-workspace.ts";
 import { OfflineMv } from "./offline.ts";
 import { canonical, checkBundle, checkReceipt, requireMv } from "./validation.ts";
-import { blindItem, blocked, newSession, ready, sealPair, sealReview, snapshot, type Sample, type Session } from "./session.ts";
+import { blindItem, blocked, matrixContrastRework, newSession, ready, sealPair, sealReview, snapshot, type Sample, type Session } from "./session.ts";
 
 export const operations = ["register_sample", "submit_qc_receipt", "seal_review", "seal_pair",
   "materialize_snapshot", "record_owner_decision"] as const;
@@ -43,6 +43,15 @@ export class MvLedger {
     for (const row of this.db.prepare("SELECT * FROM mv_eval_batches WHERE snapshot_event IS NULL ORDER BY rowid").iterate()) {
       const s = this.verified(row);
       if (ready(s)) {
+        const matrix = s.samples[0]?.matrix_batch_id;
+        if (matrix) {
+          // Do not freeze an intermediate round while the matrix is still reworking.
+          const batch = this.db.prepare("SELECT status, blind_batch_id FROM mv_matrix_batches WHERE batch_id=?").get(matrix);
+          if (!batch || batch.status === "running" || batch.status === "analyzing") continue;
+          // Retain failed pre-normalization evidence without putting an empty
+          // review ahead of the replacement cohort for the same song.
+          if (batch.blind_batch_id !== row.batch_id && s.samples.every(v => v.record?.l0.result !== "pass")) continue;
+        }
         if (s.samples.some(v => v.review || v.stopped)) return s;
         next ??= s;
       }
@@ -89,7 +98,7 @@ export class MvLedger {
     }
     for (const row of this.db.prepare("SELECT * FROM mv_eval_batches WHERE snapshot_event IS NOT NULL").iterate()) {
       const session = this.verified(row);
-      const sample = session.samples.find(v => v.preview_id === handle && v.record?.l0.result === "pass" &&
+      const sample = session.samples.find(v => v.preview_id === handle && v.record?.l0.result === "pass" && !matrixContrastRework(v) &&
         !v.stopped && !v.review?.failures.some(f => f.id === "SAFE01"));
       if (sample) return sample;
     }
@@ -102,7 +111,7 @@ export class MvLedger {
     return data;
   }
 
-  private register(raw: unknown) {
+  private register(raw: unknown, matrixBatchId?: string) {
     const reg = MvRegistration.parse(raw), { bundle, artifact_sha256 } = reg;
     checkBundle(bundle);
     const t = bundle.task, last = this.lastRevision(t.id);
@@ -121,15 +130,18 @@ export class MvLedger {
         canonical(bundle.efficiency_input.attempts.slice(0, old.efficiency_input.attempts.length)) ===
         canonical(prev.sample.record.efficiency.attempts), "attempt history", 409);
     }
-    if (s.samples.length) requireMv(cohort(s.samples[0]!) === cohort(reg), "comparison cohort", 409);
+    if (s.samples.length) requireMv(s.samples[0]!.matrix_batch_id === matrixBatchId &&
+      cohort(s.samples[0]!) === cohort(reg), "comparison cohort", 409);
     const previous = s.samples.find(sample => sample.bundle.task.id === t.id);
-    requireMv(!previous || previous.record?.l0.result !== "pass", "first pass locked", 409);
+    requireMv(!previous || previous.record?.l0.result !== "pass" ||
+      (matrixBatchId && matrixContrastRework(previous)), "first pass locked", 409);
     s.samples = s.samples.filter(sample => sample !== previous);
     requireMv(s.samples.length < reg.batch_size && !s.samples.some(x =>
       x.bundle.task.direction_id === t.direction_id || x.artifact_sha256 === artifact_sha256), "batch roster", 409);
     requireMv(bundle.video_sha256 === artifact_sha256, "video_sha256");
     this.media.video(reg);
-    const sample: Sample = { ...reg, blind_id: randomUUID(), preview_id: randomUUID() };
+    const sample: Sample = { ...reg, blind_id: randomUUID(), preview_id: randomUUID(),
+      ...(matrixBatchId ? { matrix_batch_id: matrixBatchId } : {}) };
     s.samples.push(sample);
     return { s, sample };
   }
@@ -137,7 +149,7 @@ export class MvLedger {
   // A CLI process never runs inside a SQLite transaction. Coalesce concurrent
   // retries, then recheck both the idempotency key and the revision under lock.
   private inFlight = new Map<string, { hash: string; result: Promise<unknown> }>();
-  async write(op: Operation, body: unknown): Promise<unknown> {
+  async write(op: Operation, body: unknown, matrixBatchId?: string): Promise<unknown> {
     const { event_id, payload, payload_hash } = MvEvent.parse(body);
     const text = canonical(payload);
     requireMv(text, "payload");
@@ -168,7 +180,7 @@ export class MvLedger {
       }
       this.db.exec("BEGIN IMMEDIATE");
       try {
-        const result = replay() ?? this.append(op, event_id, hash, text, payload, cli);
+        const result = replay() ?? this.append(op, event_id, hash, text, payload, cli, matrixBatchId);
         this.db.exec("COMMIT");
         return result;
       } catch (error) {
@@ -182,13 +194,14 @@ export class MvLedger {
   }
 
   private append(op: Operation, event_id: string, payload_hash: string, text: string, payload: unknown,
-    cli?: Awaited<ReturnType<OfflineMv["run"]>>) {
+    cli?: Awaited<ReturnType<OfflineMv["run"]>>, matrixBatchId?: string) {
     let s: Session, registration: Sample | undefined, record_id: string | undefined;
     const receipt: Record<string, unknown> = { event_id, payload_hash };
     let evidence: unknown = cli;
     if (op === "register_sample") {
-      ({ s, sample: registration } = this.register(payload));
-      evidence = { seed: s.seed, session_id: s.session_id, blind_id: registration.blind_id, preview_id: registration.preview_id };
+      ({ s, sample: registration } = this.register(payload, matrixBatchId));
+      evidence = { seed: s.seed, session_id: s.session_id, blind_id: registration.blind_id, preview_id: registration.preview_id,
+        ...(matrixBatchId ? { matrix_batch_id: matrixBatchId } : {}) };
     } else if (op === "submit_qc_receipt") {
       const input = MvReceipt.parse(payload), current = this.current(input.sample_id);
       s = current.s;

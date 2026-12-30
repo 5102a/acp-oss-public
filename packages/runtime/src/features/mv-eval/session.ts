@@ -1,9 +1,11 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { MV_FAILURES, type MvEvalRecordV1, type MvPair, type MvRegistration, type MvReview } from "@acp/contract";
+import { MV_FAILURES, MV_MATRIX_MIN_CONTRAST, mvMatrixLyricContrast, type MvEvalRecordV1, type MvPair, type MvRegistration, type MvReview } from "@acp/contract";
 import { bradleyTerry, ownerScore, pareto, randomSequence, ring } from "./math.ts";
 import { requireMv } from "./validation.ts";
 
 export interface Sample extends MvRegistration {
+  /** Set only by the internal matrix producer, never by a public registration payload. */
+  matrix_batch_id?: string;
   blind_id: string;
   preview_id: string;
   record?: MvEvalRecordV1;
@@ -33,7 +35,12 @@ export function newSession(): Session {
 export function ready(s: Session) {
   return s.samples.length === s.samples[0]?.batch_size && s.samples.every(sample => sample.record);
 }
-const passed = (sample: Sample) => sample.record?.l0.result === "pass";
+export function matrixContrastRework(sample: Sample): boolean {
+  if (!sample.matrix_batch_id || !sample.record) return false;
+  const contrast = mvMatrixLyricContrast(sample.record);
+  return contrast !== null && contrast < MV_MATRIX_MIN_CONTRAST;
+}
+const passed = (sample: Sample) => sample.record?.l0.result === "pass" && !matrixContrastRework(sample);
 const safe = (sample: Sample) => passed(sample) && !sample.stopped && !sample.review?.failures.some(f => f.id === "SAFE01");
 export const blocked = (sample: Sample) => !safe(sample) || !sample.review ||
   sample.review.failures.some(f => MV_FAILURES[f.id][1] !== "minor") ||
@@ -176,7 +183,8 @@ export function snapshot(s: Session, snapshot_id: string) {
     const { task, l0, attribution } = sample.record!;
     return { sample_id: task.sample_id, direction_id: task.direction_id, direction: task.direction,
       artifact_sha256: sample.artifact_sha256, mode: task.mode, models: task.models,
-      action: passed(sample) ? "whole_fail" as const : l0.action, events: l0.events, attribution,
+      action: matrixContrastRework(sample) && l0.result === "pass" ? "rework" as const
+        : passed(sample) ? "whole_fail" as const : l0.action, events: l0.events, attribution,
       failures: sample.stopped ? [sample.stopped] : sample.review?.failures ?? [] };
   });
   const first = s.samples[0]!.record!;
