@@ -116,7 +116,7 @@ const MIME_BY_ROLE: Readonly<Record<AvsArtifactRole, { type_id: "video" | "image
 
 type SupportedImageMime = "image/png" | "image/jpeg" | "image/webp";
 
-function detectImageMagicMime(bytes: Buffer): SupportedImageMime | null {
+export function detectImageMagicMime(bytes: Buffer): SupportedImageMime | null {
   if (
     bytes.byteLength >= 8 &&
     bytes[0] === 0x89 &&
@@ -149,7 +149,7 @@ function detectImageMagicMime(bytes: Buffer): SupportedImageMime | null {
   return null;
 }
 
-function expectedImageMimeFromExt(relpath: string): SupportedImageMime | null {
+export function expectedImageMimeFromExt(relpath: string): SupportedImageMime | null {
   if (/\.png$/i.test(relpath)) return "image/png";
   if (/\.jpe?g$/i.test(relpath)) return "image/jpeg";
   if (/\.webp$/i.test(relpath)) return "image/webp";

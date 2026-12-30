@@ -8,7 +8,9 @@ import {
   AvsHexColor,
   AvsReworkReason,
   AvsSafeId,
+  AvsSafeImageRelPath,
   AvsSectionLabel,
+  AvsSha256,
   AvsTemplateId,
   HybridRenderJobV1,
   type AvsLyricOverlayMode,
@@ -21,6 +23,7 @@ import {
   type RenderReworkShotItemV1,
 } from "./avs-contract-v1.ts";
 import { AVS_DEFAULT_QA_POLICY, buildHybridRenderJobFromTimeline } from "./mv-director.ts";
+import type { MvEvalRecordV1 } from "./mv-eval.ts";
 import type { MvRenderStrategy, SeedanceClip } from "./seedance.ts";
 
 /**
@@ -42,10 +45,22 @@ export const MV_MATRIX_PRESET_IDS = [
   "B1_spectrum_rhythm",
   "B2_dynamic_lyrics",
   "B3_geometric_atmos",
+  "B4_illustrated_story",
   "C1_offline_hybrid",
 ] as const;
 export const MvMatrixPresetId = z.enum(MV_MATRIX_PRESET_IDS);
 export type MvMatrixPresetId = z.infer<typeof MvMatrixPresetId>;
+
+/** Source attestation stays in ACP. AVS only accepts the image asset and its license. */
+export const MvMatrixStoryPlate = z.object({
+  asset_id: AvsSafeId,
+  relpath: AvsSafeImageRelPath,
+  sha256: AvsSha256,
+  source: z.literal("local_licensed_image"),
+}).strict();
+export type MvMatrixStoryPlate = z.infer<typeof MvMatrixStoryPlate>;
+export const MvMatrixStoryPlates = z.array(MvMatrixStoryPlate).min(1).max(256)
+  .refine(plates => new Set(plates.map(p => p.asset_id.toLowerCase())).size === plates.length, "重复的插画资产 ID");
 
 export const MV_MATRIX_TRACK_PALETTE_IDS = [
   "track_01_city_night",
@@ -161,10 +176,12 @@ export interface MvMatrixPresetSpec {
   default_palette: readonly [string, string, string];
   section_templates: Readonly<Record<AvsSectionLabel, AvsTemplateId>>;
   base_motion_scale: number;
+  default_density?: number;
+  default_vignette?: number;
   default_grain?: number;
   default_speed?: number;
-  default_camera?: { motion: "static" | "push_in" | "pull_out" | "pan_left" | "pan_right" | "drift"; amount: number };
-  default_audio_reactive?: { enabled: boolean; source?: "rms" | "onset" | "beat_pulse" | "low" | "mid" | "high"; gain?: number };
+  default_camera?: AvsTemplateParams["camera"];
+  default_audio_reactive?: AvsTemplateParams["audio_reactive"];
   lyric_overlay: {
     font_family: HybridRenderLyricsOverlayV1 extends { font_family?: infer F } ? NonNullable<F> : never;
     font_size_px: number;
@@ -179,6 +196,20 @@ export interface MvMatrixPresetSpec {
   };
 }
 
+function allSections(template: AvsTemplateId): MvMatrixPresetSpec["section_templates"] {
+  return { intro: template, verse: template, pre_chorus: template, chorus: template,
+    bridge: template, interlude: template, outro: template };
+}
+
+// v1 has no background fields. AVS draws the dark backing for the overlay layer.
+const CONTRAST_COLORS = {
+  primary_hex: "#FFFFFF",
+  secondary_hex: "#F5F7FF",
+  outline_hex: "#000000",
+  outline_width_px: 5,
+  shadow_opacity: 0.94,
+};
+
 export const MV_MATRIX_PRESETS: Readonly<Record<MvMatrixPresetId, MvMatrixPresetSpec>> = {
   B1_spectrum_rhythm: {
     preset_id: "B1_spectrum_rhythm",
@@ -189,24 +220,22 @@ export const MV_MATRIX_PRESETS: Readonly<Record<MvMatrixPresetId, MvMatrixPreset
     render_mode: "code_motion",
     default_palette: ["#13263B", "#2A5C8A", "#EE873F"],
     section_templates: {
-      intro: "atmos.horizon_mist",
-      verse: "atmos.ink_wash_flow",
-      pre_chorus: "atmos.soft_organic_gradient",
-      chorus: "atmos.ink_wash_flow",
-      bridge: "atmos.horizon_mist",
-      interlude: "atmos.ink_wash_flow",
-      outro: "atmos.horizon_mist",
+      ...allSections("rhythm.spectrum_bars"),
+      intro: "rhythm.pulse_rings",
+      bridge: "rhythm.pulse_rings",
+      interlude: "rhythm.pulse_rings",
     },
-    base_motion_scale: 0.65,
-    default_grain: 0.05,
-    default_speed: 0.7,
-    default_camera: { motion: "drift", amount: 0.10 },
-    default_audio_reactive: { enabled: true, source: "rms", gain: 0.25 },
+    base_motion_scale: 0.46,
+    default_density: 0.38,
+    default_grain: 0.02,
+    default_speed: 0.72,
+    default_camera: { motion: "static", amount: 0 },
+    default_audio_reactive: { enabled: true, source: "rms", gain: 0.38, smoothing: 0.86 },
     lyric_overlay: {
       font_family: "PingFang SC",
       font_size_px: 44,
       position: "bottom_center",
-      animation: "none",
+      animation: "fade",
       safe_margin_ratio: { horizontal: 0.09, vertical: 0.16 },
       primary_hex: "#FFFFFF",
       secondary_hex: "#F4C28C",
@@ -222,67 +251,71 @@ export const MV_MATRIX_PRESETS: Readonly<Record<MvMatrixPresetId, MvMatrixPreset
     direction_label: "动态歌词",
     eval_mode: "B",
     render_mode: "code_motion",
-    default_palette: ["#384746", "#DFB762", "#F2E8D2"],
-    section_templates: {
-      intro: "atmos.horizon_mist",
-      verse: "atmos.horizon_mist",
-      pre_chorus: "atmos.soft_organic_gradient",
-      chorus: "atmos.horizon_mist",
-      bridge: "atmos.horizon_mist",
-      interlude: "atmos.horizon_mist",
-      outro: "atmos.horizon_mist",
-    },
-    base_motion_scale: 0.72,
-    default_grain: 0.05,
-    default_speed: 0.9,
-    default_camera: { motion: "drift", amount: 0.10 },
-    default_audio_reactive: { enabled: true, source: "rms", gain: 0.20 },
+    default_palette: ["#0C101A", "#1D2331", "#F0D9AB"],
+    section_templates: allSections("typo.lyric_focus"),
+    base_motion_scale: 0.25,
+    default_density: 0.12,
+    default_grain: 0.015,
+    default_speed: 0.55,
+    default_camera: { motion: "static", amount: 0 },
+    default_audio_reactive: { enabled: false },
     lyric_overlay: {
       font_family: "Songti SC",
-      font_size_px: 48,
-      position: "top_center",
-      animation: "none",
+      font_size_px: 76,
+      position: "middle_center",
+      animation: "karaoke_fill",
       safe_margin_ratio: { horizontal: 0.10, vertical: 0.14 },
-      primary_hex: "#FFFDF7",
-      secondary_hex: "#DFB762",
-      outline_hex: "#1A2221",
-      outline_width_px: 3.5,
-      shadow_opacity: 0.72,
+      ...CONTRAST_COLORS,
     },
   },
   B3_geometric_atmos: {
     preset_id: "B3_geometric_atmos",
     variant_key: "b3_geometric_atmos",
     direction_id: "B3",
-    direction_label: "律动几何与氛围叙事",
+    direction_label: "几何光轨",
     eval_mode: "B",
     render_mode: "code_motion",
-    default_palette: ["#274D54", "#EFE7D5", "#B94432"],
-    section_templates: {
-      intro: "atmos.horizon_mist",
-      verse: "atmos.ink_wash_flow",
-      pre_chorus: "atmos.soft_organic_gradient",
-      chorus: "atmos.ink_wash_flow",
-      bridge: "atmos.horizon_mist",
-      interlude: "atmos.ink_wash_flow",
-      outro: "atmos.horizon_mist",
-    },
-    base_motion_scale: 0.78,
-    default_grain: 0.05,
-    default_speed: 1.35,
-    default_camera: { motion: "drift", amount: 0.12 },
-    default_audio_reactive: { enabled: true, source: "rms", gain: 0.25 },
+    default_palette: ["#090D24", "#31DEFF", "#AD70FF"],
+    section_templates: allSections("rhythm.geometric_tunnel"),
+    base_motion_scale: 0.60,
+    default_density: 0.42,
+    default_grain: 0.01,
+    default_speed: 1.08,
+    default_camera: { motion: "push_in", amount: 0.22 },
+    default_audio_reactive: { enabled: true, source: "beat_pulse", gain: 0.26, smoothing: 0.88 },
     lyric_overlay: {
       font_family: "Noto Serif CJK SC",
       font_size_px: 42,
       position: "lower_third",
-      animation: "none",
+      animation: "slide_up",
       safe_margin_ratio: { horizontal: 0.10, vertical: 0.14 },
       primary_hex: "#F5F0E4",
       secondary_hex: "#E2A699",
       outline_hex: "#132528",
       outline_width_px: 3.0,
       shadow_opacity: 0.68,
+    },
+  },
+  B4_illustrated_story: {
+    preset_id: "B4_illustrated_story",
+    variant_key: "b4_illustrated_story",
+    direction_id: "B4",
+    direction_label: "插画分镜故事",
+    eval_mode: "B",
+    render_mode: "code_motion",
+    default_palette: ["#101220", "#D5B994", "#FFF8EC"],
+    section_templates: allSections("plate.ken_burns_image"),
+    base_motion_scale: 0.38,
+    default_grain: 0.055,
+    default_vignette: 0.24,
+    default_speed: 0.65,
+    lyric_overlay: {
+      font_family: "Noto Sans CJK SC",
+      font_size_px: 54,
+      position: "lower_third",
+      animation: "fade",
+      safe_margin_ratio: { horizontal: 0.10, vertical: 0.16 },
+      ...CONTRAST_COLORS,
     },
   },
   C1_offline_hybrid: {
@@ -329,11 +362,12 @@ export const MV_MATRIX_DEFAULT_PRESETS: readonly MvMatrixPresetId[] = [
   "C1_offline_hybrid",
 ];
 
-const LOW_FLASH_SAFE_TEMPLATES: readonly AvsTemplateId[] = [
-  "atmos.soft_organic_gradient",
-  "atmos.horizon_mist",
-  "typo.lyric_focus",
-];
+export const MV_MATRIX_MIN_CONTRAST = 4.5;
+
+export function mvMatrixLyricContrast(record: MvEvalRecordV1): number | null {
+  const raw = record.l1?.atoms.find(atom => atom.id === "A09")?.raw_value;
+  return typeof raw === "number" && Number.isFinite(raw) ? raw : null;
+}
 
 function fnv1aSeed(tag: string): number {
   let h = 2166136261;
@@ -390,6 +424,7 @@ export const MvMatrixReworkAdjustment = z.object({
   motion_intensity_cap: z.number().finite().min(0.25).max(1.5).optional(),
   lyric_margin_boost: z.number().finite().min(0).max(0.15).default(0),
   lyric_font_size_delta: z.number().int().min(-16).max(0).default(0),
+  high_contrast_lyrics: z.boolean().default(false),
   force_low_flash_shots: z.array(AvsSafeId).default([]),
   template_overrides: z.record(AvsSafeId, AvsTemplateId).default({}),
   renormalize_audio: z.boolean().default(false),
@@ -407,6 +442,8 @@ export function planMvMatrixReworkAdjustment(input: {
   failedCheckIds?: readonly string[];
   errorCodes?: readonly string[];
   attributionRefs?: readonly string[];
+  a09Contrast?: number | null;
+  shotIds?: readonly string[];
   timeline: MusicTimelineV1;
 }): MvMatrixReworkAdjustment {
   const prev = input.previous;
@@ -416,7 +453,9 @@ export function planMvMatrixReworkAdjustment(input: {
 
   for (const item of input.qaReworkShots ?? []) {
     for (const reason of item.reasons) reasons.add(reason);
-    targetedShots.add(item.shot_id);
+    if (item.reasons.some(r => r === "flash_frame" || r === "black_frame" || r === "freeze_frame")) {
+      targetedShots.add(item.shot_id);
+    }
   }
   for (const checkId of input.failedCheckIds ?? []) reasons.add(checkId);
   for (const code of input.errorCodes ?? []) reasons.add(code);
@@ -462,7 +501,11 @@ export function planMvMatrixReworkAdjustment(input: {
     reasons.has("E_TRUE_PEAK") ||
     reasons.has("E_AUDIO_MASTER") ||
     reasons.has("loudness_out_of_range");
-  let renormalizeAudio = prev?.renormalize_audio ?? false;
+  const lowContrast = input.a09Contrast != null
+    ? input.a09Contrast < MV_MATRIX_MIN_CONTRAST
+    : reasons.has("A09");
+  // A later visual-only rework reuses the already normalized master.
+  let renormalizeAudio = false;
   let targetLufs = prev?.target_lufs;
   let targetTruePeakDbtp = prev?.target_true_peak_dbtp;
 
@@ -474,15 +517,17 @@ export function planMvMatrixReworkAdjustment(input: {
   if (hasFlashOrDefect) {
     flashStepMad = rev === 2 ? 24.0 : 18.0;
     motionCap = rev === 2 ? 0.65 : 0.45;
-    const allShotIds = input.timeline.sections.map((_, idx) => `S${String(idx + 1).padStart(2, "0")}`);
+    const allShotIds = input.shotIds ?? input.timeline.sections.map((_, idx) => `S${String(idx + 1).padStart(2, "0")}`);
     const shotsToCalm = targetedShots.size > 0 ? [...targetedShots] : allShotIds;
-    for (let i = 0; i < shotsToCalm.length; i++) {
-      const shotId = shotsToCalm[i]!;
+    for (const shotId of shotsToCalm) {
       targetedShots.add(shotId);
-      templateOverrides[shotId] = LOW_FLASH_SAFE_TEMPLATES[(i + rev) % LOW_FLASH_SAFE_TEMPLATES.length]!;
+      if (input.presetId === "C1_offline_hybrid") templateOverrides[shotId] = "atmos.horizon_mist";
     }
-    actions.push(`calm_low_flash_templates:${shotsToCalm.join(",")}`);
+    const targets = shotsToCalm.join(",");
+    actions.push(`calm_low_flash_templates:${targets.length <= 128 ? targets : shotsToCalm.length}`);
   }
+
+  if (lowContrast) actions.push("A09<4.5:high_contrast_white_on_black:rerender_recheck");
 
   if (hasLyricOverflow) {
     lyricMarginBoost = Number(Math.min(0.14, lyricMarginBoost + 0.03).toFixed(3));
@@ -516,6 +561,7 @@ export function planMvMatrixReworkAdjustment(input: {
     ...(motionCap !== undefined ? { motion_intensity_cap: motionCap } : {}),
     lyric_margin_boost: lyricMarginBoost,
     lyric_font_size_delta: lyricFontDelta,
+    high_contrast_lyrics: lowContrast || prev?.high_contrast_lyrics === true,
     force_low_flash_shots: [...targetedShots],
     template_overrides: templateOverrides,
     renormalize_audio: renormalizeAudio,
@@ -540,6 +586,7 @@ export interface BuildMvMatrixVariantJobInput {
   preview_thumbnail_relpath?: string;
   preview_sheet_relpath?: string;
   assets?: HybridRenderAssetEntryV1[];
+  story_plates?: readonly MvMatrixStoryPlate[];
   clips?: readonly SeedanceClip[];
   clip_source_tag?: string;
   hybrid_clip_shot_ids?: readonly string[];
@@ -560,12 +607,57 @@ export interface BuiltMvMatrixVariantJob {
   clip_shot_ids: string[];
 }
 
+const STORY_CAMERA = ["push_in", "pan_right", "pull_out", "pan_left"] as const;
+
+/** Plan on the frame grid without changing the analyzed timeline or its digest.
+ * Prefer section changes near downbeats, then split long holds on strong beats
+ * when there are more boards than sections. Shorter board lists cycle in order. */
+function storySections(timeline: MusicTimelineV1, plateCount: number): MusicTimelineV1["sections"] {
+  const { fps, total_frames: total } = timeline.timing;
+  const beats = timeline.beats.map(beat => ({
+    frame: Math.round(beat.time_ms * fps / 1000),
+    strength: beat.is_downbeat ? 1 : beat.strength * 0.8,
+  })).filter(b => b.frame > 0 && b.frame < total);
+  const cuts = new Set([0, total]);
+  for (const section of timeline.sections.slice(0, -1)) {
+    const cost = (b: typeof beats[number]) => Math.abs(b.frame - section.end_frame) - b.strength * fps * 0.5;
+    const nearest = beats.reduce<typeof beats[number] | undefined>((best, b) =>
+      !best || cost(b) < cost(best) ? b : best, undefined);
+    if (nearest) cuts.add(nearest.frame);
+  }
+  const boundaries = [...cuts].sort((a, b) => a - b);
+  while (boundaries.length - 1 < plateCount) {
+    let index = 1, bestScore = 0, split = 0;
+    for (const beat of beats) {
+      while (boundaries[index]! < beat.frame) index++;
+      const room = Math.min(beat.frame - boundaries[index - 1]!, boundaries[index]! - beat.frame);
+      const score = room * (1 + beat.strength);
+      if (score > bestScore) { split = beat.frame; bestScore = score; }
+    }
+    if (!split) throw new RangeError("插画数量超过时间线可用拍点，无法为每张插画安排镜头");
+    boundaries.push(split);
+    boundaries.sort((a, b) => a - b);
+  }
+  return boundaries.slice(1).map((end_frame, i) => {
+    const start_frame = boundaries[i]!;
+    const section = timeline.sections.find(s => s.end_frame > (start_frame + end_frame) / 2) ?? timeline.sections.at(-1)!;
+    return { ...section, start_frame, end_frame, start_ms: Math.round(start_frame * 1000 / fps),
+      end_ms: Math.round(end_frame * 1000 / fps) };
+  });
+}
+
 export function buildMvMatrixVariantJob(input: BuildMvMatrixVariantJobInput): BuiltMvMatrixVariantJob {
   const presetId = MvMatrixPresetId.parse(input.preset_id);
   const preset = MV_MATRIX_PRESETS[presetId];
   const deliverySpec = resolveMvMatrixDeliverySpec(MvMatrixDeliveryAspect.parse(input.delivery_aspect));
   const fps = input.fps ?? (input.timeline.timing.fps === 30 ? 30 : AVS_DEFAULT_FPS);
   AvsFps.parse(fps);
+  const plates = presetId === "B4_illustrated_story" ? MvMatrixStoryPlates.parse(input.story_plates) : [];
+  const assets: HybridRenderAssetEntryV1[] = [...(input.assets ?? [])];
+  for (const { asset_id, relpath, sha256 } of plates) {
+    assets.push({ kind: "image", asset_id, relpath, sha256, license: "licensed_local" });
+  }
+  const sections = plates.length ? storySections(input.timeline, plates.length) : input.timeline.sections;
 
   const paletteRaw = input.palette
     ?? (input.track_palette_id ? MV_MATRIX_TRACK_PALETTES[input.track_palette_id] : preset.default_palette);
@@ -586,19 +678,30 @@ export function buildMvMatrixVariantJob(input: BuildMvMatrixVariantJobInput): Bu
     seed?: number;
   }> = {};
 
-  input.timeline.sections.forEach((section, index) => {
+  const onlyTransitions = presetId === "B1_spectrum_rhythm" &&
+    sections.every(section => preset.section_templates[section.label] === "rhythm.pulse_rings");
+  sections.forEach((section, index) => {
     const shotId = `S${String(index + 1).padStart(2, "0")}`;
     if (preset.render_mode === "hybrid_composite" && clipShotSet.has(shotId)) {
       shotOverrides[shotId] = { render_strategy: "ai_video" };
       return;
     }
-    const baseTemplate = preset.section_templates[section.label];
+    const baseTemplate = onlyTransitions && index === 0 ? "rhythm.spectrum_bars" : preset.section_templates[section.label];
     const overrideTemplate = rework?.template_overrides[shotId];
-    const templateId = overrideTemplate ?? baseTemplate;
+    // A legacy G04 override must never turn a B preset back into generic mist.
+    const templateId = presetId === "C1_offline_hybrid" ? overrideTemplate ?? baseTemplate : baseTemplate;
+    const plate = plates.length ? plates[index % plates.length] : undefined;
+    const rings = templateId === "rhythm.pulse_rings";
+    const reactive = rings
+      ? { enabled: true, source: "beat_pulse" as const, gain: 0.22, smoothing: 0.92 }
+      : preset.default_audio_reactive;
+    const calm = rework?.force_low_flash_shots.includes(shotId) ?? false;
+    const attenuation = calm ? (rework?.revision === 3 ? 0.45 : 0.65) : 1;
+    const density = rings ? 0.24 : preset.default_density;
     const rawEnergy = section.mean_energy !== undefined
       ? Math.max(0, Math.min(1, section.mean_energy))
       : section.label === "chorus" ? 0.85 : section.label === "intro" || section.label === "outro" ? 0.32 : 0.58;
-    const scaledIntensity = (0.35 + rawEnergy * 0.95) * preset.base_motion_scale;
+    const scaledIntensity = (0.35 + rawEnergy * 0.95) * preset.base_motion_scale * attenuation * (rings ? 0.72 : 1);
     const cappedIntensity = rework?.motion_intensity_cap !== undefined
       ? Math.min(scaledIntensity, rework.motion_intensity_cap)
       : scaledIntensity;
@@ -613,9 +716,17 @@ export function buildMvMatrixVariantJob(input: BuildMvMatrixVariantJobInput): Bu
         palette: [...palette],
         seed,
         grain: preset.default_grain ?? 0.12,
+        ...(density !== undefined ? { density: density * attenuation } : {}),
+        ...(preset.default_vignette !== undefined ? { vignette: preset.default_vignette } : {}),
         ...(preset.default_speed !== undefined ? { speed: preset.default_speed } : {}),
         ...(preset.default_camera ? { camera: { ...preset.default_camera } } : {}),
-        ...(preset.default_audio_reactive ? { audio_reactive: { ...preset.default_audio_reactive } } : {}),
+        ...(plate ? {
+          plate_asset_id: plate.asset_id,
+          camera: { motion: STORY_CAMERA[index % STORY_CAMERA.length]!, amount: 0.14 * attenuation },
+        } : {}),
+        ...(reactive ? { audio_reactive: { ...reactive,
+          ...(calm && reactive.enabled ? { gain: (reactive.gain ?? 1) * attenuation, smoothing: 0.96 } : {}),
+        } } : {}),
         motion_intensity: motionIntensity,
       },
     };
@@ -623,7 +734,8 @@ export function buildMvMatrixVariantJob(input: BuildMvMatrixVariantJobInput): Bu
 
   const hasLyricsTrack = input.timeline.lyrics.source_format !== "none";
   const overlayEnabled = input.lyrics_overlay_enabled ?? hasLyricsTrack;
-  const overlayMode: AvsLyricOverlayMode = input.lyrics_overlay_mode ?? (overlayEnabled ? "overlay_layer" : "none");
+  const overlayMode: AvsLyricOverlayMode = rework?.high_contrast_lyrics && hasLyricsTrack
+    ? "overlay_layer" : input.lyrics_overlay_mode ?? (overlayEnabled ? "overlay_layer" : "none");
 
   const baseVerticalMargin = deliverySpec.delivery_aspect === "3:4"
     ? Math.max(preset.lyric_overlay.safe_margin_ratio.vertical, 0.18)
@@ -644,7 +756,9 @@ export function buildMvMatrixVariantJob(input: BuildMvMatrixVariantJobInput): Bu
           vertical: verticalMargin,
         },
         position: preset.lyric_overlay.position,
-        colors: {
+        colors: rework?.high_contrast_lyrics ? {
+          ...CONTRAST_COLORS, secondary_hex: "#FFFFFF", outline_width_px: 6, shadow_opacity: 1,
+        } : {
           primary_hex: preset.lyric_overlay.primary_hex,
           secondary_hex: preset.lyric_overlay.secondary_hex,
           outline_hex: preset.lyric_overlay.outline_hex,
@@ -653,7 +767,7 @@ export function buildMvMatrixVariantJob(input: BuildMvMatrixVariantJobInput): Bu
             : preset.lyric_overlay.outline_width_px,
           shadow_opacity: preset.lyric_overlay.shadow_opacity,
         },
-        animation: preset.lyric_overlay.animation,
+        animation: rework?.high_contrast_lyrics ? "none" : preset.lyric_overlay.animation,
         bilingual_layout: "stacked_below",
         translation_scale: 0.72,
       };
@@ -669,7 +783,7 @@ export function buildMvMatrixVariantJob(input: BuildMvMatrixVariantJobInput): Bu
     job_id: input.job_id,
     project_id: input.project_id,
     idempotency_key: input.idempotency_key,
-    timeline: input.timeline,
+    timeline: { ...input.timeline, sections },
     timeline_relpath: input.timeline_relpath,
     timeline_sha256: input.timeline_sha256,
     aspect_preset: deliverySpec.avs_aspect_preset,
@@ -678,7 +792,7 @@ export function buildMvMatrixVariantJob(input: BuildMvMatrixVariantJobInput): Bu
     ...(input.clean_output_relpath ? { clean_output_relpath: input.clean_output_relpath } : {}),
     ...(input.preview_thumbnail_relpath ? { preview_thumbnail_relpath: input.preview_thumbnail_relpath } : {}),
     ...(input.preview_sheet_relpath ? { preview_sheet_relpath: input.preview_sheet_relpath } : {}),
-    ...(input.assets ? { assets: input.assets } : {}),
+    assets,
     render_mode: preset.render_mode,
     ...(input.clips ? { clips: input.clips } : {}),
     ...(input.clip_source_tag ? { clip_source_tag: input.clip_source_tag } : {}),

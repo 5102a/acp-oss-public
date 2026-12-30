@@ -1,18 +1,21 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import {
   AvsFps,
   AvsSafeId,
   MV_FAILURES,
   MV_MATRIX_DEFAULT_PRESETS,
+  MV_MATRIX_MIN_CONTRAST,
   MV_MATRIX_PRESETS,
   MvEvalBundleV1,
   MvMatrixDeliveryAspect,
   MvMatrixPresetId,
+  MvMatrixStoryPlates,
   PlatformError,
   SEEDANCE_MODEL,
   buildMvMatrixVariantJob,
+  mvMatrixLyricContrast,
   planMvMatrixReworkAdjustment,
   resolveHybridCompositeClipShotIds,
   resolveMvMatrixDeliverySpec,
@@ -22,6 +25,7 @@ import {
   type MvEvalRecordV1,
   type MvMatrixDeliverySpec,
   type MvMatrixReworkAdjustment,
+  type MvMatrixStoryPlate,
   type MvMatrixTrackPaletteId,
   type RenderReworkShotItemV1,
   type SeedanceClip,
@@ -29,6 +33,7 @@ import {
 import type { RuntimeService } from "../../../store.ts";
 import { buildOfflineSubprocessEnv, withZeroPaidMode } from "../../../execution/zero-paid-guard.ts";
 import { SongService } from "../../../music/song-service.ts";
+import { probeImageDimensions } from "../../../media/image-dimensions.ts";
 import { MvLedger } from "../../mv-eval/ledger.ts";
 import { OfflineMv, redactAndTruncateDiagnostic } from "../../mv-eval/offline.ts";
 import { canonical, checkBundle, computeMvEvalManifestSha256 } from "../../mv-eval/validation.ts";
@@ -36,7 +41,7 @@ import type { Session } from "../../mv-eval/session.ts";
 import { createRgbFrameReader } from "../media/mv-verify.ts";
 import { MV_PROPOSAL_EVENT } from "../services/mv-proposal-service.ts";
 import { AvsOfflineAdapter } from "./avs-offline-adapter.ts";
-import { ingestAvsReceipt, type IngestAvsReceiptResult } from "./avs-receipt-ingest.ts";
+import { detectImageMagicMime, expectedImageMimeFromExt, ingestAvsReceipt, type IngestAvsReceiptResult } from "./avs-receipt-ingest.ts";
 import { assertSafeAvsWorkspaceRoot, hasLocalMp4Video, resolveInsideAvsWorkspace, sha256Hex } from "./avs-workspace.ts";
 import { loadVersionMatrixBatch, normalizeLocalAudioLoudness } from "./mv-matrix-audio-bridge.ts";
 import {
@@ -63,6 +68,8 @@ export interface MvMatrixVariantPlanInput {
   hybrid_clip_shot_ids?: readonly string[];
   /** Verified local licensed video clips bound directly into C1 (zero testsrc2 mock). */
   licensed_clips?: readonly SeedanceClip[];
+  /** Ordered workspace-relative licensed images. Required only for B4. */
+  story_plates?: readonly MvMatrixStoryPlate[];
   /** Explicitly opt in to offline Seedance mock clips when no licensed_clips are supplied (default: false). */
   allow_synthetic_mock_clips?: boolean;
   lyrics_overlay_mode?: AvsLyricOverlayMode;
@@ -87,6 +94,7 @@ export interface MvMatrixRevisionHistoryEntry {
   eval_l0_result: "pass" | "fail" | "pending" | null;
   eval_l0_action: "none" | "hold" | "rework" | "whole_fail" | null;
   eval_error?: string | null;
+  a09_contrast?: number | null;
   loudness_normalized?: {
     target_lufs: number;
     target_true_peak_dbtp: number;
@@ -233,6 +241,28 @@ export interface MvMatrixServiceOptions {
   offlineMv?: OfflineMv;
   toolLockId?: string;
   verifyMedia?: boolean;
+}
+
+function invalidStoryPlate(): PlatformError {
+  return new PlatformError("VALIDATION_FAILED", "B4_illustrated_story 的 story_plates 缺失、来源不合法或图片校验失败",
+    "提供工作区内已授权的 PNG/JPEG/WebP、唯一 asset_id、相对路径、真实 SHA-256 和 local_licensed_image 来源。", 422);
+}
+
+function readStoryPlate(root: string, plate: MvMatrixStoryPlate): Buffer {
+  try {
+    const path = resolveInsideAvsWorkspace(root, plate.relpath, "story_plates");
+    const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      if (!fstatSync(fd).isFile()) throw invalidStoryPlate();
+      const bytes = readFileSync(fd);
+      if (sha256Hex(bytes) !== plate.sha256) throw invalidStoryPlate();
+      return bytes;
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    throw invalidStoryPlate();
+  }
 }
 
 function sanitizeSafeToken(raw: string, maxLen: number): string {
@@ -1231,11 +1261,35 @@ export function buildMvEvalBundleForVariant(input: {
   return checkBundle(draft);
 }
 
+// A normalized master forms its own immutable ledger cohort. Count only variants
+// actually joining this revision, including when siblings pass, fail, or stop early.
+function normalizationRoster(size: number) {
+  const arrivals = new Set<string>();
+  let participants = 0;
+  let release: (count: number) => void;
+  const capacity = new Promise<number>(resolve => { release = resolve; });
+  return (variantId: string, participating = false) => {
+    if (!arrivals.has(variantId)) {
+      arrivals.add(variantId);
+      if (participating) participants++;
+      if (arrivals.size === size) release(participants);
+    }
+    return capacity;
+  };
+}
+
+function normalizationRounds(size: number, revisions: number) {
+  const rounds = new Map<number, ReturnType<typeof normalizationRoster>>();
+  for (let rev = 2; rev <= revisions; rev++) rounds.set(rev, normalizationRoster(size));
+  return rounds;
+}
+
 function didRevisionImprove(
   previous: MvMatrixRevisionHistoryEntry,
   current: MvMatrixRevisionHistoryEntry,
 ): boolean {
   if (current.eval_l0_result === "pass" && previous.eval_l0_result !== "pass") return true;
+  if (current.a09_contrast != null && previous.a09_contrast != null && current.a09_contrast > previous.a09_contrast) return true;
   if (current.failed_checks_count < previous.failed_checks_count) return true;
   if (current.open_events_count < previous.open_events_count) return true;
   if (current.rework_shots.length < previous.rework_shots.length) return true;
@@ -1343,6 +1397,7 @@ export class MvMatrixService {
         : MV_MATRIX_DEFAULT_PRESETS.map(preset_id => ({ preset_id, delivery_aspect: "16:9" as const }));
 
       const seenPlanKeys = new Set<string>();
+      const storyImages = new Map<string, MvMatrixStoryPlate>();
       const normalizedPlans: Array<{
         plan: MvMatrixVariantPlanInput;
         preset: (typeof MV_MATRIX_PRESETS)[MvMatrixPresetId];
@@ -1351,8 +1406,17 @@ export class MvMatrixService {
         variantKey: string;
         isMockC1: boolean;
       }> = [];
-      for (const plan of plans) {
+      for (const rawPlan of plans) {
+        const plan = { ...rawPlan };
         const preset = MV_MATRIX_PRESETS[MvMatrixPresetId.parse(plan.preset_id)];
+        if (preset.preset_id === "B4_illustrated_story") {
+          const parsed = MvMatrixStoryPlates.safeParse(plan.story_plates);
+          if (!parsed.success) throw invalidStoryPlate();
+          plan.story_plates = parsed.data;
+          for (const plate of parsed.data) storyImages.set(JSON.stringify(plate), plate);
+        } else if (plan.story_plates !== undefined) {
+          throw invalidStoryPlate();
+        }
         const deliveryAspect = MvMatrixDeliveryAspect.parse(plan.delivery_aspect ?? "16:9");
         const deliverySpec = resolveMvMatrixDeliverySpec(deliveryAspect);
         const rawKey = plan.variant_key ?? `${preset.variant_key}_${deliverySpec.profile_code.toLowerCase()}`;
@@ -1426,6 +1490,18 @@ export class MvMatrixService {
         lyricsSha = version.lyrics?.source_refs?.[0]?.sha256 ?? null;
       }
 
+      // Validate the entire set before mutating the batch, writing to CAS, or scheduling siblings.
+      const verifiedPlates = [...storyImages.values()].map(plate => {
+        const bytes = readStoryPlate(this.workspaceRoot, plate);
+        const mime = detectImageMagicMime(bytes);
+        if (!mime || mime !== expectedImageMimeFromExt(plate.relpath)) throw invalidStoryPlate();
+        try {
+          return { plate, mime, dimensions: probeImageDimensions(bytes, mime, plate.sha256) };
+        } catch {
+          throw invalidStoryPlate();
+        }
+      });
+
       // Resolve or create mv_matrix_batches row (reusing queued version_created / reconciler batch if present).
       let batchId = input.batchId;
       if (!batchId) {
@@ -1440,6 +1516,13 @@ export class MvMatrixService {
         if (!existing) throw new PlatformError("TASK_NOT_FOUND", `MV 矩阵批次不存在：${batchId}`, "传入有效 batchId 或省略以自动新建。", 404);
         if (existing.song_id !== input.songId || existing.version_id !== input.versionId) {
           throw new PlatformError("GRAPH_CONFLICT", "MV 矩阵批次与歌曲版本不匹配", "核对 batchId。", 409);
+        }
+        const byKey = new Map(this.listVariants(batchId).map(v => [v.variant_key, v]));
+        for (const item of normalizedPlans) {
+          const prior = byKey.get(item.variantKey);
+          if (prior && (prior.preset_id !== item.preset.preset_id || prior.delivery_aspect !== item.deliveryAspect)) {
+            throw new PlatformError("VALIDATION_FAILED", "已登记的变体键与预设或画幅不一致", "改用唯一的 variant_key。", 422);
+          }
         }
         this.store.db.prepare(
           "UPDATE mv_matrix_batches SET status='analyzing', fps=?, blind_batch_id=COALESCE(blind_batch_id, ?), max_concurrency=?, updated_at=? WHERE batch_id=?",
@@ -1513,6 +1596,15 @@ export class MvMatrixService {
       }> = [];
 
       this.store.transaction(() => {
+        for (const { plate, mime, dimensions } of verifiedPlates) {
+          const bytes = readStoryPlate(this.workspaceRoot, plate);
+          this.runtime.registerMaterial({
+            type_id: "image", mime_type: mime, project_id: input.projectId, retention_class: "durable",
+            bytes_base64: bytes.toString("base64"),
+            metadata_json: { source_kind: plate.source, asset_id: plate.asset_id, relpath: plate.relpath,
+              license: "licensed_local", zero_paid: true, ...dimensions },
+          });
+        }
         for (const item of normalizedPlans) {
           const { plan, preset, deliverySpec, variantKey, isMockC1 } = item;
 
@@ -1579,6 +1671,8 @@ export class MvMatrixService {
       const syntheticBlindBatchId = effectiveBlindBatchId && realLandscapeCount > 0 && syntheticLandscapeCount > 0
         ? `${effectiveBlindBatchId.slice(0, 52)}_syn`
         : effectiveBlindBatchId;
+      const realRosters = normalizationRounds(realLandscapeCount, maxRevisions);
+      const syntheticRosters = normalizationRounds(syntheticLandscapeCount, maxRevisions);
 
       // W1-P2 + W1-P3: Dispatch all variants concurrently under shared global max 2 / per-song <= 2 scheduler.
       // Use allSettled so one variant error can never leave the batch permanently stuck in `running`.
@@ -1592,11 +1686,13 @@ export class MvMatrixService {
               ? syntheticBlindBatchId
               : effectiveBlindBatchId;
           const cohortSize = variantSyntheticEval ? syntheticLandscapeCount : realLandscapeCount;
+          const rosters = !cohortBlindBatchId ? undefined : variantSyntheticEval ? syntheticRosters : realRosters;
           return this.runVariantLifecycle({
             batchId: batchId!,
             blindBatchId: cohortBlindBatchId,
             evalSegmentId,
             landscapeBatchSize: Math.max(1, cohortSize),
+            rosters,
             plan,
             variant: record,
             sourceAudioRelpath: input.sourceAudioRelpath,
@@ -1611,6 +1707,9 @@ export class MvMatrixService {
             verifyMedia,
             allowSyntheticMockClips: input.allowSyntheticMockClips ?? false,
             ...(input.env ? { env: input.env } : {}),
+          }).finally(() => {
+            // Never hold a sibling at the rendezvous after an error or an early stop.
+            if (rosters) for (const arrive of rosters.values()) void arrive(record.variant_id);
           });
         }),
       );
@@ -1629,8 +1728,16 @@ export class MvMatrixService {
           : passedCount > 0 ? "partial_failed"
             : "failed";
 
-      this.store.db.prepare("UPDATE mv_matrix_batches SET status=?, updated_at=? WHERE batch_id=?")
-        .run(batchStatus, new Date().toISOString(), batchId);
+      // When the entire song moved to a new master, point callers at the playable batch.
+      const finalGroups = this.store.db.prepare(`
+        SELECT DISTINCT b.batch_id FROM mv_matrix_variants v
+        JOIN mv_eval_revisions r ON r.sample_id = v.eval_sample_id
+        JOIN mv_eval_batches b ON b.session_id = r.session_id
+        WHERE v.batch_id=? AND v.delivery_aspect='16:9' AND v.status='passed'
+      `).all(batchId);
+      const reviewBatchId = runEval && finalGroups.length === 1 ? String(finalGroups[0]!.batch_id) : effectiveBlindBatchId;
+      this.store.db.prepare("UPDATE mv_matrix_batches SET status=?, blind_batch_id=?, updated_at=? WHERE batch_id=?")
+        .run(batchStatus, reviewBatchId, new Date().toISOString(), batchId);
 
       return {
         batch: this.getBatch(batchId)!,
@@ -1638,7 +1745,7 @@ export class MvMatrixService {
         timeline,
         timeline_sha256: timelineSha,
         timeline_cache_hit: analysis.cache_hit,
-        blind_batch_id: effectiveBlindBatchId,
+        blind_batch_id: reviewBatchId,
       };
     });
   }
@@ -1648,6 +1755,7 @@ export class MvMatrixService {
     blindBatchId: string | null;
     evalSegmentId: string;
     landscapeBatchSize: number;
+    rosters?: ReturnType<typeof normalizationRounds>;
     plan: MvMatrixVariantPlanInput;
     variant: MvMatrixVariantRecord;
     sourceAudioRelpath: string;
@@ -1675,6 +1783,7 @@ export class MvMatrixService {
     let activeBlindBatchId = ctx.blindBatchId;
     let activeEvalTaskId = variant.eval_task_id ?? `task_${ctx.batchId}_${variant.variant_key}`;
     let activeBatchSize = ctx.landscapeBatchSize;
+    let evalAudioSha = ctx.timeline.audio.normalized_sha256;
     let evalAttempt = 0;
     let priorSampleId: string | null = null;
     let priorEfficiencyAttempts: MvEvalRecordV1["efficiency"]["attempts"] = [];
@@ -1682,6 +1791,8 @@ export class MvMatrixService {
     let clipSourceKind: MvMatrixClipSourceKind | null = null;
 
     for (let rev = 1; rev <= ctx.maxRevisions; rev++) {
+      // A failed render can advance without having registered for the previous round.
+      void ctx.rosters?.get(rev - 1)?.(variant.variant_id);
       const revDir = prepareVariantRevisionWorkspace({
         workspaceDir: this.workspaceRoot,
         batchId: ctx.batchId,
@@ -1816,6 +1927,8 @@ export class MvMatrixService {
               }
             }
 
+            // Each revision consumes the same verified bytes, even after a queued render or rework.
+            for (const plate of plan.story_plates ?? []) readStoryPlate(this.workspaceRoot, plate);
             const jobId = sanitizeSafeToken(`mvj_${ctx.batchId.slice(-10)}_${variant.variant_key}_r${rev}`, 64);
             const idempotencyKey = `mvm:${ctx.batchId}:${variant.variant_key}:rev-${rev}`;
             const built = buildMvMatrixVariantJob({
@@ -1833,6 +1946,7 @@ export class MvMatrixService {
               preview_thumbnail_relpath: revDir.previewThumbnailRelpath,
               preview_sheet_relpath: revDir.previewSheetRelpath,
               ...(clips.length > 0 ? { clips } : {}),
+              story_plates: plan.story_plates,
               ...(usedClipKind ? { clip_source_tag: usedClipKind } : {}),
               ...(plan.hybrid_clip_shot_ids ? { hybrid_clip_shot_ids: plan.hybrid_clip_shot_ids } : {}),
               ...(plan.track_palette_id ? { track_palette_id: plan.track_palette_id } : {}),
@@ -1964,6 +2078,7 @@ export class MvMatrixService {
           nextRevision: rev + 1,
           previous: rework,
           qaReworkShots: ingestRes.rework_shots,
+          shotIds: job.shots.map(s => s.shot_id),
           timeline: activeTimeline,
         });
         continue;
@@ -2033,6 +2148,7 @@ export class MvMatrixService {
           nextRevision: rev + 1,
           previous: rework,
           qaReworkShots: ingestRes.rework_shots,
+          shotIds: job.shots.map(s => s.shot_id),
           failedCheckIds: portraitLoudnessOk ? [] : ["G07"],
           errorCodes: portraitLoudnessOk ? [] : ["E_LUFS_I"],
           timeline: activeTimeline,
@@ -2061,21 +2177,18 @@ export class MvMatrixService {
 
       // If P2-2 audio re-normalization changed the reference audio SHA, open a dedicated cohort so
       // MvLedger's cross-variant cohort invariant stays intact.
-      if (activeTimeline.audio.normalized_sha256 !== ctx.timeline.audio.normalized_sha256) {
-        const existingNormCohort = `${activeBlindBatchId}`;
-        if (!existingNormCohort.includes("_norm_r")) {
-          activeBlindBatchId = `${ctx.blindBatchId}_norm_r${rev}`.slice(0, 64);
-          activeEvalTaskId = `${variant.eval_task_id ?? `task_${ctx.batchId}_${variant.variant_key}`}_norm_r${rev}`;
-          activeBatchSize = 1;
-          evalAttempt = 0;
-          priorSampleId = null;
-          priorEfficiencyAttempts = [];
-        }
+      const changedMaster = activeTimeline.audio.normalized_sha256 !== evalAudioSha;
+      if (changedMaster) {
+        evalAudioSha = activeTimeline.audio.normalized_sha256;
+        activeBlindBatchId = `${ctx.blindBatchId!.slice(0, 56)}_norm_r${rev}`;
+        activeEvalTaskId = `${variant.eval_task_id ?? `task_${ctx.batchId}_${variant.variant_key}`}_norm_r${rev}`;
+        evalAttempt = 0;
+        priorSampleId = null;
+        priorEfficiencyAttempts = [];
       }
 
-      // W1-P3: Keep full-video FFmpeg decode scan, bundle build, and Stage 1 `mv-eval` inside a SINGLE
-      // shared scheduler slot (P1-1: global <= 2, per-song <= 2, zero nested re-entrancy deadlock),
-      // wrapped in try/catch (P1-2) so exit 1 / exceptions close cleanly without breaking lineage.
+      // Release the scan slot before waiting for normalized peers. With more than
+      // two directions, holding either shared slot across this wait can deadlock.
       let evalRecord: MvEvalRecordV1;
       const sampleId = `${ctx.batchId}_${variant.variant_key}_r${rev}`;
       try {
@@ -2085,9 +2198,9 @@ export class MvMatrixService {
         const cleanAbsPath = cleanMv ? resolveInsideAvsWorkspace(this.workspaceRoot, revDir.cleanOutputRelpath) : null;
         const effectiveSynthetic = ctx.syntheticEval || clipSourceKind === "synthetic_mock_clip";
 
-        const evalOutcome = await this.scheduler.schedule(
+        const prepared = await this.scheduler.schedule(
           variant.song_id,
-          `${ctx.batchId}:${variant.variant_key}:eval-r${rev}`,
+          `${ctx.batchId}:${variant.variant_key}:scan-r${rev}`,
           async () => {
             const extractedVisual = await extractRealMvEvalVisualEvidence({
               finalAbsPath,
@@ -2135,15 +2248,27 @@ export class MvMatrixService {
               renderWallSec,
             });
 
+            return { kind: "ready" as const, bundle };
+          },
+        );
+        const capacity = ctx.rosters?.get(rev)?.(variant.variant_id, changedMaster && prepared.kind === "ready");
+        if (changedMaster && prepared.kind === "ready") {
+          if (!capacity) throw new Error("缺少归一化评测组");
+          activeBatchSize = await capacity;
+        }
+        const evalOutcome = prepared.kind === "hold_missing_evidence" ? prepared : await this.scheduler.schedule(
+          variant.song_id,
+          `${ctx.batchId}:${variant.variant_key}:eval-r${rev}`,
+          async () => {
             await this.ledger.write("register_sample", {
               event_id: `mvm-reg-${sampleId}-${randomUUID().slice(0, 8)}`,
               payload: {
                 batch_size: activeBatchSize,
                 video: revDir.finalOutputRelpath,
                 artifact_sha256: finalMv.sha256,
-                bundle,
+                bundle: prepared.bundle,
               },
-            });
+            }, ctx.batchId);
             await this.ledger.write("submit_qc_receipt", {
               event_id: `mvm-qc-${sampleId}-${randomUUID().slice(0, 8)}`,
               payload: {
@@ -2266,6 +2391,8 @@ export class MvMatrixService {
       const l0Result: "pass" | "fail" | "pending" = evalRecord.l0.result ?? "pending";
       const l0Action = evalRecord.l0.action;
       const offlineScore = evalRecord.l1?.offline_score ?? null;
+      const a09Contrast = mvMatrixLyricContrast(evalRecord);
+      const lowContrast = a09Contrast !== null && a09Contrast < MV_MATRIX_MIN_CONTRAST;
 
       const entry: MvMatrixRevisionHistoryEntry = {
         revision: rev,
@@ -2288,6 +2415,7 @@ export class MvMatrixService {
         failed_checks_count: failedChecks.length,
         open_events_count: openEvents.length,
         eval_offline_score: offlineScore,
+        a09_contrast: a09Contrast,
         rework_actions: rework?.applied_actions ?? [],
         recorded_at: new Date().toISOString(),
       };
@@ -2296,7 +2424,7 @@ export class MvMatrixService {
       let terminalStatus: MvMatrixVariantRecord["status"] | null = null;
       let stopReason: string | null = null;
 
-      if (l0Result === "pass" && l0Action === "none") {
+      if (l0Result === "pass" && l0Action === "none" && !lowContrast) {
         terminalStatus = "passed";
       } else if (l0Action === "whole_fail") {
         terminalStatus = "stopped_early";
@@ -2308,6 +2436,7 @@ export class MvMatrixService {
         terminalStatus = "failed";
         stopReason = "max_revisions_exhausted";
       }
+      if (lowContrast && terminalStatus && l0Result === "pass") stopReason = `A09<4.5:${a09Contrast}:${stopReason}`;
 
       this.persistVariantRevision(variant.variant_id, {
         status: terminalStatus ?? "reworking",
@@ -2324,6 +2453,7 @@ export class MvMatrixService {
         cover_material_id: coverImg?.material.material_id ?? null,
         cover_sha256: coverImg?.sha256 ?? null,
         eval_sample_id: sampleId,
+        eval_task_id: activeEvalTaskId,
         eval_record_id: evalRecord.record_id,
         eval_l0_result: l0Result,
         eval_l0_action: l0Action,
@@ -2340,9 +2470,11 @@ export class MvMatrixService {
         nextRevision: rev + 1,
         previous: rework,
         qaReworkShots: ingestRes.rework_shots,
+        shotIds: job.shots.map(s => s.shot_id),
         failedCheckIds: failedChecks.map(c => c.id),
         errorCodes: failedChecks.flatMap(c => c.error_codes),
         attributionRefs: evalRecord.attribution.map(a => a.ref),
+        a09Contrast,
         timeline: activeTimeline,
       });
     }
@@ -2429,6 +2561,10 @@ export class MvMatrixService {
     }
     if (sample.bundle.synthetic) {
       throw new PlatformError("TASK_NOT_RUNNABLE", "合成演练样本不可用于真实 MV 提议与确认", "使用真实非合成样本完成盲评与确认。", 409);
+    }
+    const contrast = mvMatrixLyricContrast(sample.record);
+    if (contrast !== null && contrast < MV_MATRIX_MIN_CONTRAST) {
+      throw new PlatformError("TASK_NOT_RUNNABLE", "A09 字幕对比度低于 4.5", "切换黑底白字并重渲复验。", 409);
     }
     if (
       sample.record.l0.status !== "complete" ||
@@ -2542,6 +2678,7 @@ export class MvMatrixService {
       cover_material_id?: string | null;
       cover_sha256?: string | null;
       eval_sample_id?: string | null;
+      eval_task_id?: string | null;
       eval_record_id?: string | null;
       eval_l0_result?: "pass" | "fail" | "pending" | null;
       eval_l0_action?: "none" | "hold" | "rework" | "whole_fail" | null;
@@ -2566,6 +2703,7 @@ export class MvMatrixService {
           cover_material_id=COALESCE(?, cover_material_id),
           cover_sha256=COALESCE(?, cover_sha256),
           eval_sample_id=COALESCE(?, eval_sample_id),
+          eval_task_id=COALESCE(?, eval_task_id),
           eval_record_id=COALESCE(?, eval_record_id),
           eval_l0_result=COALESCE(?, eval_l0_result),
           eval_l0_action=COALESCE(?, eval_l0_action),
@@ -2589,6 +2727,7 @@ export class MvMatrixService {
       patch.cover_material_id ?? null,
       patch.cover_sha256 ?? null,
       patch.eval_sample_id ?? null,
+      patch.eval_task_id ?? null,
       patch.eval_record_id ?? null,
       patch.eval_l0_result ?? null,
       patch.eval_l0_action ?? null,

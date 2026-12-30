@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { ChildProcess, execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import dns from "node:dns";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import { tmpdir } from "node:os";
@@ -15,6 +15,7 @@ import {
   CreateProjectInput,
   HybridRenderJobV1,
   MV_MATRIX_DEFAULT_PRESETS,
+  MV_MATRIX_PRESETS,
   MvEvalBundleV1,
   MvEvalRecordV1,
   PlatformError,
@@ -23,6 +24,7 @@ import {
   planMvMatrixReworkAdjustment,
   resolveMvMatrixDeliverySpec,
   type MusicTimelineV1,
+  type MvMatrixStoryPlate,
 } from "@acp/contract";
 import { openVersionedStore } from "../src/storage/versioned-store.ts";
 import { RuntimeService } from "../src/store.ts";
@@ -82,6 +84,8 @@ import { MvMatrixScheduler, getSharedMvMatrixScheduler } from "../src/features/v
 import { MvMatrixService, buildMvEvalBundleForVariant } from "../src/features/video/execution/mv-matrix-service.ts";
 import { createRgbFrameReader, measureLoudness, probeMedia, runTool } from "../src/features/video/media/mv-verify.ts";
 import { MvLedger } from "../src/features/mv-eval/ledger.ts";
+import { offlineScore } from "../src/features/mv-eval/math.ts";
+import type { Session } from "../src/features/mv-eval/session.ts";
 import { OfflineMv, redactAndTruncateDiagnostic } from "../src/features/mv-eval/offline.ts";
 import { registerMvEvalRoutes } from "../src/features/mv-eval/routes.ts";
 import { canonical, computeMvEvalManifestSha256 } from "../src/features/mv-eval/validation.ts";
@@ -507,7 +511,7 @@ function makeOfflineAvsExecutor(options: {
 function makeMvEvalRecordFromBundle(
   bundle: MvEvalBundleV1,
   mode:
-    | { kind: "pass"; scoreBonus?: number }
+    | { kind: "pass"; a09?: number }
     | { kind: "rework"; failedChecks: Array<{ id: "G01" | "G03" | "G04" | "G06"; code: string }> }
     | { kind: "whole_fail" },
 ): { record: MvEvalRecordV1; exitCode: number } {
@@ -550,11 +554,21 @@ function makeMvEvalRecordFromBundle(
     wall_s: wallS,
   };
   for (const atom of rec.l1!.atoms) {
+    // The frozen generic record has A09=4. Matrix passes need a measured 4.5 or higher.
+    if (atom.id === "A09") {
+      const ratio = mode.kind === "pass" ? mode.a09 ?? 4.5 : 4.5;
+      atom.raw_value = ratio;
+      atom.normalized_0_100 = Math.max(0, Math.min(100, (ratio - 2) * 40));
+    }
     if (atom.id === "E01" || atom.id === "E02") { atom.raw_value = 0; atom.normalized_0_100 = 100; }
     if (atom.id === "E03") { atom.raw_value = wallS; atom.normalized_0_100 = 100; }
     if (atom.id === "E04") { atom.raw_value = Number(rec.efficiency.reworked); atom.normalized_0_100 = rec.efficiency.reworked ? 0 : 100; }
     if (atom.id === "E05") { atom.raw_value = Number(rec.efficiency.first_pass); atom.normalized_0_100 = rec.efficiency.first_pass ? 100 : 0; }
   }
+
+  const { groups, Q } = offlineScore(rec.l1!.atoms);
+  rec.l1!.groups = groups;
+  rec.l1!.offline_score = rec.calibration.calibrated_score = Q;
 
   const g01 = rec.l0.checks.find(c => c.id === "G01")!;
   g01.observed = {
@@ -685,6 +699,113 @@ function makeTempEnv(t: TestContext) {
     },
   };
 }
+
+function assertContrastOverlay(job: HybridRenderJobV1) {
+  assert.equal(job.lyrics_overlay.mode, "overlay_layer");
+  const colors = job.lyrics_overlay.colors!;
+  assert.equal(colors.primary_hex, "#FFFFFF");
+  assert.equal(colors.outline_hex, "#000000");
+  assert.ok(colors.outline_width_px >= 5 && colors.shadow_opacity! >= 0.9);
+}
+
+function storyBoards(workspace: string): MvMatrixStoryPlate[] {
+  mkdirSync(join(workspace, "inputs"), { recursive: true });
+  return ["0x213548", "0xEFAC68", "0x67A3BC", "0x3B192D"].map((color, i) => {
+    const relpath = `inputs/board-${i}.png`;
+    const file = join(workspace, relpath);
+    execFileSync("ffmpeg", ["-nostdin", "-v", "error", "-f", "lavfi", "-i", `color=c=${color}:s=1920x1080`,
+      "-frames:v", "1", "-threads", "1", file]);
+    return { asset_id: `board_${i}`, relpath, sha256: sha256Hex(readFileSync(file)), source: "local_licensed_image" };
+  });
+}
+
+const visualPresets = ["B1_spectrum_rhythm", "B2_dynamic_lyrics", "B3_geometric_atmos", "B4_illustrated_story"] as const;
+
+test("B1–B4 stay disjoint through G04 and A09 rework, with strong-beat B4 cuts and frozen AVS jobs", () => {
+  const timeline = makeTimelineDoc({
+    srcRelpath: "song.wav", srcSha: "a".repeat(64), normRelpath: "norm.wav", normSha: "b".repeat(64),
+    lrcText: "[00:00.10]字幕\n[00:02.00]测试\n", fps: 30, durationMs: 8000,
+  });
+  // One long musical section must still consume all boards on the three interior downbeats.
+  timeline.sections = [{ ...timeline.sections[1]!, start_ms: 0, start_frame: 0, end_ms: 8000, end_frame: 240 }];
+  const story_plates = Array.from({ length: 4 }, (_, i) => ({
+    asset_id: `p${i}`, relpath: `p${i}.png`, sha256: String(i).repeat(64), source: "local_licensed_image" as const,
+  }));
+  const used = new Set<string>();
+  for (const preset_id of visualPresets) {
+    const templates = new Set(Object.values(MV_MATRIX_PRESETS[preset_id].section_templates));
+    for (const id of templates) {
+      assert.ok(!used.has(id), `shared template ${id}`);
+      used.add(id);
+    }
+    const input = {
+      job_id: "job_01", project_id: "project", idempotency_key: "matrix-rework",
+      preset_id, delivery_aspect: "16:9" as const, timeline, timeline_relpath: "timeline.json",
+      timeline_sha256: "a".repeat(64), final_output_relpath: "final.mp4",
+      ...(preset_id === "B4_illustrated_story" ? { story_plates } : {}),
+    };
+    const first = buildMvMatrixVariantJob(input).job;
+    const adjustment = planMvMatrixReworkAdjustment({
+      presetId: preset_id, nextRevision: 2, timeline, failedCheckIds: ["G04"], a09Contrast: 4.49,
+    });
+    assert.equal(adjustment.high_contrast_lyrics, true);
+    assert.equal(planMvMatrixReworkAdjustment({ presetId: preset_id, nextRevision: 2, timeline, a09Contrast: 4.5 }).high_contrast_lyrics, false);
+    const revised = buildMvMatrixVariantJob({ ...input, rework: adjustment }).job;
+    for (const job of [first, revised]) {
+      assert.deepEqual(validateAgainstDraft202012(SCHEMA_JOB, job), []);
+      assert.equal(ajvValidateJob(job), true);
+      assert.ok(job.shots.every(s => s.kind === "template" && templates.has(s.template_id)));
+    }
+    assertContrastOverlay(revised);
+    assert.equal(revised.lyrics_overlay.colors!.shadow_opacity, 1);
+    assert.equal(revised.lyrics_overlay.colors!.secondary_hex, "#FFFFFF");
+    const before = first.shots[0]!, after = revised.shots[0]!;
+    assert.equal(before.kind, "template");
+    assert.equal(after.kind, "template");
+    assert.ok(after.params.motion_intensity! <= before.params.motion_intensity!);
+    if (before.params.density) assert.ok(after.params.density! < before.params.density);
+    if (preset_id === "B4_illustrated_story") {
+      assert.deepEqual(first.shots.map(s => s.timing.mode === "frames" && s.timing.start_frame), [0, 60, 120, 180]);
+      assert.deepEqual(revised.assets, first.assets);
+    }
+  }
+});
+
+test("B4 rejects missing, spoofed, non-local and symlinked story_plates with 422 before side effects", async t => {
+  const env = makeTempEnv(t);
+  const board = storyBoards(env.workspaceDir)[0]!;
+  const audio = await synthesizeLocalMasterWav({ workspaceDir: env.workspaceDir, outRelpath: "inputs/song.wav", durationSec: 2, frequencyHz: 330 });
+  const reg = await registerLocalLicensedAudioVersion({ runtime: env.runtime, projectId: env.project.project_id,
+    workspaceDir: env.workspaceDir, audioRelpath: audio.relpath, idempotencyKey: "story:negative:v1", title: "B4 validation" });
+  const fake = Buffer.from("not an image");
+  writeFileSync(join(env.workspaceDir, "inputs/fake.png"), fake);
+  const external = join(env.root, "external");
+  mkdirSync(external);
+  writeFileSync(join(external, "board.png"), readFileSync(join(env.workspaceDir, board.relpath)));
+  symlinkSync(external, join(env.workspaceDir, "escape"), "junction");
+  const adapter = new AvsOfflineAdapter({ store: env.store, executor: async () => assert.fail("unexpected AVS call") });
+  const service = new MvMatrixService({ runtime: env.runtime, workspaceDir: env.workspaceDir, dataDir: env.dataDir, adapter });
+  const before = env.store.db.prepare("SELECT count(*) AS n FROM materials_v2").get()!.n;
+  const invalid = [
+    undefined, [], [{ ...board, sha256: undefined }], [{ ...board, sha256: "a".repeat(64) }],
+    [{ ...board, source: "https://example.invalid" }], [{ ...board, source: undefined }],
+    [{ ...board, relpath: "https://example.invalid/file.png" }], [{ ...board, relpath: "/absolute.png" }],
+    [{ ...board, relpath: "../external/board.png" }], [{ ...board, relpath: "escape/board.png" }],
+    [{ ...board, relpath: "inputs/fake.png", sha256: sha256Hex(fake) }],
+    [board, { ...board, asset_id: "missing", relpath: "inputs/missing.png" }], [board, board],
+  ];
+  for (const story_plates of invalid) {
+    await assert.rejects(service.executeMatrixBatch({
+      projectId: env.project.project_id, songId: reg.song.song_id, versionId: reg.version.version_id, sourceAudioRelpath: audio.relpath,
+      variants: [{ preset_id: "B1_spectrum_rhythm" },
+        { preset_id: "B4_illustrated_story", story_plates: story_plates as MvMatrixStoryPlate[] }],
+    }), (error: unknown) => error instanceof PlatformError && error.httpStatus === 422 &&
+      error.code === "VALIDATION_FAILED" && error.message.includes("story_plates"));
+  }
+  assert.equal(env.store.db.prepare("SELECT count(*) AS n FROM materials_v2").get()!.n, before);
+  assert.equal(service.getBatch(reg.batch!.batch_id)!.status, "queued");
+  assert.equal(service.listVariants(reg.batch!.batch_id).length, 0);
+});
 
 // =================================================================================================
 // W1-P0: Zero-paid 3-layer hard isolation
@@ -1149,9 +1270,27 @@ test("W1-P2: B1/B2/B3 + C1 differentiated jobs (16:9, 9:16, 3:4) pass Draft 2020
     assert.equal(jC1.render_mode, "hybrid_composite");
 
     const templateSet = (j: HybridRenderJobV1) => new Set(j.shots.filter(s => s.kind === "template").map(s => s.template_id));
-    assert.ok(templateSet(jB1).has("atmos.ink_wash_flow") || templateSet(jB1).has("atmos.horizon_mist"));
-    assert.ok(templateSet(jB2).has("atmos.horizon_mist") || templateSet(jB2).has("atmos.ink_wash_flow"));
-    assert.ok(templateSet(jB3).has("atmos.ink_wash_flow") && templateSet(jB3).has("atmos.horizon_mist"));
+    assert.deepEqual(templateSet(jB1), new Set(["rhythm.spectrum_bars", "rhythm.pulse_rings"]));
+    assert.deepEqual(templateSet(jB2), new Set(["typo.lyric_focus"]));
+    assert.deepEqual(templateSet(jB3), new Set(["rhythm.geometric_tunnel"]));
+    for (const shot of jB1.shots) {
+      assert.equal(shot.kind, "template");
+      assert.equal(shot.params.audio_reactive?.enabled, true);
+      assert.equal(shot.params.audio_reactive?.source, shot.template_id === "rhythm.pulse_rings" ? "beat_pulse" : "rms");
+      assert.ok(shot.params.audio_reactive.smoothing! >= 0.85);
+      assert.ok(shot.params.density! > 0 && shot.params.density! <= 0.4);
+      assert.ok(shot.params.motion_intensity! > 0 && shot.params.motion_intensity! <= 0.6);
+    }
+    assert.equal(jB2.lyrics_overlay.animation, "karaoke_fill");
+    assert.ok(jB2.lyrics_overlay.font_size_px! >= 64);
+    assertContrastOverlay(jB2);
+    for (const shot of jB3.shots) {
+      assert.equal(shot.kind, "template");
+      assert.equal(shot.params.camera?.motion, "push_in");
+      assert.equal(shot.params.audio_reactive?.source, "beat_pulse");
+      assert.ok(shot.params.audio_reactive.smoothing! >= 0.85);
+      assert.ok(shot.params.motion_intensity! <= 0.8);
+    }
     assert.ok(jC1.shots.some(s => s.kind === "prerendered_clip"), "C1 must include offline Seedance prerendered_clip");
     assert.ok(jC1.shots.some(s => s.kind === "template"), "C1 must include code-motion template shots");
     assert.notEqual(jB1.lyrics_overlay.position, jB2.lyrics_overlay.position);
@@ -2686,7 +2825,115 @@ test("P2-1: canonical() and computeMvEvalManifestSha256() match Python json.dump
   assert.equal(computeMvEvalManifestSha256(sampleBundle), sha256Hex(expectedJson));
 });
 
-test("P2-2: G07 loudness failure triggers directed local FFmpeg loudness normalization (-14.0 LUFS / <= -2.5 dBTP) and passes on rev 2", async t => {
+test("B4 horizontal + vertical material binding, L0-pass A09 repair and all six blind pairs across B1–B4", async t => {
+  const env = makeTempEnv(t);
+  const plates = storyBoards(env.workspaceDir);
+  const audio = await synthesizeLocalMasterWav({
+    workspaceDir: env.workspaceDir, outRelpath: "inputs/song.wav", durationSec: 4, frequencyHz: 330,
+  });
+  const lyricsRelpath = "inputs/song.lrc";
+  writeFileSync(join(env.workspaceDir, lyricsRelpath), "[00:00.20]同曲审片\n[00:02.00]插画故事\n");
+  const reg = await registerLocalLicensedAudioVersion({
+    runtime: env.runtime, projectId: env.project.project_id, workspaceDir: env.workspaceDir, audioRelpath: audio.relpath,
+    lyrics: { format: "lrc", relpath: lyricsRelpath }, idempotencyKey: "story:blind:v1", title: "Same song",
+  });
+  const adapter = new AvsOfflineAdapter({ store: env.store, executor: makeOfflineAvsExecutor({ durationMs: 4000 }) });
+  const offlineMv = new OfflineMv(
+    { ACP_MV_EVAL_WORKSPACE: env.workspaceDir, ACP_AVS_REPO_ROOT: env.workspaceDir }, async req => {
+      const file = (flag: string) => join(env.workspaceDir, req.args[req.args.indexOf(flag) + 1]!);
+      const bundle = MvEvalBundleV1.parse(JSON.parse(readFileSync(file("--bundle"), "utf8")));
+      const a09 = bundle.task.direction_id === "B2" && bundle.task.attempt === 1 ? 3.5 : 4.5;
+      const { record, exitCode } = makeMvEvalRecordFromBundle(bundle, { kind: "pass", a09 });
+      writeFileSync(file("--out"), JSON.stringify(record));
+      return { exitCode, stdout: "", stderr: "" };
+    },
+  );
+  const service = new MvMatrixService({ runtime: env.runtime, workspaceDir: env.workspaceDir, dataDir: env.dataDir, adapter, offlineMv });
+  const result = await service.executeMatrixBatch({
+    projectId: env.project.project_id, songId: reg.song.song_id, versionId: reg.version.version_id,
+    sourceAudioRelpath: audio.relpath, lyricsRelpath,
+    variants: [
+      ...visualPresets.map(preset_id => ({ preset_id, ...(preset_id === "B4_illustrated_story" ? { story_plates: plates } : {}) })),
+      { preset_id: "B4_illustrated_story", story_plates: plates, delivery_aspect: "9:16" },
+    ],
+  });
+  assert.equal(result.batch.status, "completed", result.variants.map(v => v.stop_reason).join(", "));
+  const jobs = (relpath: string) => HybridRenderJobV1.parse(JSON.parse(readFileSync(join(env.workspaceDir, relpath), "utf8")));
+  const b4 = result.variants.filter(v => v.preset_id === "B4_illustrated_story");
+  assert.deepEqual(b4.map(v => v.delivery_aspect), ["16:9", "9:16"]);
+  for (const variant of b4) {
+    const job = jobs(variant.job_relpath!);
+    assert.equal(job.output_spec.aspect_preset, variant.delivery_aspect);
+    assert.deepEqual(validateAgainstDraft202012(SCHEMA_JOB, job), []);
+    assert.equal(ajvValidateJob(job), true);
+    assertContrastOverlay(job);
+    assert.deepEqual(job.assets, plates.map(({ asset_id, relpath, sha256 }) =>
+      ({ kind: "image", asset_id, relpath, sha256, license: "licensed_local" })));
+    assert.deepEqual(job.shots.map((s, i) => {
+      assert.equal(s.kind, "template");
+      assert.equal(s.template_id, "plate.ken_burns_image");
+      assert.equal(s.params.plate_asset_id, plates[i]!.asset_id);
+      assert.ok(s.params.vignette! > 0 && s.params.grain! > 0);
+      return s.params.camera?.motion;
+    }), ["push_in", "pan_right", "pull_out", "pan_left"]);
+  }
+  assert.equal(b4[1]!.eval_sample_id, null);
+  const materials = env.store.db.prepare(`SELECT material_id, sha256 FROM materials_v2 WHERE type_id='image'
+    AND project_id=? AND json_extract(metadata_json,'$.source_kind')='local_licensed_image'`).all(env.project.project_id);
+  assert.equal(materials.length, plates.length);
+  assert.deepEqual(new Set(materials.map(m => m.sha256)), new Set(plates.map(p => p.sha256)));
+  for (const m of materials) assert.equal(sha256Hex(env.runtime.readMaterialV2Bytes(String(m.material_id)).bytes), m.sha256);
+
+  const b2 = result.variants.find(v => v.direction_id === "B2")!;
+  assert.deepEqual(b2.history.map(h => [h.eval_l0_result, h.a09_contrast]), [["pass", 3.5], ["pass", 4.5]]);
+  assert.ok(b2.history[1]!.rework_actions.some(a => a.includes("A09<4.5")));
+  const revised = jobs(b2.job_relpath!);
+  assertContrastOverlay(revised);
+  assert.equal(revised.lyrics_overlay.colors!.secondary_hex, "#FFFFFF");
+  assert.equal(revised.lyrics_overlay.colors!.shadow_opacity, 1);
+  assert.notEqual(b2.history[0]!.final_mv_sha256, b2.final_mv_sha256);
+  assert.equal(env.store.db.prepare("SELECT count(*) AS n FROM mv_eval_revisions WHERE task_id=?").get(b2.eval_task_id!)!.n, 2);
+  const batches = env.store.db.prepare("SELECT batch_id,state FROM mv_eval_batches").all();
+  assert.equal(batches.length, 1);
+  assert.equal(result.blind_batch_id, batches[0]!.batch_id);
+  const session = JSON.parse(String(batches[0]!.state)) as Session;
+  const directions = new Map(session.samples.map(s => [s.blind_id, s.bundle.task.direction_id]));
+  assert.ok(session.samples.every(s => s.batch_size === 4 && !s.bundle.synthetic));
+  for (let i = 0; i < 4; i++) {
+    const item = service.ledger.getItem();
+    assert.equal(item.stage, "review");
+    assert.equal(item.session_id, session.session_id);
+    await service.ledger.write("seal_review", { event_id: randomUUID(), payload: {
+      blind_id: item.blind_id, scores: { V: 4, R: 4, L: 4, N: 4, W: 4 }, novelty: "yes",
+      recognized: false, elapsed_s: 30, failures: [], note: "blind",
+    } });
+  }
+  const pairs = new Set<string>();
+  for (let i = 0; i < 6; i++) {
+    const item = service.ledger.getItem();
+    assert.equal(item.stage, "pair");
+    assert.equal(item.session_id, session.session_id);
+    pairs.add([directions.get(item.first), directions.get(item.second)].sort().join("-"));
+    await service.ledger.write("seal_pair", { event_id: randomUUID(), payload: {
+      pair_id: item.pair_id, choice: "tie", elapsed_s: 30, recognized: false,
+    } });
+  }
+  assert.deepEqual([...pairs].sort(), ["B1-B2", "B1-B3", "B1-B4", "B2-B3", "B2-B4", "B3-B4"]);
+  assert.equal(service.ledger.getItem().stage, "sealed");
+  await service.ledger.write("materialize_snapshot", { event_id: randomUUID(),
+    payload: { session_id: session.session_id, calibration_version: "cal.1.0.0" } });
+
+  // Even an L0 pass cannot enter blind review if the revision budget ends below 4.5.
+  const exhausted = await service.executeMatrixBatch({
+    projectId: env.project.project_id, songId: reg.song.song_id, versionId: reg.version.version_id,
+    sourceAudioRelpath: audio.relpath, lyricsRelpath, maxRevisions: 1, variants: [{ preset_id: "B2_dynamic_lyrics" }],
+  });
+  assert.equal(exhausted.variants[0]!.status, "failed");
+  assert.match(exhausted.variants[0]!.stop_reason!, /A09<4.5:3.5/);
+  assert.equal(service.ledger.getItem().stage, "sealed");
+});
+
+test("P2-2: shared G07 normalization (-14.0 LUFS / <= -2.5 dBTP) counts all and only participating directions", async t => {
   const env = makeTempEnv(t);
   await withZeroPaidMode(async () => {
     const baseSynth = await synthesizeLocalMasterWav({
@@ -2742,17 +2989,16 @@ test("P2-2: G07 loudness failure triggers directed local FFmpeg loudness normali
 
     const adapter = new AvsOfflineAdapter({ store: env.store, executor: makeOfflineAvsExecutor({ durationMs: 4000 }) });
     const seenAudioShas: string[] = [];
-    let callIdx = 0;
+    let normalizeB1 = true;
     const offlineMv = new OfflineMv(
       { ACP_MV_EVAL_WORKSPACE: env.workspaceDir, ACP_AVS_REPO_ROOT: env.workspaceDir },
       async req => {
-        callIdx += 1;
         const ws = req.args[req.args.indexOf("--workspace") + 1]!;
         const bundleRel = req.args[req.args.indexOf("--bundle") + 1]!;
         const outRel = req.args[req.args.indexOf("--out") + 1]!;
         const bundle = MvEvalBundleV1.parse(JSON.parse(readFileSync(join(ws, bundleRel), "utf8")));
         seenAudioShas.push(bundle.reference_audio.sha256);
-        if (callIdx === 1) {
+        if (bundle.reference_audio.sha256 === reg.audioMaterial.sha256 && (normalizeB1 || bundle.task.direction_id !== "B1")) {
           const { record } = makeMvEvalRecordFromBundle(bundle, { kind: "pass" });
           const g07 = record.l0.checks.find(c => c.id === "G07")!;
           g07.result = "fail";
@@ -2798,17 +3044,39 @@ test("P2-2: G07 loudness failure triggers directed local FFmpeg loudness normali
       lyricsRelpath: "inputs/p22.lrc",
       fps: 30,
       runEval: true,
-      variants: [{ preset_id: "B1_spectrum_rhythm", variant_key: "p22_b1", delivery_aspect: "16:9" }],
+      variants: visualPresets.slice(0, 3).map(preset_id => ({ preset_id })),
     });
 
     const v = res.variants[0]!;
     assert.equal(v.status, "passed", `expected passed, got ${v.status}, stop_reason=${v.stop_reason}`);
     assert.equal(v.revision, 2);
-    assert.equal(seenAudioShas.length, 2);
-    assert.notEqual(seenAudioShas[0], seenAudioShas[1], "rev 2 must bind newly normalized audio SHA-256");
+    assert.equal(seenAudioShas.length, 6);
+    assert.equal(new Set(seenAudioShas).size, 2);
+    assert.ok(res.variants.every(v => v.status === "passed" && v.revision === 2), res.variants.map(v => v.stop_reason).join(", "));
+    assert.ok(res.variants.every(v => v.eval_task_id?.endsWith("_norm_r2")));
+    assert.match(res.blind_batch_id!, /_norm_r2$/);
+    const loadSession = (id: string) => JSON.parse(String(env.store.db.prepare(
+      "SELECT state FROM mv_eval_batches WHERE batch_id=?").get(id)!.state)) as Session;
+    const all = loadSession(res.blind_batch_id!);
+    assert.equal(all.samples.length, 3);
+    assert.ok(all.samples.every(s => s.batch_size === 3 && s.bundle.reference_audio.sha256 !== reg.audioMaterial.sha256));
+    assert.deepEqual(all.samples.map(s => s.bundle.task.direction_id).sort(), ["B1", "B2", "B3"]);
+    const item = service.ledger.getItem();
+    assert.equal(item.stage, "review");
+    assert.equal(item.session_id, all.session_id);
     const normMeta = v.history[1]?.loudness_normalized;
     assert.ok(normMeta && normMeta.measured_lufs !== null && normMeta.measured_lufs >= -15 && normMeta.measured_lufs <= -13);
     assert.ok(normMeta && normMeta.measured_true_peak_dbtp !== null && normMeta.measured_true_peak_dbtp <= -2.0);
+    normalizeB1 = false;
+    const partial = await service.executeMatrixBatch({
+      projectId: env.project.project_id, songId: reg.song.song_id, versionId: reg.version.version_id,
+      sourceAudioRelpath: quietRel, lyricsRelpath: "inputs/p22.lrc",
+      variants: visualPresets.slice(0, 3).map(preset_id => ({ preset_id })),
+    });
+    assert.equal(partial.batch.status, "completed", partial.variants.map(v => v.stop_reason).join(", "));
+    const subset = loadSession(`${partial.blind_batch_id}_norm_r2`);
+    assert.deepEqual(subset.samples.map(s => s.bundle.task.direction_id).sort(), ["B2", "B3"]);
+    assert.ok(subset.samples.every(s => s.batch_size === 2));
   });
 });
 

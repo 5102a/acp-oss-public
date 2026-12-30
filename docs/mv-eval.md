@@ -10,6 +10,24 @@
 
 移除页面入口可回退 UI，保留账本、封卷和历史快照。
 
+## 同曲矩阵
+
+把同一首歌、同一版本的横屏方向放进一次 `MvMatrixService.executeMatrixBatch` 调用的 `variants`。B1 使用 `rhythm.spectrum_bars`，过渡镜使用 `rhythm.pulse_rings` 和 `beat_pulse` 音频响应。B2 使用 `typo.lyric_focus`，B3 使用 `rhythm.geometric_tunnel`，B4 使用 `plate.ken_burns_image`。四个方向通过复验并完成匿名单评后，审片台自动生成六组对局。竖屏走独立回执检查，模拟片段与真实片段分组。G07 归一化改变母带摘要时，按同轮实际参与人数另建 `_norm_r2` 或 `_norm_r3` 组，保留原评测证据。
+
+B4 需要显式选择。每张授权插画都要声明唯一的 `asset_id`、工作区相对路径 `relpath`、文件字节的 64 位小写十六进制 `sha256` 和 `source: "local_licensed_image"`。来源由调用方确认。服务检查路径、符号链接、摘要、格式与尺寸，接收 PNG、JPEG 和 WebP，失败返回 `VALIDATION_FAILED`（422）。同一组图片可用于横屏和竖屏。
+
+```ts
+const variants = [
+  { preset_id: "B1_spectrum_rhythm" },
+  { preset_id: "B2_dynamic_lyrics" },
+  { preset_id: "B3_geometric_atmos" },
+  { preset_id: "B4_illustrated_story", story_plates: boards },
+  { preset_id: "B4_illustrated_story", delivery_aspect: "9:16", story_plates: boards },
+] as const;
+```
+
+插画按输入顺序随乐段和强拍切换，运镜依次为 `push_in`、`pan_right`、`pull_out`、`pan_left`。图片少时循环，多时在长镜头中增加切点。B2、B4 通过 `overlay_layer` 传递白字、黑描边和高阴影不透明度，深色磨砂底板由 AVS 绘制。横屏矩阵读取 L1 的 A09 原始对比度，低于 4.5 时即使 L0 已通过也会改用纯白字、黑描边、全强度阴影并重渲复验。超出修订预算仍低于 4.5 的样片隔离为返工项。普通审片台注册继续锁定首个 L0 通过版本。
+
 ## 离线输入
 
 将 Runtime 的 `ACP_MV_EVAL_WORKSPACE` 设为专用本地素材目录，文件只用相对于该目录的安全 POSIX 路径。先在上游清除画面内的水印与来源提示。播放器复核 SHA-256 后用本地 FFmpeg 转封装，去掉文件名、封面、章节、元数据和 H.264 用户数据，保留原时间关系。程序无法保证画风和画面内文字不暴露来源，首评和对局都可记录识别情况。每支视频上限 256 MiB。用 `ACP_MV_EVAL_FFMPEG` 可指定可执行文件。

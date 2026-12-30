@@ -424,6 +424,21 @@ test("MV HTTP authorization, append-only replay across restart, no writes on con
   await h.get("snapshot/" + snap.snapshot_id, 409);
 });
 
+test("MV public registration cannot opt into matrix A09 retries or replace its first L0 pass", async t => {
+  const h = await harness(t), first = fixture(), next = fixture(1, 1, "pass", "next");
+  assert.equal(first.r.l1!.atoms.find(a => a.id === "A09")!.raw_value, 4);
+  await h.post("register_sample", { ...first.reg, matrix_batch_id: "external" }, 400);
+  await h.register(first);
+  await h.submit(first.r);
+  Object.assign(next.r.task, { batch_id: first.r.task.batch_id, prior_sample_id: first.r.task.sample_id, attempt: 2 });
+  next.r.efficiency.attempts[0]!.id = "next";
+  next.r.efficiency.attempts.unshift(first.r.efficiency.attempts[0]!);
+  bind(next.reg, next.r);
+  const rejected = await h.post("register_sample", next.reg, 409);
+  assert.match(rejected.message, /first pass locked/);
+  assert.equal((await h.get()).stage, "review");
+});
+
 test("MV new revision gets a fresh blind ID, unsealed votes and a digest-bound owner signature", async t => {
   const h = await harness(t), f = fixture(), g = fixture(1, 1, "pass", "b2");
   await h.register(f); await h.submit(f.r);
