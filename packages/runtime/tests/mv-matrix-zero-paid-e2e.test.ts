@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { ChildProcess, execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import dns from "node:dns";
-import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import { tmpdir } from "node:os";
@@ -80,7 +80,7 @@ import {
 } from "../src/features/video/execution/mv-matrix-audio-bridge.ts";
 import { MvMatrixScheduler, getSharedMvMatrixScheduler } from "../src/features/video/execution/mv-matrix-scheduler.ts";
 import { MvMatrixService, buildMvEvalBundleForVariant } from "../src/features/video/execution/mv-matrix-service.ts";
-import { measureLoudness, probeMedia, runTool } from "../src/features/video/media/mv-verify.ts";
+import { createRgbFrameReader, measureLoudness, probeMedia, runTool } from "../src/features/video/media/mv-verify.ts";
 import { MvLedger } from "../src/features/mv-eval/ledger.ts";
 import { OfflineMv, redactAndTruncateDiagnostic } from "../src/features/mv-eval/offline.ts";
 import { registerMvEvalRoutes } from "../src/features/mv-eval/routes.ts";
@@ -2092,32 +2092,46 @@ test("P0-4: buildMvEvalBundleForVariant filters accents strictly inside [200ms, 
   assert.ok(Array.isArray(bundle.lyrics.layouts) && bundle.lyrics.layouts.length >= 3);
 });
 
+test("RGB24 reader preserves frame boundaries and the previous frame across fragmented pipe reads", () => {
+  const size = 1920 * 1080 * 3;
+  const bytes = Buffer.alloc(size * 3 + 7);
+  for (let i = 0; i < 3; i++) bytes.fill(i + 1, i * size, (i + 1) * size);
+  let count = 0;
+  const read = createRgbFrameReader((index, current, previous) => {
+    assert.equal(index, count++);
+    assert.ok(current.equals(bytes.subarray(index * size, (index + 1) * size)));
+    if (index === 0) assert.equal(previous, null);
+    else assert.ok(previous?.equals(bytes.subarray((index - 1) * size, index * size)));
+  });
+  for (let offset = 0; offset < size - 1; offset += 4096) {
+    read(bytes.subarray(offset, Math.min(offset + 4096, size - 1)));
+  }
+  read(bytes.subarray(size - 1)); // Finishes frame 0, contains two more frames and a partial tail.
+  assert.equal(count, 3);
+});
+
+// Both spawn and execFile reach this boundary after Node has prepared the child environment.
+// Replace only the selected executable and argv, keeping the real pipes, lifecycle and envPairs.
+function mockMediaChild(t: TestContext, scriptFor: (file: string, args: string[], child: ChildProcess) => string | undefined) {
+  type SpawnRequest = { file: string; args: string[] };
+  const prototype = ChildProcess.prototype as ChildProcess & { spawn(request: SpawnRequest): number };
+  const spawn = prototype.spawn;
+  t.mock.method(prototype, "spawn", function (this: ChildProcess, request: SpawnRequest) {
+    const script = scriptFor(request.file, request.args, this);
+    if (script === undefined) return spawn.call(this, request);
+    return spawn.call(this, { ...request, file: process.execPath, args: [process.execPath, "-e", script] });
+  });
+}
+
 test("P1-1: two independent MvMatrixService instances sharing the same SQLite DB share one scheduler and cap combined render+scan+eval concurrency at <=2", async t => {
   const env = makeTempEnv(t);
-  const shimDir = mkdtempSync(join(tmpdir(), "acp-ffmpeg-scan-shim-"));
-  const eventLogPath = join(shimDir, "concurrency.log");
-  writeFileSync(eventLogPath, "", "utf8");
-  t.after(() => rmSync(shimDir, { recursive: true, force: true }));
-
-  const realFfmpeg = execFileSync("which", ["ffmpeg"], { encoding: "utf8" }).trim();
-  const shimPath = join(shimDir, "ffmpeg");
-  writeFileSync(
-    shimPath,
-    [
-      "#!/usr/bin/env bash",
-      "for arg in \"$@\"; do",
-      "  if [ \"$arg\" = \"rawvideo\" ]; then",
-      `    node -e 'const fs=require("node:fs");const p=${JSON.stringify(eventLogPath)};fs.appendFileSync(p,"ENTER scan\\n");setTimeout(()=>{fs.appendFileSync(p,"EXIT scan\\n");process.exit(0);},60);'`,
-      "    exit $?",
-      "  fi",
-      "done",
-      `exec ${JSON.stringify(realFfmpeg)} "$@"`,
-      "",
-    ].join("\n"),
-    "utf8",
-  );
-  chmodSync(shimPath, 0o755);
-  const scanShimEnv: NodeJS.ProcessEnv = { ...process.env, PATH: `${shimDir}:${process.env.PATH ?? ""}` };
+  const events: string[] = [];
+  mockMediaChild(t, (file, args, child) => {
+    if (file !== "ffmpeg" || !args.includes("rawvideo")) return;
+    events.push("ENTER scan");
+    child.once("close", () => events.push("EXIT scan"));
+    return "setTimeout(() => {}, 60)";
+  });
 
   await withZeroPaidMode(async () => {
     const synth = await synthesizeLocalMasterWav({ workspaceDir: env.workspaceDir, outRelpath: "inputs/p11.wav", durationSec: 30, frequencyHz: 440 });
@@ -2138,11 +2152,11 @@ test("P1-1: two independent MvMatrixService instances sharing the same SQLite DB
       executor: async req => {
         const subcommand = req.args[3];
         if (subcommand === "hybrid-render") {
-          appendFileSync(eventLogPath, "ENTER render\n", "utf8");
+          events.push("ENTER render");
           try {
             return await baseExecutor(req);
           } finally {
-            appendFileSync(eventLogPath, "EXIT render\n", "utf8");
+            events.push("EXIT render");
           }
         }
         return baseExecutor(req);
@@ -2151,7 +2165,7 @@ test("P1-1: two independent MvMatrixService instances sharing the same SQLite DB
     const offlineMv = new OfflineMv(
       { ACP_MV_EVAL_WORKSPACE: env.workspaceDir, ACP_AVS_REPO_ROOT: env.workspaceDir },
       async req => {
-        appendFileSync(eventLogPath, "ENTER eval\n", "utf8");
+        events.push("ENTER eval");
         try {
           await new Promise(r => setTimeout(r, 60));
           const ws = req.args[req.args.indexOf("--workspace") + 1]!;
@@ -2162,7 +2176,7 @@ test("P1-1: two independent MvMatrixService instances sharing the same SQLite DB
           writeFileSync(join(ws, outRel), JSON.stringify(record), "utf8");
           return { exitCode, stdout: "", stderr: "" };
         } finally {
-          appendFileSync(eventLogPath, "EXIT eval\n", "utf8");
+          events.push("EXIT eval");
         }
       },
     );
@@ -2187,7 +2201,6 @@ test("P1-1: two independent MvMatrixService instances sharing the same SQLite DB
         fps: 30,
         runEval: true,
         syntheticEval: true,
-        env: scanShimEnv,
         variants: [
           { preset_id: "B1_spectrum_rhythm", variant_key: "inst1_b1", delivery_aspect: "16:9" },
           { preset_id: "B2_dynamic_lyrics", variant_key: "inst1_b2", delivery_aspect: "16:9" },
@@ -2202,7 +2215,6 @@ test("P1-1: two independent MvMatrixService instances sharing the same SQLite DB
         fps: 30,
         runEval: true,
         syntheticEval: true,
-        env: scanShimEnv,
         variants: [
           { preset_id: "B1_spectrum_rhythm", variant_key: "inst2_b1", delivery_aspect: "16:9" },
           { preset_id: "B3_geometric_atmos", variant_key: "inst2_b3", delivery_aspect: "16:9" },
@@ -2210,12 +2222,11 @@ test("P1-1: two independent MvMatrixService instances sharing the same SQLite DB
       }),
     ]);
 
-    assert.equal(r1.batch.status, "completed");
-    assert.equal(r2.batch.status, "completed");
+    assert.equal(r1.batch.status, "completed", r1.variants.map(v => v.stop_reason).join(", "));
+    assert.equal(r2.batch.status, "completed", r2.variants.map(v => v.stop_reason).join(", "));
     assert.ok(service1.scheduler.snapshot().peakGlobal <= 2, `scheduler peakGlobal exceeded 2: ${service1.scheduler.snapshot().peakGlobal}`);
     assert.ok((service1.scheduler.snapshot().peakBySong[reg.song.song_id] ?? 0) <= 2);
 
-    const events = readFileSync(eventLogPath, "utf8").trim().split("\n").filter(Boolean);
     let activeCombined = 0;
     let peakCombined = 0;
     const counts = { render: 0, scan: 0, eval: 0 };
@@ -2316,29 +2327,26 @@ test("P1-2: mv-eval CLI exit 1 closes variant and batch cleanly, preserves rende
 });
 
 test("P1-3: mv-verify runTool strips host secrets and proxy env variables from ffprobe/ffmpeg child processes", async t => {
-  const shimDir = mkdtempSync(join(tmpdir(), "acp-ffprobe-shim-"));
-  t.after(() => rmSync(shimDir, { recursive: true, force: true }));
-  const shimPath = join(shimDir, "ffprobe");
-  writeFileSync(
-    shimPath,
-    `#!/usr/bin/env bash\nnode -e 'console.log(JSON.stringify(process.env))'\n`,
-    "utf8",
-  );
-  chmodSync(shimPath, 0o755);
-
-  const res = await runTool("ffprobe", ["-version"], {
-    env: {
-      ...POISONED_SECRETS_ENV,
-      NO_PROXY: "internal.local",
-      PATH: `${shimDir}:${process.env.PATH ?? ""}`,
-    },
+  mockMediaChild(t, (file, args) => {
+    if ((file !== "ffprobe" && file !== "ffmpeg") || !args.includes("-version")) return;
+    return `console.log(JSON.stringify({
+      keys: Object.keys(process.env),
+      zeroPaid: process.env.ACP_ZERO_PAID_MODE,
+      offline: process.env.ACP_OFFLINE_ONLY
+    }))`;
   });
-  const childEnv = JSON.parse(res.stdout) as Record<string, string | undefined>;
-  for (const secretKey of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "RUNNINGHUB_API_KEY", "ACP_TOKEN", "AWS_SECRET_ACCESS_KEY", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"]) {
-    assert.equal(childEnv[secretKey], undefined, `child ffprobe must not inherit ${secretKey}`);
+  for (const file of ["ffprobe", "ffmpeg"] as const) {
+    const res = await runTool(file, ["-version"], {
+      env: { ...POISONED_SECRETS_ENV, NO_PROXY: "internal.local" },
+    });
+    const child = JSON.parse(res.stdout) as { keys: string[]; zeroPaid: string; offline: string };
+    const keys = new Set(child.keys.map(key => key.toUpperCase()));
+    for (const secretKey of ["OPENAI_API_KEY", "ANTHROPIC_API_KEY", "RUNNINGHUB_API_KEY", "ACP_TOKEN", "AWS_SECRET_ACCESS_KEY", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"]) {
+      assert.equal(keys.has(secretKey), false, `child ${file} must not inherit ${secretKey}`);
+    }
+    assert.equal(child.zeroPaid, "1");
+    assert.equal(child.offline, "1");
   }
-  assert.equal(childEnv.ACP_ZERO_PAID_MODE, "1");
-  assert.equal(childEnv.ACP_OFFLINE_ONLY, "1");
 });
 
 test("P1-4: portrait variants (9:16, 3:4) are blocked from MV30-SDR-v1 and routed to portrait_receipt_qc while landscape >=2 complete blind eval cohort", async t => {
@@ -2640,7 +2648,7 @@ test("P1-5: C1_offline_hybrid requires licensed_clips or explicit allowSynthetic
     });
     const holdVar = holdRes.variants[0]!;
     assert.equal(mvEvalCalledOnHold, 0, "must not submit forged gray anchors to mv-eval when real frames lack sync_anchors");
-    assert.equal(holdVar.status, "stopped_early");
+    assert.equal(holdVar.status, "stopped_early", holdVar.stop_reason ?? undefined);
     assert.equal(holdVar.eval_l0_result, "pending");
     assert.equal(holdVar.eval_l0_action, "hold");
     assert.equal(holdVar.stop_reason, "missing_sync_anchors_hold");

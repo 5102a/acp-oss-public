@@ -16,6 +16,33 @@ type ExecResult = { stdout: string; stderr: string };
 type ExecBinary = { stdout: Buffer; stderr: string };
 const EXEC_BASE = { windowsHide: true, maxBuffer: 256 * 1024 * 1024 } as const;
 
+/**
+ * Assemble 1080p RGB24 frames in a single pass, even when the pipe delivers tiny chunks.
+ * The two buffers rotate. Consumers must copy any frame they retain beyond the callback.
+ */
+export function createRgbFrameReader(onFrame: (index: number, current: Buffer, previous: Buffer | null) => void) {
+  const frameBytes = 1920 * 1080 * 3;
+  let current = Buffer.alloc(frameBytes);
+  let previous = Buffer.alloc(frameBytes);
+  let filled = 0;
+  let index = 0;
+  return (chunk: Buffer) => {
+    let offset = 0;
+    while (offset < chunk.length) {
+      const size = Math.min(frameBytes - filled, chunk.length - offset);
+      chunk.copy(current, filled, offset, offset + size);
+      offset += size;
+      filled += size;
+      if (filled === frameBytes) {
+        onFrame(index, current, index === 0 ? null : previous);
+        [previous, current] = [current, previous];
+        index += 1;
+        filled = 0;
+      }
+    }
+  };
+}
+
 /** Runs ffmpeg/ffprobe without a shell under a stripped credential-free/proxy-free env. Text output is decoded as UTF-8 (never the console code page). */
 export function runTool(file: 'ffmpeg' | 'ffprobe', args: string[], options: { timeoutMs?: number; crashRetries?: number; lowPriority?: boolean; env?: NodeJS.ProcessEnv } = {}): Promise<ExecResult> {
   return new Promise((resolve, reject) => {

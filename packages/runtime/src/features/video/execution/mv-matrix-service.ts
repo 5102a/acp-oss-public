@@ -33,6 +33,7 @@ import { MvLedger } from "../../mv-eval/ledger.ts";
 import { OfflineMv, redactAndTruncateDiagnostic } from "../../mv-eval/offline.ts";
 import { canonical, checkBundle, computeMvEvalManifestSha256 } from "../../mv-eval/validation.ts";
 import type { Session } from "../../mv-eval/session.ts";
+import { createRgbFrameReader } from "../media/mv-verify.ts";
 import { MV_PROPOSAL_EVENT } from "../services/mv-proposal-service.ts";
 import { AvsOfflineAdapter } from "./avs-offline-adapter.ts";
 import { ingestAvsReceipt, type IngestAvsReceiptResult } from "./avs-receipt-ingest.ts";
@@ -443,7 +444,6 @@ function readSelectedRgbFrames(
   const sorted = [...new Set(frameIndices.filter(i => i >= 0))].sort((a, b) => a - b);
   if (sorted.length === 0) return Promise.resolve(new Map());
   const wanted = new Set(sorted);
-  const frameBytes = 1920 * 1080 * 3;
   // Decode sequentially without an FFmpeg `select` expression (avoids parser term-count limit).
   const args = [
     "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-f", "mov",
@@ -462,21 +462,12 @@ function readSelectedRgbFrames(
       windowsHide: true,
     });
     const out = new Map<number, Buffer>();
-    let chunkBuf = Buffer.alloc(0);
-    let frameIdx = 0;
     let stderr = "";
     const timer = setTimeout(() => { child.kill("SIGKILL"); }, 60_000);
     child.stderr.setEncoding("utf8").on("data", d => { stderr += d; });
-    child.stdout.on("data", (chunk: Buffer) => {
-      chunkBuf = chunkBuf.length === 0 ? chunk : Buffer.concat([chunkBuf, chunk]);
-      while (chunkBuf.length >= frameBytes) {
-        if (wanted.has(frameIdx)) {
-          out.set(frameIdx, Buffer.from(chunkBuf.subarray(0, frameBytes)));
-        }
-        frameIdx += 1;
-        chunkBuf = chunkBuf.subarray(frameBytes);
-      }
-    });
+    child.stdout.on("data", createRgbFrameReader((frameIdx, frame) => {
+      if (wanted.has(frameIdx)) out.set(frameIdx, Buffer.from(frame));
+    }));
     child.on("error", err => {
       clearTimeout(timer);
       reject(err);
@@ -496,6 +487,8 @@ function findStrongestChangeMarkerBox(
   prevFrame: Buffer,
   curFrame: Buffer,
 ): { box: [number, number, number, number]; rgb: [number, number, number]; delta: number } | null {
+  // Byte-identical frames have zero delta for every box at every scale.
+  if (prevFrame.equals(curFrame)) return null;
   const width = 1920;
   const height = 1080;
   // Scan multiple box sizes (crisp small edges first, fallback to 4x4 for smooth gradients) so
@@ -661,7 +654,6 @@ async function scanFinalVideoFramesForEvidence(input: {
     rgb: [number, number, number];
   }>;
 }> {
-  const frameBytes = 1920 * 1080 * 3;
   const args = [
     "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-f", "mov",
     "-i", input.videoPath,
@@ -686,41 +678,27 @@ async function scanFinalVideoFramesForEvidence(input: {
       box: [number, number, number, number];
       rgb: [number, number, number];
     }>();
-    let chunkBuf = Buffer.alloc(0);
-    let prevFrame: Buffer | null = null;
-    let frameIdx = 0;
     let stderr = "";
     const timer = setTimeout(() => { child.kill("SIGKILL"); }, 90_000);
     child.stderr.setEncoding("utf8").on("data", d => { stderr += d; });
-    child.stdout.on("data", (chunk: Buffer) => {
-      chunkBuf = chunkBuf.length === 0 ? chunk : Buffer.concat([chunkBuf, chunk]);
-      while (chunkBuf.length >= frameBytes) {
-        const curFrame = Buffer.from(chunkBuf.subarray(0, frameBytes));
-        if (input.captureFrames.has(frameIdx)) {
-          captured.set(frameIdx, curFrame);
-        }
-        if (prevFrame && frameIdx >= 1 && frameIdx <= input.totalFrames - 6) {
-          const secBin = Math.floor(frameIdx / input.fps);
-          const existing = bestBySec.get(secBin);
-          const shouldCheck = !existing || (input.checkFrames.has(frameIdx) && existing.delta < 120);
-          if (shouldCheck) {
-            const found = findStrongestChangeMarkerBox(prevFrame, curFrame);
-            if (found && (!existing || found.delta > existing.delta)) {
-              bestBySec.set(secBin, {
-                frame: frameIdx,
-                tMs: (frameIdx * 1000) / input.fps,
-                delta: found.delta,
-                box: found.box,
-                rgb: found.rgb,
-              });
-            }
-          }
-        }
-        prevFrame = curFrame;
-        frameIdx += 1;
-        chunkBuf = chunkBuf.subarray(frameBytes);
+    child.stdout.on("data", createRgbFrameReader((frameIdx, curFrame, prevFrame) => {
+      if (input.captureFrames.has(frameIdx)) captured.set(frameIdx, Buffer.from(curFrame));
+      if (!prevFrame || frameIdx > input.totalFrames - 6) return;
+      const secBin = Math.floor(frameIdx / input.fps);
+      const existing = bestBySec.get(secBin);
+      const shouldCheck = !existing || (input.checkFrames.has(frameIdx) && existing.delta < 120);
+      if (!shouldCheck) return;
+      const found = findStrongestChangeMarkerBox(prevFrame, curFrame);
+      if (found && (!existing || found.delta > existing.delta)) {
+        bestBySec.set(secBin, {
+          frame: frameIdx,
+          tMs: (frameIdx * 1000) / input.fps,
+          delta: found.delta,
+          box: found.box,
+          rgb: found.rgb,
+        });
       }
-    });
+    }));
     child.on("error", err => {
       clearTimeout(timer);
       reject(err);
